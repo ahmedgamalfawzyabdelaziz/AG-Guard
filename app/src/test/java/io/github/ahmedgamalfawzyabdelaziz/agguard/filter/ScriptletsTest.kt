@@ -128,5 +128,14 @@ class ScriptletsTest {
         assertTrue(js.contains("handlerDropped"))
         assertTrue(js.contains("playForced"))
         assertTrue(js.contains("playAssist"))
+        // v0.7.9: playForced fired on device yet play still needed
+        // more taps; guard v7 also listens to pointerup/touchend,
+        // presses the player's big-play button and retries play()
+        // until 'playing'. Verified in a Node DOM harness.
+        assertTrue(PopupGuard.VERSION >= 7)
+        assertTrue(js.contains("pointerup"))
+        assertTrue(js.contains("touchend"))
+        assertTrue(js.contains("playRetry"))
+        assertTrue(js.contains("playStarted"))
     }
 }

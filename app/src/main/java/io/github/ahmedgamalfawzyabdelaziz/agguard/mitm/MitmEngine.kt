@@ -435,7 +435,7 @@ class MitmEngine(
                 runCatching { adultBlockingActive(requestHost) }
                     .getOrDefault(false)
             val injectPayload = (if (popupGuard) PopupGuard.JS else "") +
-                (if (adultGuard) AdultPageGuard.JS + BFCACHE_RECHECK_JS else "") +
+                (if (adultGuard) AdultPageGuard.JS else "") +
                 ScriptletSet.toJs(scriptlets) +
                 CosmeticSet.toCss(cosmetic)
             upstreamOutput.write(
@@ -888,10 +888,6 @@ class MitmEngine(
         private val BEACON_RESPONSE: ByteArray =
             "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nCache-Control: no-store\r\n\r\n"
                 .toByteArray(Charsets.US_ASCII)
-        private const val BFCACHE_RECHECK_JS =
-            "<script>addEventListener('pageshow',function(e){" +
-                "if(e.persisted)location.reload()})</script>"
-
         private val ADULT_BLOCKED_RESPONSE: ByteArray = run {
             val body = "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head>" +
                 "<meta charset=\"utf-8\"><meta name=\"viewport\" " +

@@ -127,6 +127,8 @@ object AppLog {
                     "popupBlocked=${stats.popupBlocked} popupAllowed=${stats.popupAllowed} " +
                     "overlayRemoved=${stats.overlayRemoved} clickPassed=${stats.clickPassed} " +
                     "playForced=${stats.playForced} handlerDropped=${stats.handlerDropped} " +
+                    "adultPage=${stats.adultPage} bfcacheRecheck=${stats.bfcacheRecheck} " +
+                    "playRetry=${stats.playRetry} playStarted=${stats.playStarted} " +
                     "lastPopupHost=${stats.lastPopupHost ?: "-"} " +
                     "injectSkips=${stats.injectSkips} " +
                     "dnsLatencyAvgMs=" +
