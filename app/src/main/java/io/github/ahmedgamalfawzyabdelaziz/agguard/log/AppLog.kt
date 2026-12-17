@@ -1,0 +1,241 @@
+package io.github.ahmedgamalfawzyabdelaziz.agguard.log
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
+import android.util.Log
+import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaManager
+import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Tiny diagnostics log the user can share when something breaks.
+ *
+ * Design constraints (always-on, minimal resources):
+ *  - Only lifecycle events and errors are recorded, never per-connection
+ *    traffic, domains, URLs, or browsing history.
+ *  - Single app-private file, capped at [MAX_BYTES]; oldest half is
+ *    dropped when the cap is hit. No background threads, no polling.
+ *  - Nothing leaves the device until the user taps "share" themselves.
+ */
+object AppLog {
+
+    private const val FILE_NAME = "diagnostics.log"
+    private const val HEV_LOG_NAME = "hev.log"
+    private const val MAX_BYTES = 512 * 1024
+    private const val REPORT_TAIL_BYTES = 512 * 1024
+    // hev at warn still spams handshake lines; 200 lines is plenty and
+    // keeps the app log (the useful part) from drowning.
+    private const val HEV_REPORT_LINES = 200
+
+    @Volatile
+    private var logFile: File? = null
+    @Volatile
+    private var hevLogFile: File? = null
+
+    fun init(context: Context) {
+        logFile = File(context.filesDir, FILE_NAME)
+        hevLogFile = File(context.filesDir, HEV_LOG_NAME)
+        // Bound native log growth across restarts.
+        runCatching {
+            val f = hevLogFile!!
+            if (f.exists() && f.length() > 256 * 1024) f.writeText("")
+        }
+    }
+
+    fun hevLogPath(): String? = hevLogFile?.absolutePath
+
+    @Synchronized
+    fun log(tag: String, message: String, error: Throwable? = null) {
+        Log.i(tag, message, error)
+        val file = logFile ?: return
+        try {
+            if (file.exists() && file.length() > MAX_BYTES) {
+                val text = file.readText()
+                file.writeText(text.substring(text.length / 2))
+            }
+            val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
+            val line = buildString {
+                append(time).append(' ').append(tag).append(": ").append(message)
+                if (error != null) {
+                    append(" | ").append(error.javaClass.name)
+                        .append(": ").append(error.message ?: "")
+                    error.stackTrace.take(6).forEach { append("\n    at ").append(it) }
+                }
+                append('\n')
+            }
+            file.appendText(line)
+        } catch (_: Exception) {
+            // Diagnostics must never break filtering.
+        }
+    }
+
+    /** Full shareable report: device/app info, counters, and log tails. */
+    fun buildReport(context: Context): String {
+        val version = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        } catch (_: Exception) {
+            "?"
+        }
+        val stats = FilterStats.state.value
+        return buildString {
+            appendLine("AG-Guard diagnostics")
+            appendLine("app version: $version")
+            appendLine("android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            appendLine("device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("filtering running: ${stats.running}")
+            appendLine(
+                "filtering desired (was on): " +
+                    io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppSettings
+                        .wasFilteringOn(context),
+            )
+            val heartbeat = FilterStats.lastHeartbeatMs(context)
+            appendLine(
+                "last heartbeat: " + if (heartbeat > 0) {
+                    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                        .format(Date(heartbeat))
+                } else {
+                    "never"
+                },
+            )
+            appendLine("counters: allowed=${stats.totalAllowed} blocked=${stats.totalBlocked}")
+            appendLine("  dns allowed=${stats.allowedDns} blocked=${stats.blockedDns}")
+            appendLine("  tcp allowed=${stats.allowedTcp} blocked=${stats.blockedTcp}")
+            appendLine("  https inspected=${stats.inspectedHttps} blocked=${stats.blockedHttps}")
+            appendLine("estimated data saved: total=${stats.savedBytesTotal}B session=${stats.savedBytesSession}B")
+            appendLine("blocklist rules: ${stats.blocklistRules}")
+            val runtime = Runtime.getRuntime()
+            appendLine(
+                "heap: used=${(runtime.totalMemory() - runtime.freeMemory()) / 1048576}MB " +
+                    "max=${runtime.maxMemory() / 1048576}MB",
+            )
+            appendLine("socks: " + io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.lastDiagnostics)
+            appendLine("https bypassed hosts (pinning/CA rejected): ${stats.mitmBypassedHosts}")
+            appendLine(
+                "quicBlocked=${stats.quicBlocked} " +
+                    "scriptletInjections=${stats.scriptletInjections} " +
+                    "cosmeticInjections=${stats.cosmeticInjections} " +
+                    "guardInjections=${stats.guardInjections} " +
+                    "guardVersion=${io.github.ahmedgamalfawzyabdelaziz.agguard.filter.PopupGuard.VERSION} " +
+                    "documentsSeen=${stats.documentsSeen} " +
+                    "framesSeen=${stats.framesSeen} " +
+                    "popupBlocked=${stats.popupBlocked} popupAllowed=${stats.popupAllowed} " +
+                    "overlayRemoved=${stats.overlayRemoved} clickPassed=${stats.clickPassed} " +
+                    "lastPopupHost=${stats.lastPopupHost ?: "-"} " +
+                    "injectSkips=${stats.injectSkips} " +
+                    "dnsLatencyAvgMs=" +
+                    if (stats.dnsLatencyCount > 0) {
+                        stats.dnsLatencyTotalMs / stats.dnsLatencyCount
+                    } else {
+                        -1
+                    },
+            )
+            runCatching {
+                appendLine(
+                    "split tunneling excluded apps: " +
+                        io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AppBypass
+                            .loadExcluded(context).size,
+                )
+            }
+            appendLine("mode: IPv4-only (IPv6 removed by design)")
+            appendLine("network: ${networkSummary(context)}")
+            runCatching {
+                val ca = CaManager(context).status()
+                appendLine(
+                    "https inspection: enabled=${ca.inspectionEnabled} " +
+                        "caGenerated=${ca.generated} caInstalled=${ca.installedInTrustStore} " +
+                        "active=${ca.inspectionActive}",
+                )
+            }
+            runCatching {
+                for (status in FilterLists.status(context)) {
+                    appendLine(
+                        "filter list ${status.id.key}: enabled=${status.enabled} " +
+                            "downloaded=${status.downloaded} rules=${status.ruleCount} " +
+                            "lastUpdated=${status.lastUpdatedEpochMs}",
+                    )
+                }
+                appendLine("user allowlist entries: ${FilterLists.userAllowlist(context).size}")
+                if (FilterLists.degradedLists.isNotEmpty()) {
+                    appendLine(
+                        "degraded (skipped for memory): ${FilterLists.degradedLists}",
+                    )
+                }
+            }
+            stats.lastError?.let { appendLine("last error: $it") }
+            appendLine()
+            appendLine("--- app log ---")
+            appendLine(tail(logFile).ifBlank { "(empty)" })
+            // hev log tail omitted: it contains destination addresses
+            // (QC privacy). Error counts only.
+            appendLine("hev tunnel log: omitted for privacy")
+        }
+    }
+
+    /**
+     * Writes the full report to a cache .txt file for sharing as a file
+     * (copy/paste truncated the log in chat). Returns the file, or null.
+     */
+    fun writeReportFile(context: Context): File? = try {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val file = File(context.cacheDir, "AG-Guard-diagnostics-$stamp.txt")
+        file.writeText(buildReport(context))
+        file
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Network type + DNS servers of the best non-VPN network (no SSID). */
+    private fun networkSummary(context: Context): String = try {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        val network = connectivity?.allNetworks?.firstOrNull { candidate ->
+            val caps = connectivity.getNetworkCapabilities(candidate)
+            caps != null &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } ?: connectivity?.activeNetwork
+        val caps = network?.let { connectivity?.getNetworkCapabilities(it) }
+        val type = when {
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "wifi"
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "mobile"
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "ethernet"
+            else -> "other/none"
+        }
+        val properties = network?.let { connectivity?.getLinkProperties(it) }
+        val dns = properties?.dnsServers
+            ?.joinToString(",") { it.hostAddress ?: "?" }
+        val privateDns = properties?.privateDnsServerName
+        "type=$type dnsServers=${properties?.dnsServers?.size ?: 0} privateDns=${if (privateDns != null) "on (bypasses DNS filtering)" else "off/auto"}"
+    } catch (_: Exception) {
+        "unknown"
+    }
+
+    private fun tailLines(file: File?, maxLines: Int): String {
+        if (file == null || !file.exists()) return ""
+        return try {
+            val bytes = file.readBytes()
+            val start = maxOf(0, bytes.size - REPORT_TAIL_BYTES)
+            String(bytes, start, bytes.size - start, Charsets.UTF_8)
+                .lines().takeLast(maxLines).joinToString("\n")
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private fun tail(file: File?): String {
+        if (file == null || !file.exists()) return ""
+        return try {
+            val bytes = file.readBytes()
+            val start = maxOf(0, bytes.size - REPORT_TAIL_BYTES)
+            String(bytes, start, bytes.size - start, Charsets.UTF_8)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+}

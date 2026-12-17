@@ -1,0 +1,82 @@
+# AG-Guard starter blocklist (Phase 1)
+# A small, hand-picked set of well-known advertising / tracking domains so
+# the filter does something visible out of the box. This is NOT a complete
+# filter list: Phase 3 downloads full lists (EasyList, AdGuard DNS, ...)
+# with auto-update. Format: ||domain^ rules and @@||domain^ exceptions,
+# the Phase 1 subset documented in filter/Blocklist.kt.
+
+# Google ads / analytics
+||doubleclick.net^
+||googlesyndication.com^
+||googleadservices.com^
+||google-analytics.com^
+||googletagmanager.com^
+||googletagservices.com^
+||adservice.google.com^
+||pagead2.googlesyndication.com^
+
+# Facebook / Meta tracking
+# NOTE: graph.facebook.com is deliberately NOT blocked here: it is Meta's
+# core Graph API, and blocking it breaks Facebook/Instagram features, not
+# just tracking. Full Phase 3 lists let the user opt into stricter rules.
+||connect.facebook.net^
+
+# Amazon ads
+||amazon-adsystem.com^
+||aax.amazon-adsystem.com^
+
+# Common ad networks / exchanges
+||adnxs.com^
+||adsrvr.org^
+||criteo.com^
+||criteo.net^
+||taboola.com^
+||outbrain.com^
+||rubiconproject.com^
+||pubmatic.com^
+||openx.net^
+||smartadserver.com^
+||adform.net^
+||bidswitch.net^
+||casalemedia.com^
+||media.net^
+||moatads.com^
+||scorecardresearch.com^
+||quantserve.com^
+||adcolony.com^
+||applovin.com^
+||unityads.unity3d.com^
+||vungle.com^
+||inmobi.com^
+||chartboost.com^
+||mopub.com^
+||smaato.net^
+
+# Mobile attribution / analytics SDKs
+||appsflyer.com^
+||adjust.com^
+||branch.io^
+||mixpanel.com^
+||amplitude.com^
+||segment.io^
+||segment.com^
+||hotjar.com^
+||fullstory.com^
+||mouseflow.com^
+||clarity.ms^
+||crashlytics.com^
+||app-measurement.com^
+||firebaseinstallations.googleapis.com^
+
+# Social / misc trackers
+||ads.twitter.com^
+||analytics.twitter.com^
+||ads.linkedin.com^
+||snap.licdn.com^
+||bat.bing.com^
+||mc.yandex.ru^
+||counter.yadro.ru^
+||ad.mail.ru^
+
+# Popunder script hosts (popunder network popunder library, video-host embed)
+||acscdn.com^

@@ -1,0 +1,395 @@
+# AG-Guard release pipeline.
+#
+# Every release is a commit on main (or a v* tag) plus a GitHub Release
+# carrying an installable APK. The APK is built here, on GitHub Actions,
+# because that is where the Android SDK/NDK toolchain runs.
+#
+# NOTE: this workflow runs the `gradle` binary installed by
+# gradle/actions/setup-gradle, NOT ./gradlew. The wrapper jar is a binary
+# that cannot be pushed through every tool used to maintain this repo, so
+# CI must not depend on it. gradlew/gradlew.bat stay in the repo for local
+# development (run `gradle wrapper --gradle-version 8.9` once locally if
+# gradle/wrapper/gradle-wrapper.jar is missing from your checkout).
+#
+# Signing: if the four AG_GUARD_* secrets are configured, a signed release
+# APK is built; otherwise the debug-signed APK is shipped for testing.
+# See the "Releases" section in README.md.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Never let two runs race to create/update the same release.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+
+  # Release gate (user instruction 2026-12-13): Muse/CI must actually
+  # RUN the app before the user is asked to test a release. Unit tests
+  # and a green build shipped v0.1.0-v0.1.3 with runtime bugs. This job
+  # boots an emulator, starts filtering through the real UI, accepts the
+  # VPN consent dialog, pushes real DNS+TCP traffic through the tunnel,
+  # and stops filtering. Publication below depends on it.
+  emulator-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Install Android SDK platform 35, build-tools and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Fetch hev-socks5-tunnel 2.9.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/setup.sh
+          test -f app/src/main/jni/hev-socks5-tunnel/Android.mk
+
+      - name: Enable KVM
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Pre-install the API 36 system image with output captured to
+      # emulator-test.log: the emulator-runner step's own install/boot
+      # output is otherwise invisible in the ci-status status file
+      # (the 97fc203 API 36 run failed with no log tail at all).
+      - name: Pre-install API 36 emulator system image (diagnostics)
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          {
+            echo "=== sdkmanager: $SDKMANAGER (sdk_root=$SDK_ROOT) ==="
+            yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+              "platforms;android-36" \
+              "emulator" \
+              "system-images;android-36;google_atd;x86_64"
+            echo "=== pre-install exit: $? ==="
+            ls "$SDK_ROOT/system-images/android-36/google_atd/x86_64" 2>&1 | head -20
+            "$SDK_ROOT/emulator/emulator" -version 2>&1 | head -5 || true
+          } 2>&1 | tee emulator-test.log
+
+      # The current emulator binary links libpulse.so.0, which the
+      # ubuntu-latest runner image does not ship; without it the
+      # emulator dies at launch (seen in ci-status log for 3e8ecd0).
+      - name: Install libpulse for emulator binary
+        shell: bash
+        run: |
+          {
+            echo "=== apt-get install libpulse0 ==="
+            sudo apt-get update -qq && sudo apt-get install -y -qq libpulse0
+            echo "=== apt exit: $? ==="
+            SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
+            "$SDK_ROOT/emulator/emulator" -version 2>&1 | head -5 || true
+          } 2>&1 | tee -a emulator-test.log
+
+      - name: Run instrumented VPN smoke test on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_atd
+          arch: x86_64
+          profile: pixel_7
+          emulator-boot-timeout: 900
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash -o pipefail -c 'gradle --no-daemon connectedReleaseAndroidTest 2>&1 | tee -a emulator-test.log'
+
+      # Always publish the outcome to the orphan ci-status branch so the
+      # result is readable via git fetch (private repo: no public API).
+      # ci-status pushes do not retrigger this workflow (main/tags only).
+      - name: Publish emulator-test status to ci-status branch
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          cp .github/scripts/publish-ci-status.sh "$RUNNER_TEMP/publish-ci-status.sh" 2>/dev/null || true
+          bash "$RUNNER_TEMP/publish-ci-status.sh" emulator-test.txt emulator-test emulator-test.log || true
+
+  build-and-release:
+    needs: emulator-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          # Fetch the hev-socks5-tunnel submodule when a gitlink exists.
+          # scripts/setup.sh below also covers checkouts without one.
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Install Android SDK platform 35, build-tools and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Android/Sdk}}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "${SDKMANAGER:-}" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found under $SDK_ROOT"
+            exit 1
+          fi
+          # Accept licenses non-interactively, then install exact versions
+          # the project pins (compileSdk 35, ndkVersion in build.gradle.kts).
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Fetch hev-socks5-tunnel 2.9.3
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/setup.sh
+          test -f app/src/main/jni/hev-socks5-tunnel/Android.mk
+
+      - name: Resolve version from build.gradle.kts
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts \
+            | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')"
+          if [ -z "$VERSION" ]; then
+            echo "::error::Could not parse versionName from app/build.gradle.kts"
+            exit 1
+          fi
+          # A v* tag must agree with versionName, so a release can never
+          # be tagged differently from the APK it contains.
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match versionName $VERSION (expected v$VERSION). Bump versionName/versionCode in app/build.gradle.kts first."
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building AG-Guard $VERSION"
+
+      - name: Prepare release signing (if secrets are configured)
+        id: signing
+        shell: bash
+        env:
+          AG_GUARD_KEYSTORE_BASE64: ${{ secrets.AG_GUARD_KEYSTORE_BASE64 }}
+          AG_GUARD_KEYSTORE_PASSWORD: ${{ secrets.AG_GUARD_KEYSTORE_PASSWORD }}
+          AG_GUARD_KEY_ALIAS: ${{ secrets.AG_GUARD_KEY_ALIAS }}
+          AG_GUARD_KEY_PASSWORD: ${{ secrets.AG_GUARD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$AG_GUARD_KEYSTORE_BASE64" ] \
+             && [ -n "$AG_GUARD_KEYSTORE_PASSWORD" ] \
+             && [ -n "$AG_GUARD_KEY_ALIAS" ] \
+             && [ -n "$AG_GUARD_KEY_PASSWORD" ]; then
+            # Decode outside the repo so the keystore can never be
+            # committed or uploaded as an artifact by accident.
+            KEYSTORE_PATH="$RUNNER_TEMP/ag-guard-release.jks"
+            printf '%s' "$AG_GUARD_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            chmod 600 "$KEYSTORE_PATH"
+            echo "AG_GUARD_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets found: building signed release APK."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "No complete signing secret set: building debug-signed test APK."
+          fi
+
+      - name: Run unit tests
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle --no-daemon testReleaseUnitTest 2>&1 | tee release.log
+          gradle --no-daemon cleanTestReleaseUnitTest testReleaseUnitTest 2>&1 | tee -a release.log
+
+      - name: Build APK
+        env:
+          AG_GUARD_KEYSTORE_PASSWORD: ${{ secrets.AG_GUARD_KEYSTORE_PASSWORD }}
+          AG_GUARD_KEY_ALIAS: ${{ secrets.AG_GUARD_KEY_ALIAS }}
+          AG_GUARD_KEY_PASSWORD: ${{ secrets.AG_GUARD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          TYPE=release
+          OUT="app/build/outputs/apk/$TYPE"
+          # Honest before/after: build unminified universal first, record
+          # size, then the shipped minified splits.
+          gradle --no-daemon assemble${TYPE^} -Pagguard.minify=false 2>&1 | tee -a release.log
+          echo "SIZE unminified universal: $(stat -c%s "$OUT/app-universal-$TYPE.apk") bytes" | tee -a release.log
+          gradle --no-daemon assemble${TYPE^} 2>&1 | tee -a release.log
+          ARM="$OUT/app-arm64-v8a-$TYPE.apk"
+          UNI="$OUT/app-universal-$TYPE.apk"
+          test -f "$ARM"; test -f "$UNI"
+          echo "SIZE minified universal: $(stat -c%s "$UNI") bytes" | tee -a release.log
+          echo "SIZE minified arm64-v8a: $(stat -c%s "$ARM") bytes" | tee -a release.log
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner"
+          AAPT="$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt"
+          for SRC in "$ARM" "$UNI"; do
+            "$AAPT" dump badging "$SRC" | head -1 | tee -a release.log
+            APK_FP="$("$APKSIGNER" verify --print-certs "$SRC" | grep -i 'SHA-256 digest' | head -1 | sed 's/.*: //' | tr -d ': ' | tr 'A-F' 'a-f')"
+            echo "APK signer SHA-256 ($SRC): $APK_FP" | tee -a release.log
+            if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
+              KS_FP="$(keytool -list -v -keystore app/debug.keystore -storepass android -alias androiddebugkey | grep -i 'SHA256:' | head -1 | sed 's/.*SHA256: //' | tr -d ': ' | tr 'A-F' 'a-f')"
+              if [ -z "$APK_FP" ] || [ "$APK_FP" != "$KS_FP" ]; then
+                echo "::error::APK signer does not match committed debug keystore; update would not install over previous version."
+                exit 1
+              fi
+            fi
+          done
+          echo "Signer matches fixed debug key: installs over previous versions." | tee -a release.log
+          mkdir -p dist
+          V="${{ steps.version.outputs.version }}"
+          cp "$ARM" "dist/AG-Guard-$V-arm64-v8a.apk"
+          cp "$UNI" "dist/AG-Guard-$V-universal.apk"
+          (cd dist && sha256sum AG-Guard-$V-arm64-v8a.apk > AG-Guard-$V-arm64-v8a.apk.sha256 \
+            && sha256sum AG-Guard-$V-universal.apk > AG-Guard-$V-universal.apk.sha256)
+          ls -lh dist | tee -a release.log
+
+      - name: Upload APK as workflow artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: AG-Guard-${{ steps.version.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+
+      # Publish only from main or a v* tag. A manual dispatch from any
+      # other branch builds and uploads the artifact above, but must not
+      # create or overwrite a release.
+      - name: Create or update GitHub Release
+        if: >-
+          github.event_name == 'push' ||
+          (github.event_name == 'workflow_dispatch' &&
+           (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')))
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION="${{ steps.version.outputs.version }}"
+          TAG="v$VERSION"
+          APK="dist/AG-Guard-$VERSION-arm64-v8a.apk"
+          UNI="dist/AG-Guard-$VERSION-universal.apk"
+          SHA="dist/AG-Guard-$VERSION-arm64-v8a.apk.sha256"
+          USHA="dist/AG-Guard-$VERSION-universal.apk.sha256"
+          NOTES_SRC="docs/releases/$TAG.md"
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          if [ -f "$NOTES_SRC" ]; then
+            cp "$NOTES_SRC" "$NOTES"
+          else
+            echo "AG-Guard $TAG" > "$NOTES"
+            echo "" >> "$NOTES"
+            echo "Release notes file $NOTES_SRC was not found in the repo." >> "$NOTES"
+          fi
+          {
+            echo ""
+            echo "---"
+            if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+              echo "APK موقّع بمفتاح إصدار (release signing)."
+            else
+              echo "APK تجريبي موقّع بمفتاح debug لعدم إعداد أسرار التوقيع بعد — للتثبيت والتجربة على هاتفك، وليس للنشر في المتاجر."
+            fi
+            echo ""
+            echo "SHA-256:"
+            echo '```'
+            cat "$SHA"
+            echo '```'
+          } >> "$NOTES"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # Never overwrite a published release from a branch push:
+            # test-infrastructure or docs commits must not replace the
+            # APK the user already downloaded (debug signatures differ
+            # per build). Bump versionName for a new release.
+            echo "Release $TAG already exists: skipping publication."
+            echo "Bump versionName/versionCode to publish a new release."
+            exit 0
+          else
+            echo "Creating release $TAG."
+            EXTRA=()
+            if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
+              EXTRA+=(--prerelease)
+            fi
+            if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+              gh release create "$TAG" "$APK" "$SHA" "$UNI" "$USHA" \
+                --title "AG-Guard $TAG" --notes-file "$NOTES" "${EXTRA[@]}"
+            else
+              gh release create "$TAG" "$APK" "$SHA" "$UNI" "$USHA" \
+                --title "AG-Guard $TAG" --notes-file "$NOTES" \
+                --target "$GITHUB_SHA" "${EXTRA[@]}"
+            fi
+          fi
+          gh release view "$TAG" --json url --jq .url
+
+      - name: Publish build-and-release status to ci-status branch
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          cp .github/scripts/publish-ci-status.sh "$RUNNER_TEMP/publish-ci-status.sh" 2>/dev/null || true
+          bash "$RUNNER_TEMP/publish-ci-status.sh" release.txt build-and-release release.log || true

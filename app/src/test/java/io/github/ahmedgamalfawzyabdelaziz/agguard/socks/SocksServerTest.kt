@@ -1,0 +1,354 @@
+package io.github.ahmedgamalfawzyabdelaziz.agguard.socks
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.Blocklist
+import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistHolder
+import java.io.ByteArrayOutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import kotlin.concurrent.thread
+
+/**
+ * End-to-end tests of the SOCKS5 server on loopback: real sockets, real
+ * protocol bytes, a real echo server and a fake upstream DNS resolver.
+ */
+class SocksServerTest {
+
+    private val credentials = SocksServer.Credentials("agguard", "test-password")
+    private lateinit var server: SocksServer
+    private lateinit var echoServer: ServerSocket
+    private lateinit var upstreamDnsSocket: DatagramSocket
+
+    @Before
+    fun setUp() {
+        // Fake upstream DNS: answers every query with a minimal response
+        // (QR=1, RCODE=0) echoing the question, so tests can prove allowed
+        // queries were forwarded and blocked ones were not.
+        upstreamDnsSocket = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            val buffer = ByteArray(2048)
+            while (!upstreamDnsSocket.isClosed) {
+                val packet = DatagramPacket(buffer, buffer.size)
+                try {
+                    upstreamDnsSocket.receive(packet)
+                } catch (_: Exception) {
+                    break
+                }
+                val response = packet.data.copyOf(packet.length)
+                response[2] = 0x81.toByte()
+                response[3] = 0x80.toByte()
+                upstreamDnsSocket.send(
+                    DatagramPacket(response, response.size, packet.address, packet.port),
+                )
+            }
+        }
+
+        echoServer = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            while (!echoServer.isClosed) {
+                val client = try {
+                    echoServer.accept()
+                } catch (_: Exception) {
+                    break
+                }
+                thread(isDaemon = true) {
+                    client.use { socket ->
+                        val input = socket.getInputStream()
+                        val output = socket.getOutputStream()
+                        val buffer = ByteArray(4096)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            output.flush()
+                        }
+                    }
+                }
+            }
+        }
+
+        val holder = BlocklistHolder(
+            Blocklist.parse(listOf("||doubleclick.net^", "@@||good.doubleclick.net^")),
+        )
+        server = SocksServer(
+            blocklist = holder,
+            credentials = credentials,
+            protectSocket = { true },
+            protectDatagram = { true },
+            upstreamDnsServers = { listOf(InetAddress.getByName("127.0.0.1")) },
+            upstreamDnsPort = upstreamDnsSocket.localPort,
+        )
+        server.start()
+    }
+
+    @After
+    fun tearDown() {
+        server.stop()
+        echoServer.close()
+        upstreamDnsSocket.close()
+    }
+
+    private fun connectSocks(): Socket {
+        val socket = Socket("127.0.0.1", server.boundPort)
+        socket.soTimeout = 5000
+        val output = socket.getOutputStream()
+        val input = socket.getInputStream()
+        // Greeting: offer username/password only.
+        output.write(byteArrayOf(0x05, 0x01, 0x02))
+        output.flush()
+        assertEquals(0x05, input.read())
+        assertEquals(0x02, input.read())
+        // RFC 1929 auth.
+        val user = credentials.username.toByteArray(Charsets.US_ASCII)
+        val pass = credentials.password.toByteArray(Charsets.US_ASCII)
+        output.write(byteArrayOf(0x01, user.size.toByte()) + user + byteArrayOf(pass.size.toByte()) + pass)
+        output.flush()
+        assertEquals(0x01, input.read())
+        assertEquals(0x00, input.read())
+        return socket
+    }
+
+    private fun socksConnect(socket: Socket, host: String, port: Int, domain: Boolean): Int {
+        val output = socket.getOutputStream()
+        val input = socket.getInputStream()
+        val request = ByteArrayOutputStream()
+        request.write(0x05); request.write(0x01); request.write(0x00)
+        if (domain) {
+            val hostBytes = host.toByteArray(Charsets.US_ASCII)
+            request.write(0x03); request.write(hostBytes.size); request.write(hostBytes)
+        } else {
+            request.write(0x01)
+            request.write(InetAddress.getByName(host).address)
+        }
+        request.write(port shr 8); request.write(port and 0xFF)
+        output.write(request.toByteArray())
+        output.flush()
+        val reply = ByteArray(10)
+        var read = 0
+        while (read < reply.size) {
+            val n = input.read(reply, read, reply.size - read)
+            if (n < 0) break
+            read += n
+        }
+        assertEquals(10, read)
+        assertEquals(0x05, reply[0].toInt() and 0xFF)
+        return reply[1].toInt() and 0xFF
+    }
+
+    @Test
+    fun `tcp connect to ip relays bytes`() {
+        connectSocks().use { socket ->
+            val code = socksConnect(socket, "127.0.0.1", echoServer.localPort, domain = false)
+            assertEquals(SocksProtocol.REP_SUCCESS, code)
+            socket.getOutputStream().write("hello".toByteArray())
+            socket.getOutputStream().flush()
+            val buffer = ByteArray(5)
+            var read = 0
+            while (read < 5) {
+                val n = socket.getInputStream().read(buffer, read, 5 - read)
+                assertTrue(n > 0)
+                read += n
+            }
+            assertEquals("hello", String(buffer))
+        }
+    }
+
+    @Test
+    fun `two hundred fifty concurrent connections relay without saturation`() {
+        // v0.4.3 saturated at 192 thread-relayed connections on device.
+        val sockets = (1..250).map {
+            val socket = connectSocks()
+            assertEquals(
+                SocksProtocol.REP_SUCCESS,
+                socksConnect(socket, "127.0.0.1", echoServer.localPort, domain = false),
+            )
+            socket
+        }
+        try {
+            sockets.forEachIndexed { index, socket ->
+                val payload = "c$index"
+                socket.getOutputStream().write(payload.toByteArray())
+                socket.getOutputStream().flush()
+                val buffer = ByteArray(payload.length)
+                var read = 0
+                while (read < buffer.size) {
+                    val n = socket.getInputStream().read(buffer, read, buffer.size - read)
+                    assertTrue(n > 0)
+                    read += n
+                }
+                assertEquals(payload, String(buffer))
+            }
+        } finally {
+            sockets.forEach { runCatching { it.close() } }
+        }
+    }
+
+    @Test
+    fun `tcp connect to blocked domain is refused before connecting`() {
+        connectSocks().use { socket ->
+            val code = socksConnect(socket, "ads.doubleclick.net", 443, domain = true)
+            assertEquals(SocksProtocol.REP_NOT_ALLOWED, code)
+        }
+    }
+
+    @Test
+    fun `wrong password is rejected`() {
+        Socket("127.0.0.1", server.boundPort).use { socket ->
+            socket.soTimeout = 5000
+            val output = socket.getOutputStream()
+            val input = socket.getInputStream()
+            output.write(byteArrayOf(0x05, 0x01, 0x02)); output.flush()
+            input.read(); input.read()
+            val user = "agguard".toByteArray()
+            val pass = "wrong".toByteArray()
+            output.write(byteArrayOf(0x01, user.size.toByte()) + user + byteArrayOf(pass.size.toByte()) + pass)
+            output.flush()
+            assertEquals(0x01, input.read())
+            assertEquals(0x01, input.read()) // auth failure
+        }
+    }
+
+    @Test
+    fun `udp dns blocked gets nxdomain and allowed is forwarded`() {
+        connectSocks().use { control ->
+            val output = control.getOutputStream()
+            val input = control.getInputStream()
+            // UDP ASSOCIATE to 0.0.0.0:0
+            output.write(byteArrayOf(0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
+            output.flush()
+            val reply = ByteArray(10)
+            var read = 0
+            while (read < 10) {
+                val n = input.read(reply, read, 10 - read)
+                assertTrue(n > 0)
+                read += n
+            }
+            assertEquals(SocksProtocol.REP_SUCCESS, reply[1].toInt() and 0xFF)
+            val relayPort = ((reply[8].toInt() and 0xFF) shl 8) or (reply[9].toInt() and 0xFF)
+
+            DatagramSocket().use { udp ->
+                udp.soTimeout = 5000
+                fun dnsQuery(qname: String): ByteArray {
+                    val query = buildDnsQuery(qname)
+                    // SOCKS UDP header addressed to the fake DNS 198.18.0.2:53
+                    val header = byteArrayOf(0, 0, 0, 0x01, 198.toByte(), 18, 0, 2, 0, 53)
+                    val packet = header + query
+                    udp.send(
+                        DatagramPacket(
+                            packet, packet.size,
+                            InetAddress.getByName("127.0.0.1"), relayPort,
+                        ),
+                    )
+                    val buffer = ByteArray(2048)
+                    val response = DatagramPacket(buffer, buffer.size)
+                    udp.receive(response)
+                    val data = response.data.copyOf(response.length)
+                    // Strip SOCKS UDP header (10 bytes for IPv4).
+                    return data.copyOfRange(10, data.size)
+                }
+
+                val blocked = dnsQuery("doubleclick.net")
+                assertEquals(3, blocked[3].toInt() and 0x0F) // NXDOMAIN
+
+                val allowed = dnsQuery("example.com")
+                assertEquals(0, allowed[3].toInt() and 0x0F) // NOERROR from upstream
+            }
+        }
+    }
+
+    @Test
+    fun `many udp associations coexist and dns still flows`() {
+        // v0.6.3 regression: associations capped at 8, hev opens one
+        // per UDP flow, cap saturated, DNS-over-UDP died, internet
+        // looked fully blocked (343 dropped in ~2 min on device).
+        val controls = mutableListOf<Socket>()
+        try {
+            var lastRelayPort = 0
+            repeat(64) {
+                val control = connectSocks()
+                controls += control
+                val output = control.getOutputStream()
+                val input = control.getInputStream()
+                output.write(byteArrayOf(0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
+                output.flush()
+                val reply = ByteArray(10)
+                var read = 0
+                while (read < 10) {
+                    val n = input.read(reply, read, 10 - read)
+                    assertTrue(n > 0)
+                    read += n
+                }
+                assertEquals(SocksProtocol.REP_SUCCESS, reply[1].toInt() and 0xFF)
+                lastRelayPort = ((reply[8].toInt() and 0xFF) shl 8) or
+                    (reply[9].toInt() and 0xFF)
+            }
+            DatagramSocket().use { udp ->
+                udp.soTimeout = 5000
+                val query = buildDnsQuery("example.com")
+                val header = byteArrayOf(0, 0, 0, 0x01, 198.toByte(), 18, 0, 2, 0, 53)
+                val packet = header + query
+                udp.send(
+                    DatagramPacket(
+                        packet, packet.size,
+                        InetAddress.getByName("127.0.0.1"), lastRelayPort,
+                    ),
+                )
+                val buffer = ByteArray(2048)
+                val response = DatagramPacket(buffer, buffer.size)
+                udp.receive(response)
+                val data = response.data.copyOf(response.length)
+                assertEquals(0, data[10 + 3].toInt() and 0x0F) // NOERROR
+            }
+        } finally {
+            controls.forEach { runCatching { it.close() } }
+        }
+    }
+
+
+    @Test
+    fun `udp association churn does not leak permits`() {
+        // v0.6.9 acceptance gate: 300 sequential associations (hev opens
+        // one per UDP flow) must all succeed; permits release on close.
+        repeat(300) {
+            connectSocks().use { control ->
+                val output = control.getOutputStream()
+                val input = control.getInputStream()
+                output.write(byteArrayOf(0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
+                output.flush()
+                val reply = ByteArray(10)
+                var read = 0
+                while (read < 10) {
+                    val n = input.read(reply, read, 10 - read)
+                    assertTrue(n > 0)
+                    read += n
+                }
+                assertEquals(SocksProtocol.REP_SUCCESS, reply[1].toInt() and 0xFF)
+            }
+        }
+    }
+
+    private fun buildDnsQuery(qname: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(0x12); out.write(0x34)
+        out.write(0x01); out.write(0x00)
+        out.write(0); out.write(1)
+        out.write(0); out.write(0)
+        out.write(0); out.write(0)
+        out.write(0); out.write(0)
+        for (label in qname.split(".")) {
+            out.write(label.length)
+            out.write(label.toByteArray(Charsets.US_ASCII))
+        }
+        out.write(0)
+        out.write(0); out.write(1)
+        out.write(0); out.write(1)
+        return out.toByteArray()
+    }
+}

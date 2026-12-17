@@ -1,0 +1,423 @@
+package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
+
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Minimal scriptlet stage (v0.5.1): the part of AdGuard Base that
+ * actually kills video-host-style popunders is `#%#//scriptlet(...)`
+ * rules that neutralise the page's own popup script. Only a small,
+ * well-understood subset is implemented, with our own JS:
+ *  - prevent-window-open
+ *  - prevent-addEventListener(type, handlerPattern)
+ *  - prevent-setTimeout(callbackPattern)
+ *  - abort-on-property-read / abort-on-property-write(prop)
+ *  - abort-current-inline-script(api, pattern)
+ *  - prevent-element-src-loading(tag, pattern)
+ * Everything else stays unsupported and counted, never half-applied.
+ *
+ * Storage: supported lines are kept as (domain list, name, args);
+ * in the real Base filter that is ~1.6k lines / ~210KB. Lookup scans
+ * them per document request only (not per subresource), matching the
+ * host against each rule's domain list.
+ */
+data class Scriptlet(val name: String, val args: List<String>)
+
+class ScriptletSet private constructor(
+    private val rules: List<Pair<List<String>, Scriptlet>>,
+    val supportedCount: Int,
+    val droppedCount: Int = 0,
+) {
+    fun forHost(host: String): List<Scriptlet> {
+        if (rules.isEmpty()) return emptyList()
+        val result = ArrayList<Scriptlet>()
+        for ((domains, scriptlet) in rules) {
+            var matched = false
+            var excluded = false
+            for (domain in domains) {
+                if (domain.startsWith("~")) {
+                    if (domainMatches(host, domain.removePrefix("~"))) excluded = true
+                } else if (domainMatches(host, domain)) {
+                    matched = true
+                }
+            }
+            if (matched && !excluded) result += scriptlet
+        }
+        return result
+    }
+
+    private fun domainMatches(host: String, domain: String): Boolean =
+        UrlRuleSet.hostMatches(host, domain)
+
+    companion object {
+        val EMPTY = ScriptletSet(emptyList(), 0)
+
+        val SUPPORTED = setOf(
+            "prevent-window-open",
+            "prevent-addEventListener",
+            "prevent-setTimeout",
+            "abort-on-property-read",
+            "abort-on-property-write",
+            "abort-current-inline-script",
+            "prevent-element-src-loading",
+        )
+
+        private val CALL = Regex(
+            """^(.+)#%#//scriptlet\(\s*(['"])([a-zA-Z-]+)\2\s*(?:,(.*))?\)\s*$""",
+        )
+        private val ARG = Regex("""'([^']*)'|"([^"]*)\"""")
+
+        /** All-lists scale on device was ~3k; cap leaves headroom. */
+        const val MAX_TOTAL = 8_000
+
+        /** Streaming builder (v0.6.3); past the cap, drop and count. */
+        class Builder {
+            private val rules = ArrayList<Pair<List<String>, Scriptlet>>()
+            var droppedCount = 0
+                private set
+
+            fun add(raw: String) {
+                val line = raw.trim()
+                if (!line.contains("#%#")) return
+                val match = CALL.matchEntire(line) ?: return
+                val name = match.groupValues[3]
+                if (name !in SUPPORTED) return
+                if (rules.size >= MAX_TOTAL) {
+                    droppedCount++
+                    return
+                }
+                val domains = match.groupValues[1]
+                    .split(',').map { it.trim().lowercase() }
+                    .filter { it.isNotEmpty() }
+                if (domains.isEmpty()) return
+                val args = ARG.findAll(match.groupValues[4])
+                    .map { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+                    .toList()
+                rules += domains to Scriptlet(name, args)
+            }
+
+            fun build(): ScriptletSet = ScriptletSet(rules, rules.size, droppedCount)
+        }
+
+        fun builder(): Builder = Builder()
+
+        fun parse(lines: Iterable<String>): ScriptletSet {
+            val builder = Builder()
+            for (line in lines) builder.add(line)
+            return builder.build()
+        }
+
+        /**
+         * JS injected as the first script in the document. Each
+         * scriptlet is isolated in try/catch: a failure must never
+         * break the page (fail-open, same contract as inspection).
+         */
+        fun toJs(scriptlets: List<Scriptlet>): String {
+            if (scriptlets.isEmpty()) return ""
+            val out = StringBuilder("<script>(function(){")
+            for (scriptlet in scriptlets) {
+                out.append("try{(function(){").append(jsFor(scriptlet)).append("})();}catch(e){}")
+            }
+            out.append("})();</script>")
+            return out.toString()
+        }
+
+        private fun quoted(value: String): String =
+            "'" + value.replace("\\", "\\\\").replace("'", "\\'")
+                .replace("<", "\\u003c") + "'"
+
+        private fun jsFor(scriptlet: Scriptlet): String = when (scriptlet.name) {
+            "prevent-window-open" ->
+                // window.open alone is not enough (device v0.6.6: injection
+                // ran, popup tab still opened): popunder scripts also use
+                // a real/synthetic click on an <a target=_blank> overlay.
+                // Block cross-origin _blank anchors in capture phase and
+                // via synthetic .click(); same-origin links keep working.
+                "window.open=function(){return{closed:false,focus:function(){}," +
+                    "blur:function(){},close:function(){}," +
+                    "location:{href:'',replace:function(){},assign:function(){}}," +
+                    "document:{write:function(){},close:function(){}}}};" +
+                    "var bad=function(a){try{var u=new URL(a.href,location.href);" +
+                    "return(a.target==='_blank'||a.target==='_new')&&" +
+                    "u.origin!==location.origin;}catch(e){return false;}};" +
+                    "var guard=function(e){var a=e.target&&e.target.closest?" +
+                    "e.target.closest('a[href]'):null;" +
+                    "if(a&&bad(a)){e.preventDefault();e.stopPropagation();}};" +
+                    "document.addEventListener('click',guard,true);" +
+                    "document.addEventListener('auxclick',guard,true);" +
+                    "var ac=HTMLAnchorElement.prototype.click;" +
+                    "HTMLAnchorElement.prototype.click=function(){" +
+                    "if(bad(this))return;return ac.apply(this,arguments);};"
+            "prevent-addEventListener" -> {
+                val type = quoted(scriptlet.args.getOrElse(0) { "" })
+                val pattern = quoted(scriptlet.args.getOrElse(1) { "" })
+                "var o=EventTarget.prototype.addEventListener;" +
+                    "EventTarget.prototype.addEventListener=function(t,f,p){" +
+                    "if(t===$type&&f&&String(f).indexOf($pattern)!==-1)return;" +
+                    "return o.call(this,t,f,p);};"
+            }
+            "prevent-setTimeout" -> {
+                val pattern = quoted(scriptlet.args.getOrElse(0) { "" })
+                "var o=window.setTimeout;" +
+                    "window.setTimeout=function(f,d){" +
+                    "if(f&&String(f).indexOf($pattern)!==-1)return 0;" +
+                    "return o.apply(window,arguments);};"
+            }
+            "abort-on-property-read", "abort-on-property-write" -> {
+                val prop = scriptlet.args.getOrElse(0) { "" }
+                if (!prop.matches(Regex("[A-Za-z_$][A-Za-z0-9_$]*"))) {
+                    ""
+                } else {
+                    val trap = if (scriptlet.name.endsWith("read")) "get" else "set"
+                    "Object.defineProperty(window,${quoted(prop)},{" +
+                        "$trap:function(){throw new ReferenceError(${quoted(prop)});}," +
+                        "configurable:true});"
+                }
+            }
+            "abort-current-inline-script" -> {
+                // Wrap the named API; if the calling inline script's
+                // own text matches the pattern, abort it by throwing.
+                val api = scriptlet.args.getOrElse(0) { "" }
+                val pattern = quoted(scriptlet.args.getOrElse(1) { "" })
+                if (!api.matches(Regex("[A-Za-z_$][A-Za-z0-9_$.]*"))) {
+                    ""
+                } else {
+                    "var parts=${quoted(api)}.split('.'),obj=window;" +
+                        "for(var i=0;i<parts.length-1;i++)obj=obj[parts[i]];" +
+                        "var last=parts[parts.length-1],orig=obj[last];" +
+                        "if(typeof orig==='function'){obj[last]=function(){" +
+                        "var cs=document.currentScript;" +
+                        "if(cs&&cs.textContent&&cs.textContent.indexOf($pattern)!==-1)" +
+                        "throw new ReferenceError('aborted');" +
+                        "return orig.apply(this,arguments);};}"
+                }
+            }
+            "prevent-element-src-loading" -> {
+                val tag = scriptlet.args.getOrElse(0) { "" }.lowercase()
+                val pattern = quoted(scriptlet.args.getOrElse(1) { "" })
+                if (tag != "script" && tag != "img" && tag != "iframe") {
+                    ""
+                } else {
+                    val proto = when (tag) {
+                        "script" -> "HTMLScriptElement"
+                        "img" -> "HTMLImageElement"
+                        else -> "HTMLIFrameElement"
+                    }
+                    "var d=Object.getOwnPropertyDescriptor($proto.prototype,'src');" +
+                        "if(d&&d.set){Object.defineProperty($proto.prototype,'src',{" +
+                        "get:d.get,set:function(v){" +
+                        "if(v&&String(v).indexOf($pattern)!==-1)return;" +
+                        "return d.set.call(this,v);},configurable:true});}"
+                }
+            }
+            else -> ""
+        }
+    }
+}
+
+
+/**
+ * Generic popup guard (v0.6.8), injected into every inspected HTML
+ * document/subdocument when enabled. Why: video-host.example is only an iframe
+ * to a rotating embed host (embed-host.example) that loads ad scripts; the
+ * popunder opens inside that cross-origin iframe document, which has
+ * no scriptlet rules, so rule-matched injection never reaches it.
+ *
+ * Policy: cross-origin window.open and synthetic clicks are blocked;
+ * a trusted click on a visible, labelled external link still works.
+ * Transparent/fullscreen overlay anchors (the popunder layer) are
+ * blocked even on a trusted click. Same-origin navigation untouched.
+ */
+object PopupGuard {
+    const val VERSION = 5
+
+    // v2 (v0.7.0): v1 only blocked cross-origin window.open(url), so
+    // popunder-library-style popunders still opened a tab via window.open() /
+    // about:blank then setting location, trusted clicks on overlays,
+    // form target=_blank, and synthetic dispatchEvent clicks. AdGuard
+    // PopupBlocker wraps open/click/dispatchEvent and only allows
+    // genuine user input; this mirrors that policy in-page. Blocked
+    // mechanisms beacon back to the MITM (host only, no URL) so
+    // diagnostics show exactly which path fired.
+    val JS: String = "<script>(function(){try{" + """
+var seen={};
+var report=function(m,u,force){try{var h='';try{if(u)h=new URL(u,location.href).hostname;}catch(e){}
+var k=m+'|'+h;if(!force&&seen[k])return;seen[k]=1;
+var i=new Image();i.src='/.ag-guard/popup?m='+m+'&h='+encodeURIComponent(h);}catch(e){}};
+var cross=function(u){try{var x=new URL(u,location.href);
+return /^https?:$/.test(x.protocol)&&x.origin!==location.origin;}catch(e){return false;}};
+var hostOf=function(u){try{return new URL(u,location.href).hostname;}catch(e){return '';}};
+var visible=function(el){if(!el||!el.getBoundingClientRect)return false;
+var r=el.getBoundingClientRect();
+if(r.width<8||r.height<8)return false;
+if(r.width*r.height>innerWidth*innerHeight*0.6)return false;
+var cs=getComputedStyle(el);
+return cs.visibility!=='hidden'&&cs.display!=='none'&&parseFloat(cs.opacity)>=0.05;};
+var labelled=function(el){return !!((el.textContent||'').trim()||
+(el.getAttribute&&(el.getAttribute('aria-label')||el.value))||
+(el.querySelector&&el.querySelector('img,svg')));};
+var overlayLike=function(el){if(!el||!el.getBoundingClientRect)return true;
+var r=el.getBoundingClientRect(),a=r.width*r.height,v=innerWidth*innerHeight;
+if(a>v*0.2)return true;
+var cs=getComputedStyle(el);
+return (cs.position==='absolute'||cs.position==='fixed')&&a>v*0.08;};
+var textOf=function(el){return ((el.textContent||'').trim()||
+(el.getAttribute&&el.getAttribute('aria-label'))||el.value||'').trim();};
+var legitEl=function(el){return visible(el)&&!overlayLike(el)&&textOf(el).length>=2;};
+var lastLegit=0,lastLegitHost='';
+var noteTrusted=function(e){if(!e.isTrusted)return;
+var el=e.target&&e.target.closest?e.target.closest('a[href],button,input[type=submit],input[type=button]'):null;
+if(el&&legitEl(el)&&textOf(el).length>=3){lastLegit=Date.now();
+lastLegitHost=el.href?hostOf(el.href):'';}};
+document.addEventListener('pointerdown',noteTrusted,true);
+document.addEventListener('click',noteTrusted,true);
+document.addEventListener('keydown',function(e){if(e.key==='Enter')noteTrusted(e);},true);
+var recentLegit=function(){return Date.now()-lastLegit<1000;};
+var fake=function(){var loc={href:'',replace:function(){},assign:function(){}};
+try{Object.defineProperty(loc,'href',{get:function(){return '';},
+set:function(v){report('windowOpen',v);}});}catch(e){}
+return{closed:false,focus:function(){},blur:function(){},close:function(){},
+location:loc,document:{write:function(){},close:function(){}}};};
+var ow=window.open;
+var guardedOpen=function(u,t){var blank=!u||u==='about:blank';
+var self=t==='_self'||t==='_top'||t==='_parent';
+if(!blank&&recentLegit()&&(!lastLegitHost||hostOf(u)===lastLegitHost)){
+report('allowedWindowOpen',u);return ow.apply(window,arguments);}
+if(self&&!blank&&!cross(u))return ow.apply(window,arguments);
+report('windowOpen',blank?'':u);return fake();};
+try{Object.defineProperty(window,'open',{value:guardedOpen,writable:false,configurable:false});}
+catch(e){window.open=guardedOpen;}
+var baseTarget=function(){var b=document.querySelector('base[target]');
+return b?b.target:'';};
+var effTarget=function(el){return el.target||baseTarget();};
+var blankTarget=function(el){var t=effTarget(el);
+return t==='_blank'||t==='_new'||(t&&t!=='_self'&&t!=='_top'&&t!=='_parent');};
+var badAnchor=function(a){return a&&blankTarget(a)&&cross(a.href);};
+var legitClick=function(e,a){if(!e.isTrusted||!legitEl(a))return false;
+var r=a.getBoundingClientRect();
+return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;};
+// v4: blocking an overlay click used to consume it, so the player
+// under the layer needed 3-4 clicks to start. Remove the overlay
+// (and any stacked ones at the same point) and replay the click on
+// whatever is underneath, so one trusted click both kills the
+// popunder and presses play. `passing` marks our own replay so the
+// anchor guard does not treat it as a synthetic popup click.
+var passing=false;
+var passThrough=function(e,a){try{if(!e.isTrusted)return;
+var x=e.clientX,y=e.clientY;a.remove();
+for(var i=0;i<5;i++){var el=document.elementFromPoint(x,y);
+if(!el||el===document.body||el===document.documentElement)return;
+var under=el.closest?el.closest('a[href]'):null;
+if(under&&((blankTarget(under)&&!legitEl(under))||
+(cross(under.href)&&(overlayLike(under)||!visible(under))))){
+report('overlay',under.href);under.remove();continue;}
+passing=true;try{oc.call(el);}finally{passing=false;}report('clickPassed','',1);return;}
+}catch(err){passing=false;}};
+var anchorGuard=function(e){if(passing)return;
+var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;
+if(!a)return;
+if(blankTarget(a)){if(legitClick(e,a))report('allowedAnchor',a.href);
+else{report(e.isTrusted?'overlay':'synthetic',a.href);
+e.preventDefault();e.stopPropagation();passThrough(e,a);}}
+else if(cross(a.href)&&(overlayLike(a)||!visible(a))){
+report('overlay',a.href);e.preventDefault();e.stopPropagation();
+passThrough(e,a);}};
+document.addEventListener('click',anchorGuard,true);
+document.addEventListener('auxclick',anchorGuard,true);
+var badForm=function(f,submitter){if(!f)return false;
+var t=(submitter&&submitter.formTarget)||effTarget(f);
+return t==='_blank'||t==='_new'||(t&&t!=='_self'&&t!=='_top'&&t!=='_parent');};
+document.addEventListener('submit',function(e){var f=e.target;
+if(badForm(f,e.submitter)){if(e.isTrusted&&e.submitter&&legitEl(e.submitter))
+report('allowedForm',f.action);
+else{report('form',f.action);e.preventDefault();e.stopPropagation();}}},true);
+var ofs=HTMLFormElement.prototype.submit;
+HTMLFormElement.prototype.submit=function(){if(badForm(this,null)){report('form',this.action);return;}
+return ofs.apply(this,arguments);};
+if(HTMLFormElement.prototype.requestSubmit){var ors=HTMLFormElement.prototype.requestSubmit;
+HTMLFormElement.prototype.requestSubmit=function(s){if(badForm(this,s)){report('form',this.action);return;}
+return ors.apply(this,arguments);};}
+var oc=HTMLElement.prototype.click;
+HTMLElement.prototype.click=function(){if(this.href&&blankTarget(this)){report('synthetic',this.href);return;}
+return oc.apply(this,arguments);};
+
+// v5: field diagnostics showed windowOpen blocks but no overlay
+// blocks, yet play still needed several clicks: the click was eaten
+// by a non-anchor ad layer (transparent div whose handler calls
+// window.open), so the anchor pass-through never fired. Remove
+// empty/transparent layers sitting above a <video> proactively and
+// on trusted click, then replay the click on the player. Ancestors
+// of the video (player wrappers) and labelled controls are kept.
+var adLayer=function(el,video){if(!el||el===video)return false;
+var t=el.tagName;if(t==='VIDEO'||t==='BUTTON'||t==='INPUT'||
+t==='SELECT'||t==='TEXTAREA'||t==='IFRAME'||t==='BODY'||t==='HTML')return false;
+if(video&&el.contains&&el.contains(video))return false;
+if(legitEl(el))return false;
+var r=el.getBoundingClientRect();if(r.width<40||r.height<40)return false;
+var cs=getComputedStyle(el);
+if(cs.position!=='absolute'&&cs.position!=='fixed')return false;
+var empty=!(el.textContent||'').trim()&&
+!(el.querySelector&&el.querySelector('img,svg,video,button,a[href]'));
+return empty||parseFloat(cs.opacity)<0.05;};
+var sweepLayers=function(){try{var vs=document.querySelectorAll('video');
+for(var i=0;i<vs.length;i++){var v=vs[i],r=v.getBoundingClientRect();
+if(r.width<40||r.height<40)continue;
+var stack=document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2)||[];
+for(var j=0;j<stack.length&&stack[j]!==v;j++){
+if(adLayer(stack[j],v)){stack[j].remove();report('overlayRemoved','',1);}}}}
+catch(e){}};
+var layerClick=function(e){if(passing||!e.isTrusted)return;
+try{var stack=document.elementsFromPoint(e.clientX,e.clientY)||[];
+var vi=-1;for(var i=0;i<stack.length;i++)if(stack[i].tagName==='VIDEO'){vi=i;break;}
+if(vi<=0)return;
+var removed=0;
+for(var j=0;j<vi;j++){if(adLayer(stack[j],stack[vi])){
+stack[j].remove();removed++;report('overlayRemoved','',1);}}
+if(removed){e.preventDefault();e.stopPropagation();
+passing=true;try{oc.call(stack[vi]);}finally{passing=false;}
+report('clickPassed','',1);}}catch(err){passing=false;}};
+document.addEventListener('click',layerClick,true);
+document.addEventListener('DOMContentLoaded',sweepLayers);
+try{new MutationObserver(function(){sweepLayers();})
+.observe(document.documentElement,{childList:true,subtree:true});}catch(e){}
+var od=EventTarget.prototype.dispatchEvent;
+EventTarget.prototype.dispatchEvent=function(e){if(e&&!e.isTrusted&&
+((e.type==='click'&&this.href&&blankTarget(this))||(e.type==='submit'&&badForm(this,null)))){
+report('synthetic',this.href||this.action);return false;}
+return od.apply(this,arguments);};
+var killMeta=function(root){try{var ms=(root.querySelectorAll?root:document)
+.querySelectorAll('meta[http-equiv="refresh" i]');
+for(var i=0;i<ms.length;i++){var c=ms[i].getAttribute('content')||'';
+var m=c.match(/url\s*=\s*([^;]+)/i);
+if(m&&cross(m[1].trim().replace(/^['"]|['"]$/g,''))){report('meta',m[1]);ms[i].remove();}}}catch(e){}};
+killMeta(document);
+document.addEventListener('DOMContentLoaded',function(){killMeta(document);});
+try{new MutationObserver(function(){killMeta(document);})
+.observe(document.documentElement,{childList:true,subtree:true});}catch(e){}
+try{if(window.navigation&&navigation.addEventListener){
+navigation.addEventListener('navigate',function(e){try{
+var u=e.destination&&e.destination.url;
+if(u&&cross(u)&&!recentLegit()&&e.canIntercept){report('navigate',u);e.preventDefault();}
+}catch(err){}});}}catch(e){}
+var patchFrame=function(f){try{var w=f.contentWindow;if(!w)return;
+var src=f.getAttribute&&f.getAttribute('src');
+if(src&&src!=='about:blank')return;
+if(w.open!==guardedOpen){try{Object.defineProperty(w,'open',
+{value:guardedOpen,writable:false,configurable:false});
+report('pristineIframe','');}catch(e){try{w.open=guardedOpen;}catch(e2){}}}}catch(e){}};
+var scanFrames=function(){try{var fs=document.querySelectorAll('iframe');
+for(var i=0;i<fs.length;i++)patchFrame(fs[i]);}catch(e){}};
+document.addEventListener('load',function(e){
+if(e.target&&e.target.tagName==='IFRAME')patchFrame(e.target);},true);
+try{new MutationObserver(scanFrames).observe(document.documentElement,
+{childList:true,subtree:true});}catch(e){}
+setInterval(function(){scanFrames();sweepLayers();},1000);
+""" + "}catch(e){}})();</script>"
+}
+
+/** Thread-safe holder, same contract as [UrlRuleSetHolder]. */
+class ScriptletSetHolder(initial: ScriptletSet = ScriptletSet.EMPTY) {
+    private val ref = AtomicReference(initial)
+    fun current(): ScriptletSet = ref.get()
+    fun update(next: ScriptletSet) = ref.set(next)
+    fun forHost(host: String): List<Scriptlet> = ref.get().forHost(host)
+}
