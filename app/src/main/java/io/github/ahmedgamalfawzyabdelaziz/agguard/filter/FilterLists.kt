@@ -150,6 +150,14 @@ enum class FilterListId(
         url = "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts-online.txt",
         defaultEnabled = true,
     ),
+    // Adult-content domains (HaGeZi NSFW, GPL-3.0, downloaded on
+    // device, never bundled). Default OFF: a personal choice.
+    HAGEZI_NSFW(
+        key = "hagezi_nsfw",
+        displayName = "Block adult sites",
+        url = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt",
+        defaultEnabled = false,
+    ),
 }
 
 data class FilterListStatus(
@@ -184,6 +192,12 @@ object FilterLists {
 
     /** Cosmetic (##) rules from content lists (v0.6.0). */
     val cosmeticHolder = CosmeticSetHolder()
+
+    /** Adult list alone, so MITM can show a gentle adult-block page. */
+    val adultHolder = BlocklistHolder()
+
+    fun isAdultBlocked(host: String): Boolean =
+        !isUserAllowed(host) && adultHolder.isBlocked(host)
 
     // User allowlist wins over every layer (QC v0.6.0): it already
     // beat DNS/SNI via the merged snapshot; URL rules and injection
@@ -551,6 +565,17 @@ object FilterLists {
                     )
                 }
             }
+            val adultFile = listFile(context, FilterListId.HAGEZI_NSFW)
+            adultHolder.update(
+                if (isEnabled(context, FilterListId.HAGEZI_NSFW) && adultFile.exists()) {
+                    runCatching {
+                        adultFile.bufferedReader()
+                            .useLines { Blocklist.parse(it.asIterable()) }
+                    }.getOrDefault(Blocklist.EMPTY)
+                } else {
+                    Blocklist.EMPTY
+                },
+            )
             userAllowedHosts = userAllowlist(context).toSet()
             Blocklist.merge(parts, userAllowlist(context) + PushAllowlist.DOMAINS)
         } catch (_: OutOfMemoryError) {

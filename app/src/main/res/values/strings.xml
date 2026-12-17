@@ -150,5 +150,7 @@
     <string name="settings_cat_tracking">Tracking protection</string>
     <string name="settings_cat_dns">DNS protection</string>
     <string name="settings_cat_security">Browsing security</string>
+    <string name="settings_cat_family">Family safety</string>
+    <string name="settings_adult_title">Block adult sites</string>
     <string name="settings_dns_note">Note: Android Private DNS (DoT) and in-browser Secure DNS (DoH) bypass DNS filtering; SNI/HTTPS rules still apply. If the network provides no resolver, AG-Guard falls back to 1.1.1.1 and 8.8.8.8.</string>
 </resources>

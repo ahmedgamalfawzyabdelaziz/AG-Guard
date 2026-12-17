@@ -72,6 +72,7 @@ import javax.net.ssl.X509ExtendedKeyManager
 class MitmEngine(
     private val certificateAuthorityProvider: () -> CertificateAuthority?,
     private val isBlocked: (String) -> Boolean,
+    private val isAdultBlocked: (String) -> Boolean = { false },
     /** AdGuard Base URL rules, applied to every inspected request. */
     private val isUrlBlocked: (UrlRequest) -> Boolean = { false },
     /** Scriptlets for a document host, injected into HTML (v0.5.1). */
@@ -237,7 +238,12 @@ class MitmEngine(
         ) {
             if (head != null) {
                 runCatching {
-                    clientPlainOutput.write(BLOCKED_RESPONSE)
+                    val adult = isAdultBlocked(normalizedHost) ||
+                        (head?.host?.substringBefore(':')?.lowercase()
+                            ?.let(isAdultBlocked) == true)
+                    clientPlainOutput.write(
+                        if (adult) ADULT_BLOCKED_RESPONSE else BLOCKED_RESPONSE,
+                    )
                     clientPlainOutput.flush()
                 }
             }
@@ -374,7 +380,15 @@ class MitmEngine(
                 )
                 if (hostBlocked || urlBlocked(current, sniHost)) {
                     runCatching {
-                        clientOutput.write(BLOCKED_RESPONSE)
+                        val reqHost = current.host?.substringBefore(':')
+                            ?.lowercase() ?: sniHost
+                        clientOutput.write(
+                            if (isAdultBlocked(reqHost)) {
+                                ADULT_BLOCKED_RESPONSE
+                            } else {
+                                BLOCKED_RESPONSE
+                            },
+                        )
                         clientOutput.flush()
                     }
                     onBlocked(
@@ -856,6 +870,26 @@ class MitmEngine(
         private val BEACON_RESPONSE: ByteArray =
             "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nCache-Control: no-store\r\n\r\n"
                 .toByteArray(Charsets.US_ASCII)
+        private val ADULT_BLOCKED_RESPONSE: ByteArray = run {
+            val body = "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head>" +
+                "<meta charset=\"utf-8\"><meta name=\"viewport\" " +
+                "content=\"width=device-width,initial-scale=1\">" +
+                "<title>AG-Guard</title></head><body style=\"font-family:" +
+                "sans-serif;text-align:center;padding:48px 24px\">" +
+                "<h2>تم حجب هذا الموقع</h2><p>هذا الموقع مصنّف كمحتوى " +
+                "للبالغين، وحجب المواقع الإباحية مفعّل في AG-Guard. " +
+                "يمكنك تغيير ذلك من الإعدادات في أي وقت.</p>" +
+                "<p dir=\"ltr\">This site is classified as adult " +
+                "content. You can change this in Settings.</p>" +
+                "</body></html>"
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            (
+                "HTTP/1.1 403 Forbidden\r\n" +
+                    "Content-Type: text/html; charset=utf-8\r\n" +
+                    "Content-Length: ${bytes.size}\r\n" +
+                    "Connection: close\r\nCache-Control: no-store\r\n\r\n"
+                ).toByteArray(Charsets.US_ASCII) + bytes
+        }
         private val BLOCKED_RESPONSE: ByteArray = run {
             val body = "Blocked by AG-Guard.\n"
             (
