@@ -124,6 +124,10 @@ class FilterListsTest {
         assertFalse(FilterListId.HAGEZI_NSFW.defaultEnabled)
         val list = Blocklist.parse(listOf("||adult.example.com^"))
         assertTrue(list.isBlocked("www.adult.example.com"))
+        // Extra adult source is opt-in too and follows the same switch.
+        assertFalse(FilterListId.STEVENBLACK_ADULT.defaultEnabled)
+        val hosts = Blocklist.parse(listOf("0.0.0.0 adult.example.net"))
+        assertTrue(hosts.isBlocked("adult.example.net"))
         assertFalse(list.isBlocked("example.com"))
     }
 

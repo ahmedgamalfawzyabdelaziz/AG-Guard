@@ -34,6 +34,7 @@ Filter lists downloaded on-device at runtime (never bundled):
 - StevenBlack unified hosts, MIT,
   https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts
 - HaGeZi Pop-Up Ads and HaGeZi NSFW (hagezi/dns-blocklists), GPL-3.0,
+  and the StevenBlack porn-only hosts variant (StevenBlack/hosts), MIT,
   https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/popupads.txt
   https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt
 - AdGuard Base / Popups / Cookie Notices / Mobile App Banners /
