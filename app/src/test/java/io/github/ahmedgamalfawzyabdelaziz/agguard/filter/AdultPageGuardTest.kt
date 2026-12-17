@@ -19,7 +19,7 @@ class AdultPageGuardTest {
         // A match stops media and shows the calm message; the
         // mechanism is counted without recording the page URL.
         assertTrue(js.contains("querySelectorAll('video,audio')"))
-        assertTrue(js.contains("m=adultPage"))
+        assertTrue(js.contains("beacon('adultPage')"))
         assertTrue(js.contains("مصنّفة كمحتوى للبالغين"))
         assertTrue(AdultPageGuard.VERSION >= 1)
         // v2 (v0.7.9): thumbnail still showed and back-navigation
