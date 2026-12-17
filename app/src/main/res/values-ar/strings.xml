@@ -159,5 +159,7 @@
     <string name="settings_cat_tracking">حماية التتبع</string>
     <string name="settings_cat_dns">حماية DNS</string>
     <string name="settings_cat_security">أمان التصفح</string>
+    <string name="settings_cat_family">حماية الأسرة</string>
+    <string name="settings_adult_title">حجب المواقع الإباحية</string>
     <string name="settings_dns_note">ملحوظة: Private DNS في أندرويد وSecure DNS داخل المتصفح يتجاوزان حجب DNS، لكن قواعد SNI وHTTPS تظل تعمل. ولو الشبكة بلا محلّل DNS، يستخدم AG-Guard الاحتياطي 1.1.1.1 و8.8.8.8.</string>
 </resources>

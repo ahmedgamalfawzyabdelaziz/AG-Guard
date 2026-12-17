@@ -33,8 +33,9 @@ Filter lists downloaded on-device at runtime (never bundled):
   https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt
 - StevenBlack unified hosts, MIT,
   https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts
-- HaGeZi Pop-Up Ads (hagezi/dns-blocklists), GPL-3.0,
+- HaGeZi Pop-Up Ads and HaGeZi NSFW (hagezi/dns-blocklists), GPL-3.0,
   https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/popupads.txt
+  https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt
 - AdGuard Base / Popups / Cookie Notices / Mobile App Banners /
   Widgets / Other Annoyances / Social Media / Tracking Protection
   filters and Liste AR (AdguardTeam/FiltersRegistry, easylist/listear),

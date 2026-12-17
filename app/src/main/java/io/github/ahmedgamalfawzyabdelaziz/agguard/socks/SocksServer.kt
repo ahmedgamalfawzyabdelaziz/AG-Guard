@@ -213,6 +213,7 @@ class SocksServer(
     private val mitmEngine = MitmEngine(
         certificateAuthorityProvider = certificateAuthorityProvider,
         isBlocked = { host -> blocklist.isBlocked(host) },
+        isAdultBlocked = { host -> FilterLists.isAdultBlocked(host) },
         isUrlBlocked = { request -> FilterLists.isUrlBlocked(request) },
         scriptletsFor = { host -> FilterLists.scriptletsFor(host) },
         cosmeticFor = { host -> FilterLists.cosmeticFor(host) },

@@ -120,6 +120,14 @@ class FilterListsTest {
     }
 
     @Test
+    fun `adult list is opt-in and parses`() {
+        assertFalse(FilterListId.HAGEZI_NSFW.defaultEnabled)
+        val list = Blocklist.parse(listOf("||adult.example.com^"))
+        assertTrue(list.isBlocked("www.adult.example.com"))
+        assertFalse(list.isBlocked("example.com"))
+    }
+
+    @Test
     fun `push infrastructure never blocked`() {
         val hostile = Blocklist.parse(
             listOf("||google.com^", "||googleapis.com^", "||mtalk.google.com^"),

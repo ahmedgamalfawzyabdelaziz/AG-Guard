@@ -427,6 +427,9 @@ fun SettingsScreen(
                 R.string.settings_cat_security to setOf(
                     FilterListId.BROWSING_SECURITY,
                 ),
+                R.string.settings_cat_family to setOf(
+                    FilterListId.HAGEZI_NSFW,
+                ),
             )
             categories.forEach { (titleRes, ids) ->
                 Text(
@@ -448,7 +451,11 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = ltr(status.id.displayName),
+                            text = if (status.id == FilterListId.HAGEZI_NSFW) {
+                                stringResource(R.string.settings_adult_title)
+                            } else {
+                                ltr(status.id.displayName)
+                            },
                             style = MaterialTheme.typography.bodyLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
