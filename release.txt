@@ -1,11 +1,11 @@
 job: build-and-release
 status: failure
-commit: c5e9980f6c56b788a0d81216984ee20d2cfbf895
+commit: 4c1c7ec671fe1a106de0266c68e635bfc8b1ded8
 ref: refs/heads/main
 version: 0.7.9
-run_id: 50040000102
+run_id: 50042112663
 run_attempt: 1
-timestamp_utc: 2026-12-17T11:26:27Z
+timestamp_utc: 2026-12-17T11:38:24Z
 
 --- tail of release.log (last 200 lines) ---
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
@@ -20,28 +20,25 @@ Daemon will be stopped at the end of the build
 > Task :app:generateReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
-> Task :app:processReleaseMainManifest
 > Task :app:mergeReleaseResources
-> Task :app:processReleaseManifest
+> Task :app:processReleaseMainManifest
 > Task :app:packageReleaseResources
+> Task :app:parseReleaseLocalResources
+> Task :app:processReleaseManifest
 > Task :app:processReleaseManifestForPackage
 > Task :app:javaPreCompileRelease
 > Task :app:verifyHevSubmodule
 > Task :app:preReleaseUnitTestBuild UP-TO-DATE
 > Task :app:javaPreCompileReleaseUnitTest
-> Task :app:parseReleaseLocalResources
 > Task :app:processReleaseResources
-
 > Task :app:compileReleaseKotlin
-e: The daemon has terminated unexpectedly on startup attempt #1 with error code: 0. The daemon process output:
-    1. Kotlin compile daemon is ready
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/AgGuardApp.kt:35:42 'static field TRIM_MEMORY_RUNNING_CRITICAL: Int' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/log/AppLog.kt:199:37 'val allNetworks: (Array<Network!>..Array<out Network!>)' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/vpn/AdBlockVpnService.kt:359:43 'val allNetworks: (Array<Network!>..Array<out Network!>)' is deprecated. Deprecated in Java.
 
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:bundleReleaseClassesToCompileJar
 > Task :app:bundleReleaseClassesToRuntimeJar
+> Task :app:bundleReleaseClassesToCompileJar
 > Task :app:processReleaseJavaRes
 > Task :app:compileReleaseUnitTestKotlin
 > Task :app:compileReleaseUnitTestJavaWithJavac NO-SOURCE
@@ -55,7 +52,7 @@ AdultPageGuardTest > guard checks rating metadata and title signals FAILED
 114 tests completed, 1 failed
 
 > Task :app:testReleaseUnitTest FAILED
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797506725932.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797507423915.json
 
 FAILURE: Build failed with an exception.
 
@@ -66,14 +63,14 @@ Execution failed for task ':app:testReleaseUnitTest'.
 * Try:
 > Run with --scan to get full insights.
 
-BUILD FAILED in 1m 4s
+BUILD FAILED in 1m 25s
 24 actionable tasks: 24 executed
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.filter.AdultPageGuardTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.AdultPageGuardTest" tests="1" skipped="0" failures="1" errors="0" timestamp="2026-12-17T11:26:16" hostname="runnervm5g69j" time="0.005">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.AdultPageGuardTest" tests="1" skipped="0" failures="1" errors="0" timestamp="2026-12-17T11:38:12" hostname="runnervmee2he" time="0.009">
   <properties/>
-  <testcase name="guard checks rating metadata and title signals" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.AdultPageGuardTest" time="0.005">
+  <testcase name="guard checks rating metadata and title signals" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.AdultPageGuardTest" time="0.009">
     <failure message="java.lang.AssertionError" type="java.lang.AssertionError">java.lang.AssertionError
 	at org.junit.Assert.fail(Assert.java:87)
 	at org.junit.Assert.assertTrue(Assert.java:42)
@@ -128,30 +125,36 @@ BUILD FAILED in 1m 4s
   <system-err><![CDATA[]]></system-err>
 </testsuite>
 
---- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest.xml ---
+--- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-17T11:26:16" hostname="runnervm5g69j" time="0.01">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-17T11:38:15" hostname="runnervmee2he" time="0.022">
   <properties/>
-  <testcase name="adblock domain rule blocks domain and subdomains" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.003"/>
-  <testcase name="case trailing dot and port are normalized" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.001"/>
-  <testcase name="unsupported rules are counted as ignored not silently applied" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.0"/>
-  <testcase name="exception wins over block including subdomains" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.002"/>
-  <testcase name="look-alike suffix is not blocked" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.0"/>
-  <testcase name="hosts and plain formats are parsed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.0"/>
-  <testcase name="ip literals are never blocked by domain rules" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.001"/>
-  <testcase name="holder swaps snapshots atomically" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.002"/>
+  <testcase name="empty stream yields no head and no raw bytes" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.002"/>
+  <testcase name="oversized head is bounded and lossless" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.011"/>
+  <testcase name="parses origin-form request with host header" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
+  <testcase name="http2 preface is not treated as http1" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
+  <testcase name="non-HTTP payload is rejected after first line with raw preserved" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
+  <testcase name="block decision uses SNI host and Host header" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
+  <testcase name="host header wins over absolute-form authority" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.005"/>
+  <testcase name="raw bytes are exactly what was consumed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
+  <testcase name="absolute-form target supplies host and path" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
 
---- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest.xml ---
+--- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-17T11:26:18" hostname="runnervm5g69j" time="0.004">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-17T11:38:12" hostname="runnervmee2he" time="0.719">
   <properties/>
-  <testcase name="siblingFailuresEscalateToParentDomain" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.001"/>
-  <testcase name="cacheIsBounded" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.001"/>
-  <testcase name="failedHostBypassesAndNormalizes" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.001"/>
-  <testcase name="entriesExpireAfterTtl" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.001"/>
+  <testcase name="push infrastructure never blocked" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.004"/>
+  <testcase name="next check delay arms for oldest list going stale" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.029"/>
+  <testcase name="compact domain set handles both lists scale" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.676"/>
+  <testcase name="stevenblack hosts parsing" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
+  <testcase name="hagezi popupads list is default on and parses" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
+  <testcase name="adult list is opt-in and parses" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
+  <testcase name="merge user allowlist always wins" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
+  <testcase name="staleness logic" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
+  <testcase name="adguard dns syntax parsing" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
