@@ -118,5 +118,15 @@ class ScriptletsTest {
         assertTrue(js.contains("overlayRemoved"))
         assertTrue(js.contains("clickPassed"))
         assertTrue(js.contains("elementsFromPoint"))
+        // v0.7.6: popunder armed as document click handler ate the
+        // first clicks (overlayRemoved=0, clickPassed=0 on device);
+        // guard v6 drops such handlers at registration and plays a
+        // paused video directly on trusted click. Verified by
+        // executing the JS in a Node DOM harness: handler dropped,
+        // first click played, beacons sent.
+        assertTrue(PopupGuard.VERSION >= 6)
+        assertTrue(js.contains("handlerDropped"))
+        assertTrue(js.contains("playForced"))
+        assertTrue(js.contains("playAssist"))
     }
 }
