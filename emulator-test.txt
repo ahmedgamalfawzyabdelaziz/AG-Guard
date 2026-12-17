@@ -1,11 +1,11 @@
 job: emulator-test
 status: success
-commit: bb2c9ce3776da9ceaecbe8c5ac4cad26c45cc324
-ref: refs/tags/v0.7.4
-version: 0.7.4
-run_id: 50024693896
+commit: 1bd71761fa49749065d828e7fa9f86f456dc9a48
+ref: refs/heads/main
+version: 0.7.5
+run_id: 50025051120
 run_attempt: 1
-timestamp_utc: 2026-12-17T10:00:16Z
+timestamp_utc: 2026-12-17T10:13:33Z
 
 --- tail of emulator-test.log (last 200 lines) ---
 === sdkmanager: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager (sdk_root=/usr/local/lib/android/sdk) ===
@@ -108,11 +108,11 @@ Daemon will be stopped at the end of the build
 > Task :app:generateReleaseAndroidTestResources
 > Task :app:processReleaseAndroidTestManifest
 > Task :app:javaPreCompileReleaseAndroidTest
-> Task :app:processReleaseResources
 > Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseArtProfile
+> Task :app:processReleaseResources
 > Task :app:mergeReleaseAndroidTestResources
 > Task :app:processReleaseAndroidTestResources
-> Task :app:mergeReleaseArtProfile
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseStartupProfile
 > Task :app:mergeReleaseShaders
@@ -181,9 +181,9 @@ Starting 1 tests on emulator-5554 - 16
 
 emulator-5554 - 16 Tests 0/1 completed. (0 skipped) (0 failed)
 Finished 1 tests on emulator-5554 - 16
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1797501196937.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1797502013569.json
 
-BUILD SUCCESSFUL in 7m 11s
+BUILD SUCCESSFUL in 6m 51s
 74 actionable tasks: 74 executed
 
 --- tail of app/build/outputs/androidTest-results/connected/release/emulator-5554 ---
