@@ -3,6 +3,7 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.mitm
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CertificateAuthority
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.Scriptlet
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.CosmeticSet
+import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.AdultPageGuard
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.PopupGuard
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.ScriptletSet
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.UrlRequest
@@ -73,7 +74,7 @@ class MitmEngine(
     private val certificateAuthorityProvider: () -> CertificateAuthority?,
     private val isBlocked: (String) -> Boolean,
     private val isAdultBlocked: (String) -> Boolean = { false },
-    private val adultBlockingActive: () -> Boolean = { false },
+    private val adultBlockingActive: (String) -> Boolean = { false },
     /** AdGuard Base URL rules, applied to every inspected request. */
     private val isUrlBlocked: (UrlRequest) -> Boolean = { false },
     /** Scriptlets for a document host, injected into HTML (v0.5.1). */
@@ -426,10 +427,15 @@ class MitmEngine(
             // request is re-checked. Injected responses already carry
             // Cache-Control: no-store, which keeps new pages out of
             // the HTTP cache but cannot evict an existing bfcache entry.
-            val bfcacheGuard = isDocument &&
-                runCatching { adultBlockingActive() }.getOrDefault(false)
+            // Adult blocking on (and host not allowlisted): page-level
+            // guard judges this page/video itself, so a mixed video
+            // host stays open for ordinary videos (v0.7.8); the
+            // bfcache recheck rides along.
+            val adultGuard = isDocument &&
+                runCatching { adultBlockingActive(requestHost) }
+                    .getOrDefault(false)
             val injectPayload = (if (popupGuard) PopupGuard.JS else "") +
-                (if (bfcacheGuard) BFCACHE_RECHECK_JS else "") +
+                (if (adultGuard) AdultPageGuard.JS + BFCACHE_RECHECK_JS else "") +
                 ScriptletSet.toJs(scriptlets) +
                 CosmeticSet.toCss(cosmetic)
             upstreamOutput.write(
