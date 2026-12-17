@@ -1,0 +1,641 @@
+package io.github.ahmedgamalfawzyabdelaziz.agguard.mitm
+
+import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CertificateAuthority
+import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.Blocklist
+import io.github.ahmedgamalfawzyabdelaziz.agguard.tls.TlsSni
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.BufferedInputStream
+import java.io.BufferedReader
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.cert.X509Certificate
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
+import javax.net.ssl.KeyManager
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
+import kotlin.concurrent.thread
+
+/**
+ * End-to-end MITM tests on loopback: a real TLS client trusting the local
+ * CA, the engine terminating and re-originating TLS, and a real TLS
+ * upstream server with its own CA. This exercises the SSLEngine channel,
+ * leaf issuance, upstream verification, head inspection, and relay.
+ */
+class MitmEngineTest {
+
+    private lateinit var agCa: CertificateAuthority
+    private lateinit var upstreamCa: CertificateAuthority
+    private val executor = Executors.newCachedThreadPool { runnable ->
+        Thread(runnable, "mitm-test").apply { isDaemon = true }
+    }
+    private val blockedHosts = CopyOnWriteArrayList<String>()
+    private val engineLogs = CopyOnWriteArrayList<String>()
+    private val allowedInspected = CopyOnWriteArrayList<Boolean>()
+
+    @Before
+    fun setUp() {
+        agCa = CertificateAuthority.generate()
+        upstreamCa = CertificateAuthority.generate()
+        blockedHosts.clear()
+        engineLogs.clear()
+        allowedInspected.clear()
+    }
+
+    @After
+    fun tearDown() {
+        executor.shutdownNow()
+    }
+
+    private fun engine(
+        urlRules: io.github.ahmedgamalfawzyabdelaziz.agguard.filter.UrlRuleSet? = null,
+    ): MitmEngine {
+        val blocklist = Blocklist.parse(listOf("||blocked.test^"))
+        return MitmEngine(
+            certificateAuthorityProvider = { agCa },
+            isBlocked = { blocklist.isBlocked(it) },
+            isUrlBlocked = { request -> urlRules?.isBlocked(request) == true },
+            onBlocked = { blockedHosts += it },
+            onAllowed = { inspected -> allowedInspected += inspected },
+            upstreamSslSocketFactory = contextTrusting(upstreamCa.certificate).socketFactory,
+            log = { engineLogs += it },
+        )
+    }
+
+    @Test
+    fun `allowed https request is inspected and relayed`() {
+        val upstreamRequestLine = AtomicReference<String>()
+        val upstreamServer = startUpstreamTlsServer("example.test", upstreamRequestLine)
+        val pair = socketPair()
+        val response = AtomicReference<String>()
+        val clientThread = startTlsClient(pair.client, "example.test", "/hello", response)
+
+        val prefix = peekClientHello(pair.engineInput)
+        val upstream = Socket("127.0.0.1", upstreamServer.localPort)
+        val outcome = engine().handle(
+            client = pair.engineSide,
+            clientInput = pair.engineInput,
+            prefix = prefix,
+            host = "example.test",
+            upstream = upstream,
+            upstreamPort = 443,
+            executor = executor,
+        )
+
+        clientThread.join(10_000)
+        assertEquals(
+            "engineLogs=$engineLogs response=[${response.get()}]",
+            MitmEngine.Outcome.HANDLED,
+            outcome,
+        )
+        assertTrue(
+            "response=[${response.get()}] engineLogs=$engineLogs",
+            response.get().contains("200 OK"),
+        )
+        assertTrue(response.get().endsWith("ok"))
+        assertEquals("GET /hello HTTP/1.1", upstreamRequestLine.get())
+        assertEquals(listOf(true), allowedInspected.toList())
+        assertTrue(blockedHosts.isEmpty())
+        pair.close()
+        upstreamServer.close()
+    }
+
+    @Test
+    fun `blocked https host receives 403 and upstream sees no TLS`() {
+        // Plain upstream listener: the engine must not start TLS to a
+        // blocklisted host. The TCP socket was already connected by the
+        // caller (as in SocksServer), but no bytes may be sent on it.
+        val upstreamServer = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        val upstreamBytes = AtomicReference<Int>(-2)
+        val upstreamThread = thread(isDaemon = true) {
+            upstreamServer.accept().use { accepted ->
+                accepted.soTimeout = 5_000
+                upstreamBytes.set(
+                    try {
+                        accepted.getInputStream().read()
+                    } catch (_: Exception) {
+                        -1
+                    },
+                )
+            }
+        }
+        val pair = socketPair()
+        val response = AtomicReference<String>()
+        val clientThread = startTlsClient(pair.client, "blocked.test", "/", response)
+
+        val prefix = peekClientHello(pair.engineInput)
+        val upstream = Socket("127.0.0.1", upstreamServer.localPort)
+        val outcome = engine().handle(
+            client = pair.engineSide,
+            clientInput = pair.engineInput,
+            prefix = prefix,
+            host = "blocked.test",
+            upstream = upstream,
+            upstreamPort = 443,
+            executor = executor,
+        )
+
+        clientThread.join(10_000)
+        assertEquals(
+            "engineLogs=$engineLogs response=[${response.get()}]",
+            MitmEngine.Outcome.HANDLED,
+            outcome,
+        )
+        assertTrue(
+            "response=[${response.get()}] engineLogs=$engineLogs",
+            response.get().contains("403 Forbidden"),
+        )
+        assertEquals(listOf("blocked.test"), blockedHosts.toList())
+        assertTrue(allowedInspected.isEmpty())
+        upstream.close()
+        upstreamThread.join(10_000)
+        assertEquals(-1, upstreamBytes.get()) // EOF, no TLS ClientHello sent
+        pair.close()
+        upstreamServer.close()
+    }
+
+    @Test
+    fun `second request on same connection is URL-filtered`() {
+        val urlRules = io.github.ahmedgamalfawzyabdelaziz.agguard.filter.UrlRuleSet.parse(
+            listOf("||example.test/popunder*\$popup,domain=video-host.example"),
+        )
+        val upstreamLines = CopyOnWriteArrayList<String>()
+        val leaf = upstreamCa.issueLeaf("example.test")
+        val upstreamContext = SSLContext.getInstance("TLS")
+        upstreamContext.init(
+            arrayOf<KeyManager>(LeafKeyManager(leaf.privateKey, leaf.chain)),
+            null,
+            null,
+        )
+        val upstreamServer = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            try {
+                upstreamServer.accept().use { accepted ->
+                    accepted.soTimeout = 10_000
+                    val tls = upstreamContext.socketFactory.createSocket(
+                        accepted, accepted.inetAddress.hostAddress, accepted.port, true,
+                    ) as SSLSocket
+                    tls.useClientMode = false
+                    tls.startHandshake()
+                    val reader = BufferedReader(
+                        InputStreamReader(tls.inputStream, Charsets.US_ASCII),
+                    )
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        upstreamLines += line
+                        while (true) {
+                            val header = reader.readLine()
+                            if (header.isNullOrEmpty()) break
+                        }
+                        tls.outputStream.write(
+                            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+                                .toByteArray(Charsets.US_ASCII),
+                        )
+                        tls.outputStream.flush()
+                    }
+                }
+            } catch (_: Exception) {
+                // Client-side assertions surface failures.
+            }
+        }
+        val pair = socketPair()
+        val responses = CopyOnWriteArrayList<String>()
+        val clientThread = thread(isDaemon = true) {
+            try {
+                val context = contextTrusting(agCa.certificate)
+                val tls = context.socketFactory.createSocket(pair.client, "example.test", 443, true)
+                    as SSLSocket
+                val parameters = tls.sslParameters
+                parameters.endpointIdentificationAlgorithm = "HTTPS"
+                setHttp11Alpn(parameters)
+                tls.sslParameters = parameters
+                tls.startHandshake()
+                val reader = BufferedReader(
+                    InputStreamReader(tls.inputStream, Charsets.US_ASCII),
+                )
+                fun exchange(request: String): String {
+                    tls.outputStream.write(request.toByteArray(Charsets.US_ASCII))
+                    tls.outputStream.flush()
+                    val out = StringBuilder()
+                    var length = 0
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        out.append(line).append('\n')
+                        if (line.startsWith("Content-Length:", ignoreCase = true)) {
+                            length = line.substringAfter(':').trim().toInt()
+                        }
+                        if (line.isEmpty()) break
+                    }
+                    val body = CharArray(length)
+                    var read = 0
+                    while (read < length) {
+                        val n = reader.read(body, read, length - read)
+                        if (n < 0) break
+                        read += n
+                    }
+                    return out.append(body, 0, read).toString()
+                }
+                responses += exchange(
+                    "GET /hello HTTP/1.1\r\nHost: example.test\r\n\r\n",
+                )
+                responses += exchange(
+                    "GET /popunder1 HTTP/1.1\r\nHost: example.test\r\n" +
+                        "Referer: https://video-host.example/v/x\r\n" +
+                        "Sec-Fetch-Dest: document\r\n\r\n",
+                )
+                tls.close()
+            } catch (e: Exception) {
+                responses += "CLIENT-ERROR: ${e.javaClass.simpleName}"
+            }
+        }
+
+        val prefix = peekClientHello(pair.engineInput)
+        val upstream = Socket("127.0.0.1", upstreamServer.localPort)
+        val outcome = engine(urlRules).handle(
+            client = pair.engineSide,
+            clientInput = pair.engineInput,
+            prefix = prefix,
+            host = "example.test",
+            upstream = upstream,
+            upstreamPort = 443,
+            executor = executor,
+        )
+
+        clientThread.join(10_000)
+        assertEquals(MitmEngine.Outcome.HANDLED, outcome)
+        assertTrue("responses=$responses", responses[0].contains("200 OK"))
+        assertTrue("responses=$responses", responses[1].contains("403 Forbidden"))
+        // Upstream only ever saw the first request.
+        assertEquals(listOf("GET /hello HTTP/1.1"), upstreamLines.toList())
+        assertEquals(listOf("example.test"), blockedHosts.toList())
+        pair.close()
+        upstreamServer.close()
+    }
+
+    @Test
+    fun `upstream TLS failure falls back to plain and bypasses host`() {
+        val upstreamServer = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        val upstreamThread = thread(isDaemon = true) {
+            // Accept then immediately close: upstream handshake must fail.
+            upstreamServer.accept().close()
+        }
+        val pair = socketPair()
+        val response = AtomicReference<String>()
+        val clientThread = startTlsClient(pair.client, "example.test", "/", response)
+
+        val prefix = peekClientHello(pair.engineInput)
+        val upstream = Socket("127.0.0.1", upstreamServer.localPort)
+        val mitm = engine()
+        val outcome = mitm.handle(
+            client = pair.engineSide,
+            clientInput = pair.engineInput,
+            prefix = prefix,
+            host = "example.test",
+            upstream = upstream,
+            upstreamPort = 443,
+            executor = executor,
+        )
+
+        assertEquals(MitmEngine.Outcome.FALLBACK_PLAIN, outcome)
+        assertFalse(mitm.shouldInspect("example.test"))
+        assertTrue(blockedHosts.isEmpty())
+        pair.close()
+        upstream.close()
+        upstreamServer.close()
+        upstreamThread.join(10_000)
+        clientThread.join(10_000)
+    }
+
+
+    @Test
+    fun `chromium-like document gets scriptlet injection over chunked html`() {
+        // Regression v0.6.6: a Chromium browser document request (Sec-Fetch-Dest,
+        // br encoding) to a host with video-host-style scriptlets, upstream
+        // answers chunked HTML. Injection must happen and upstream must
+        // see identity encoding.
+        val scriptlets = io.github.ahmedgamalfawzyabdelaziz.agguard.filter.ScriptletSet.parse(
+            listOf("video-host.example#%#//scriptlet('prevent-window-open')"),
+        )
+        val upstreamHeaders = CopyOnWriteArrayList<String>()
+        val leaf = upstreamCa.issueLeaf("video-host.example")
+        val upstreamContext = SSLContext.getInstance("TLS")
+        upstreamContext.init(arrayOf<KeyManager>(LeafKeyManager(leaf.privateKey, leaf.chain)), null, null)
+        val upstreamServer = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            try {
+                upstreamServer.accept().use { accepted ->
+                    accepted.soTimeout = 10_000
+                    val tls = upstreamContext.socketFactory.createSocket(
+                        accepted, accepted.inetAddress.hostAddress, accepted.port, true,
+                    ) as SSLSocket
+                    tls.useClientMode = false
+                    tls.startHandshake()
+                    val reader = BufferedReader(InputStreamReader(tls.inputStream, Charsets.US_ASCII))
+                    while (true) {
+                        val line = reader.readLine()
+                        if (line.isNullOrEmpty()) break
+                        upstreamHeaders += line
+                    }
+                    val html = "<html><head><title>v</title></head><body>vid</body></html>"
+                    tls.outputStream.write(
+                        ("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n" +
+                            "Transfer-Encoding: chunked\r\n\r\n" +
+                            html.length.toString(16) + "\r\n" + html + "\r\n0\r\n\r\n")
+                            .toByteArray(Charsets.US_ASCII),
+                    )
+                    tls.outputStream.flush()
+                    Thread.sleep(500)
+                    tls.close()
+                }
+            } catch (_: Exception) {
+            }
+        }
+        val pair = socketPair()
+        val response = AtomicReference<String>()
+        val clientThread = thread(isDaemon = true) {
+            try {
+                val context = contextTrusting(agCa.certificate)
+                val tls = context.socketFactory.createSocket(pair.client, "video-host.example", 443, true) as SSLSocket
+                val parameters = tls.sslParameters
+                parameters.endpointIdentificationAlgorithm = "HTTPS"
+                setHttp11Alpn(parameters)
+                tls.sslParameters = parameters
+                tls.startHandshake()
+                tls.outputStream.write(
+                    ("GET /v/x HTTP/1.1\r\nHost: video-host.example\r\n" +
+                        "Accept: text/html\r\nAccept-Encoding: gzip, deflate, br\r\n" +
+                        "Sec-Fetch-Dest: document\r\nConnection: close\r\n\r\n")
+                        .toByteArray(Charsets.US_ASCII),
+                )
+                tls.outputStream.flush()
+                response.set(String(tls.inputStream.readBytes(), Charsets.US_ASCII))
+                tls.close()
+            } catch (e: Exception) {
+                response.compareAndSet(null, "CLIENT-ERROR: ${e.javaClass.simpleName}")
+            }
+        }
+        val prefix = peekClientHello(pair.engineInput)
+        val upstream = Socket("127.0.0.1", upstreamServer.localPort)
+        val injected = CopyOnWriteArrayList<Boolean>()
+        val mitm = MitmEngine(
+            certificateAuthorityProvider = { agCa },
+            isBlocked = { false },
+            scriptletsFor = { host -> scriptlets.forHost(host) },
+            onInjected = { scriptlet, _, _ -> injected += scriptlet },
+            upstreamSslSocketFactory = contextTrusting(upstreamCa.certificate).socketFactory,
+            log = { engineLogs += it },
+        )
+        val outcome = mitm.handle(pair.engineSide, pair.engineInput, prefix, "video-host.example", upstream, 443, executor)
+        clientThread.join(10_000)
+        assertEquals("logs=$engineLogs response=[${response.get()}]", MitmEngine.Outcome.HANDLED, outcome)
+        assertTrue("response=[${response.get()}]", response.get().contains("window.open=function"))
+        assertEquals(listOf(true), injected.toList())
+        assertTrue("headers=$upstreamHeaders", upstreamHeaders.any { it.equals("Accept-Encoding: identity", true) })
+        pair.close()
+        upstreamServer.close()
+    }
+
+
+    @Test
+    fun `embed iframe document gets popup guard without scriptlet rules`() {
+        // Regression v0.6.9: video-host embed iframe (Sec-Fetch-Dest: iframe)
+        // on a host with NO scriptlet rules must still receive the generic
+        // popup guard, and the guard callback must fire separately.
+        val leaf = upstreamCa.issueLeaf("embed.test")
+        val upstreamContext = SSLContext.getInstance("TLS")
+        upstreamContext.init(arrayOf<KeyManager>(LeafKeyManager(leaf.privateKey, leaf.chain)), null, null)
+        val upstreamServer = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            try {
+                upstreamServer.accept().use { accepted ->
+                    accepted.soTimeout = 10_000
+                    val tls = upstreamContext.socketFactory.createSocket(
+                        accepted, accepted.inetAddress.hostAddress, accepted.port, true,
+                    ) as SSLSocket
+                    tls.useClientMode = false
+                    tls.startHandshake()
+                    val reader = BufferedReader(InputStreamReader(tls.inputStream, Charsets.US_ASCII))
+                    while (true) {
+                        val line = reader.readLine()
+                        if (line.isNullOrEmpty()) break
+                    }
+                    val html = "<html><head><title>e</title></head><body>player</body></html>"
+                    tls.outputStream.write(
+                        ("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n" +
+                            "Content-Length: " + html.length + "\r\n\r\n" + html)
+                            .toByteArray(Charsets.US_ASCII),
+                    )
+                    tls.outputStream.flush()
+                    Thread.sleep(500)
+                    tls.close()
+                }
+            } catch (_: Exception) {
+            }
+        }
+        val pair = socketPair()
+        val response = AtomicReference<String>()
+        val clientThread = thread(isDaemon = true) {
+            try {
+                val context = contextTrusting(agCa.certificate)
+                val tls = context.socketFactory.createSocket(pair.client, "embed.test", 443, true) as SSLSocket
+                val parameters = tls.sslParameters
+                parameters.endpointIdentificationAlgorithm = "HTTPS"
+                setHttp11Alpn(parameters)
+                tls.sslParameters = parameters
+                tls.startHandshake()
+                tls.outputStream.write(
+                    ("GET /e/x HTTP/1.1\r\nHost: embed.test\r\n" +
+                        "Accept: text/html\r\nSec-Fetch-Dest: iframe\r\n" +
+                        "Connection: close\r\n\r\n").toByteArray(Charsets.US_ASCII),
+                )
+                tls.outputStream.flush()
+                response.set(String(tls.inputStream.readBytes(), Charsets.US_ASCII))
+                tls.close()
+            } catch (e: Exception) {
+                response.compareAndSet(null, "CLIENT-ERROR: ${e.javaClass.simpleName}")
+            }
+        }
+        val prefix = peekClientHello(pair.engineInput)
+        val upstream = Socket("127.0.0.1", upstreamServer.localPort)
+        val guardInjected = CopyOnWriteArrayList<Boolean>()
+        val documents = CopyOnWriteArrayList<Unit>()
+        val mitm = MitmEngine(
+            certificateAuthorityProvider = { agCa },
+            isBlocked = { false },
+            popupGuardFor = { true },
+            onInjected = { _, _, guard -> guardInjected += guard },
+            onDocumentSeen = { documents += Unit },
+            upstreamSslSocketFactory = contextTrusting(upstreamCa.certificate).socketFactory,
+            log = { engineLogs += it },
+        )
+        val outcome = mitm.handle(pair.engineSide, pair.engineInput, prefix, "embed.test", upstream, 443, executor)
+        clientThread.join(10_000)
+        assertEquals("logs=$engineLogs response=[${response.get()}]", MitmEngine.Outcome.HANDLED, outcome)
+        assertTrue("response=[${response.get()}]", response.get().contains("guardedOpen"))
+        assertEquals(listOf(true), guardInjected.toList())
+        assertEquals(1, documents.size)
+        pair.close()
+        upstreamServer.close()
+    }
+
+    // -------------------------------------------------------------- helpers
+
+    private class SocketPair(
+        val client: Socket,
+        val engineSide: Socket,
+        val engineInput: BufferedInputStream,
+        private val listener: ServerSocket,
+    ) {
+        fun close() {
+            runCatching { client.close() }
+            runCatching { engineSide.close() }
+            runCatching { listener.close() }
+        }
+    }
+
+    private fun socketPair(): SocketPair {
+        val listener = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        val client = Socket("127.0.0.1", listener.localPort)
+        val engineSide = listener.accept()
+        client.soTimeout = 10_000
+        engineSide.soTimeout = 5_000
+        return SocketPair(
+            client = client,
+            engineSide = engineSide,
+            engineInput = BufferedInputStream(engineSide.getInputStream()),
+            listener = listener,
+        )
+    }
+
+    /** Reads the client's first flight exactly like SocksServer does. */
+    private fun peekClientHello(input: InputStream): ByteArray {
+        val buffer = ByteArray(20 * 1024)
+        var length = 0
+        while (length < buffer.size) {
+            val read = input.read(buffer, length, buffer.size - length)
+            if (read < 0) break
+            length += read
+            when (TlsSni.parse(buffer, length)) {
+                is TlsSni.Result.Sni, is TlsSni.Result.NoSni, TlsSni.Result.NotTls ->
+                    return buffer.copyOf(length)
+                TlsSni.Result.NeedMore -> Unit
+            }
+        }
+        return buffer.copyOf(length)
+    }
+
+    private fun startTlsClient(
+        plain: Socket,
+        host: String,
+        path: String,
+        response: AtomicReference<String>,
+    ): Thread = thread(isDaemon = true) {
+        try {
+            val context = contextTrusting(agCa.certificate)
+            val tls = context.socketFactory.createSocket(plain, host, 443, true)
+                as SSLSocket
+            val parameters = tls.sslParameters
+            parameters.endpointIdentificationAlgorithm = "HTTPS"
+            setHttp11Alpn(parameters)
+            tls.sslParameters = parameters
+            tls.startHandshake()
+            tls.outputStream.write(
+                "GET $path HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n"
+                    .toByteArray(Charsets.US_ASCII),
+            )
+            tls.outputStream.flush()
+            response.set(String(tls.inputStream.readBytes(), Charsets.US_ASCII))
+            tls.close()
+        } catch (e: Exception) {
+            response.compareAndSet(
+                null,
+                "CLIENT-ERROR: ${e.javaClass.simpleName}: ${e.message}",
+            )
+        }
+    }
+
+    private fun startUpstreamTlsServer(
+        host: String,
+        requestLine: AtomicReference<String>,
+    ): ServerSocket {
+        val leaf = upstreamCa.issueLeaf(host)
+        val context = SSLContext.getInstance("TLS")
+        context.init(
+            arrayOf<KeyManager>(LeafKeyManager(leaf.privateKey, leaf.chain)),
+            null,
+            null,
+        )
+        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            try {
+                server.accept().use { accepted ->
+                    accepted.soTimeout = 10_000
+                    val tls = context.socketFactory.createSocket(
+                        accepted,
+                        accepted.inetAddress.hostAddress,
+                        accepted.port,
+                        true,
+                    ) as SSLSocket
+                    tls.useClientMode = false
+                    tls.startHandshake()
+                    val reader = BufferedReader(
+                        InputStreamReader(tls.inputStream, Charsets.US_ASCII),
+                    )
+                    requestLine.set(reader.readLine())
+                    while (true) {
+                        val line = reader.readLine()
+                        if (line.isNullOrEmpty()) break
+                    }
+                    val body = "ok"
+                    tls.outputStream.write(
+                        (
+                            "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\n" +
+                                "Connection: close\r\n\r\n" + body
+                            ).toByteArray(Charsets.US_ASCII),
+                    )
+                    tls.outputStream.flush()
+                    tls.close()
+                }
+            } catch (_: Exception) {
+                // Test assertions on the client side surface failures.
+            }
+        }
+        return server
+    }
+
+    private fun contextTrusting(caCertificate: X509Certificate): SSLContext {
+        val trustManager = object : X509TrustManager {
+            override fun checkClientTrusted(
+                chain: Array<out X509Certificate>?,
+                authType: String?,
+            ) = Unit
+
+            override fun checkServerTrusted(
+                chain: Array<out X509Certificate>?,
+                authType: String?,
+            ) {
+                val leaf = chain?.firstOrNull()
+                    ?: throw java.security.cert.CertificateException("Empty chain")
+                leaf.verify(caCertificate.publicKey)
+                leaf.checkValidity()
+            }
+
+            override fun getAcceptedIssuers(): Array<X509Certificate> =
+                arrayOf(caCertificate)
+        }
+        return SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf<TrustManager>(trustManager), null)
+        }
+    }
+}

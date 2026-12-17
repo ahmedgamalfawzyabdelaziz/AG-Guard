@@ -1,0 +1,53 @@
+AG-Guard
+Copyright (c) 2026 The AG-Guard contributors
+
+This product includes software developed by third parties:
+
+- hev-socks5-tunnel (https://github.com/heiher/hev-socks5-tunnel),
+  Copyright (c) 2022 hev, licensed under the MIT License.
+  Included as a pinned git submodule at
+  app/src/main/jni/hev-socks5-tunnel; its own License file in that
+  directory is authoritative. It in turn bundles hev-socks5-core,
+  hev-task-system, lwIP, and a YAML parser, each under its own
+  permissive license (see the submodule tree).
+
+- Bouncy Castle Java cryptography APIs (bcprov-jdk18on and
+  bcpkix-jdk18on, https://www.bouncycastle.org), Copyright (c) 2000-2025
+  The Legion of the Bouncy Castle Inc., licensed under the MIT-style
+  Bouncy Castle Licence. Used for X.509 certificate generation in the
+  optional HTTPS inspection feature.
+
+- AndroidX / Jetpack Compose libraries, Copyright The Android Open
+  Source Project, licensed under the Apache License, Version 2.0.
+
+- Kotlin standard library and kotlinx-coroutines, Copyright JetBrains,
+  licensed under the Apache License, Version 2.0.
+
+Filter lists are not bundled with this application. Lists downloaded by
+the user at runtime remain under their own licenses, e.g.
+EasyList (CC BY-SA 3.0) and AdGuard filter lists (GPL-3.0); see
+docs/ARCHITECTURE.md.
+
+Filter lists downloaded on-device at runtime (never bundled):
+- AdGuard DNS Filter (AdguardTeam/AdGuardSDNSFilter), GPL-3.0,
+  https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt
+- StevenBlack unified hosts, MIT,
+  https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts
+- HaGeZi Pop-Up Ads (hagezi/dns-blocklists), GPL-3.0,
+  https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/popupads.txt
+- AdGuard Base / Popups / Cookie Notices / Mobile App Banners /
+  Widgets / Other Annoyances / Social Media / Tracking Protection
+  filters and Liste AR (AdguardTeam/FiltersRegistry, easylist/listear),
+  GPL-3.0, downloaded on device, never bundled.
+- URLhaus malware hosts via malware-filter mirror (abuse.ch data),
+  downloaded on device, never bundled.
+- AdGuard Base filter (AdguardTeam/AdGuardFilters), GPL-3.0,
+  https://filters.adtidy.org/extension/chromium/filters/2.txt
+
+Trademarks: AdGuard, HaGeZi, StevenBlack, URLhaus, EasyList and other
+names are trademarks of their respective owners, used here only to
+identify the sources of filter lists the user may download. AG-Guard
+is an independent project, not affiliated with or endorsed by any of
+them. The small bundled starter blocklist is a hand-picked set of
+well-known advertising/tracking domains, not a copy of any external
+filter list.

@@ -1,0 +1,324 @@
+package io.github.ahmedgamalfawzyabdelaziz.agguard
+
+import android.content.Intent
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.UiScrollable
+import androidx.test.uiautomator.UiSelector
+import androidx.test.uiautomator.Until
+import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
+import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AdBlockVpnService
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AppBypass
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Release gate: actually runs the app on an emulator before any release
+ * is published. This exists because v0.1.0-v0.1.3 shipped with runtime
+ * bugs (blackholed traffic, ANR, protect() refusal) that unit tests and
+ * a successful build did not catch.
+ *
+ * What it verifies:
+ *  - MainActivity launches and the start button works.
+ *  - System VPN consent (and notification permission) dialogs are handled.
+ *  - Filtering reaches the running state (no hang/ANR on start).
+ *  - Real traffic from OUTSIDE the app process (shell uid, which is not
+ *    excluded from the VPN like our own package is) flows through the
+ *    tunnel: a DNS lookup increments the DNS counter and a TCP connect
+ *    increments the TCP-allowed counter. The protect()-refusal bug made
+ *    tcpAllowed stay 0 while DNS worked, so both counters are asserted.
+ *  - Stop responds promptly and filtering actually stops.
+ *  - Bottom navigation reaches Dashboard / Log / Settings (Arabic default
+ *    UI), and the Settings screen shows the HTTPS-inspection and local-CA
+ *    sections.
+ *
+ * Limits: an emulator is not the user's Xiaomi/Android 16 phone. OEM
+ * VPN quirks, real carrier/Wi-Fi networks, and battery behaviour still
+ * need on-device confirmation.
+ */
+@RunWith(AndroidJUnit4::class)
+class VpnSmokeTest {
+
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val device: UiDevice = UiDevice.getInstance(instrumentation)
+
+    @Test
+    fun startFiltering_trafficFlows_stopResponds() {
+        val context = instrumentation.targetContext
+        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: throw AssertionError("No launch intent for ${context.packageName}")
+        launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Pre-grant VPN consent + notifications: on the API 36 ATD image
+        // the system dialogs are not reliably clickable via UiAutomator
+        // (filtering never started). acceptSystemDialogs() stays as a
+        // fallback for images where the dialogs do appear.
+        runCatching {
+            device.executeShellCommand(
+                "appops set --uid ${context.packageName} ACTIVATE_VPN allow",
+            )
+        }
+        runCatching {
+            device.executeShellCommand(
+                "pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS",
+            )
+        }
+        context.startActivity(launch)
+
+        // Counters are cumulative/persisted since v0.3.1: assert INCREASE
+        // over the baseline, never an absolute > 0 from a previous run.
+        val dnsBaseline = FilterStats.state.value.allowedDns
+        val tcpBaseline = FilterStats.state.value.allowedTcp
+
+        // Auto-resume may already have started filtering if a previous
+        // run died with filtering on; only tap start when stopped.
+        if (!FilterStats.state.value.running) {
+            clickText("تشغيل الحجب", 15_000)
+        }
+
+        acceptSystemDialogs()
+
+        waitUntil("filtering running", 30_000) { FilterStats.state.value.running }
+        assertTrue(
+            "Stop button should be visible while running",
+            waitForText("إيقاف الحجب", 10_000) != null,
+        )
+        assertTrue(
+            "Running status should be visible while running",
+            waitForText("يعمل الآن", 10_000) != null,
+        )
+
+        // Traffic from the shell uid goes through the VPN (only our own
+        // package is excluded). DNS first: ping resolves the name through
+        // the fake DNS server we advertise, even though ICMP itself is
+        // not forwarded by tun2socks.
+        runCatching { device.executeShellCommand("ping -c 1 -W 3 example.com") }
+        waitUntil("DNS counter moves", 30_000) { FilterStats.state.value.allowedDns > dnsBaseline }
+
+        // Then a real TCP connect through the tunnel + SOCKS layer. This
+        // is the assertion that would have caught the protect() bug.
+        val tcpAttempts = listOf(
+            "echo | toybox nc -w 8 1.1.1.1 443",
+            "toybox nc -w 8 1.1.1.1 443 </dev/null",
+            "nc -w 8 1.1.1.1 443 </dev/null",
+        )
+        var tcpFlowed = false
+        for (command in tcpAttempts) {
+            runCatching { device.executeShellCommand(command) }
+            if (poll(10_000) { FilterStats.state.value.allowedTcp > tcpBaseline }) {
+                tcpFlowed = true
+                break
+            }
+        }
+        if (!tcpFlowed) {
+            // Fallback: open a page in the system browser (separate uid).
+            runCatching {
+                device.executeShellCommand(
+                    "am start -a android.intent.action.VIEW -d https://example.com",
+                )
+            }
+            tcpFlowed = poll(30_000) { FilterStats.state.value.allowedTcp > tcpBaseline }
+        }
+        assertTrue(
+            "TCP traffic did not flow through the tunnel " +
+                "(tcpAllowed=${FilterStats.state.value.allowedTcp}, " +
+                "dnsAllowed=${FilterStats.state.value.allowedDns})",
+            tcpFlowed,
+        )
+
+        // Phase 4 split tunneling: exclude an app while running; the
+        // tunnel must rebuild in place and traffic must keep flowing
+        // (counters preserved, still running, DNS moves again).
+        val dnsBeforeRestart = FilterStats.state.value.allowedDns
+        AppBypass.saveExcluded(context, setOf("com.android.settings"))
+        AdBlockVpnService.restart(context)
+        Thread.sleep(3_000)
+        waitUntil("filtering running after split-tunnel restart", 30_000) {
+            FilterStats.state.value.running
+        }
+        runCatching { device.executeShellCommand("ping -c 1 -W 3 example.org") }
+        waitUntil("DNS counter moves after restart", 30_000) {
+            FilterStats.state.value.allowedDns > dnsBeforeRestart
+        }
+        AppBypass.saveExcluded(context, emptySet())
+
+        // Back to our app and stop: must respond, not hang (v0.1.0 ANR).
+        device.pressHome()
+        context.startActivity(launch)
+        val stopStarted = System.currentTimeMillis()
+        clickText("إيقاف الحجب", 15_000)
+        waitUntil("filtering stopped", 15_000) { !FilterStats.state.value.running }
+        assertTrue(
+            "Stop took too long: ${System.currentTimeMillis() - stopStarted}ms",
+            System.currentTimeMillis() - stopStarted < 15_000,
+        )
+
+        // Bottom navigation: every tab must open and show its content.
+        // (Arabic is the default UI language on a fresh install.)
+        clickText("لوحة المعلومات", 10_000)
+        assertTrue(
+            "Dashboard should show the blocked ratio",
+            waitForText("نسبة الحجب", 10_000) != null,
+        )
+
+        clickText("السجل", 10_000)
+        assertTrue(
+            "Log should show recently blocked domains section",
+            waitForText("آخر النطاقات المحجوبة", 10_000) != null,
+        )
+        assertTrue(
+            "Log should offer the diagnostics share button",
+            waitForText("مشاركة سجل التشخيص", 10_000) != null,
+        )
+
+        clickText("الإعدادات", 10_000)
+        assertTrue(
+            "Settings should show the HTTPS inspection section",
+            scrollUntilText("فحص HTTPS", 20_000) != null,
+        )
+        assertTrue(
+            "Settings should show the local CA section",
+            scrollUntilText("الشهادة المحلية (CA)", 20_000) != null,
+        )
+        // Phase 3 filter-lists section renders in Settings.
+        assertTrue(
+            "Settings should show the protection section",
+            scrollUntilText("الحماية", 45_000) != null,
+        )
+
+        // Phase 4 split-tunneling section renders in Settings.
+        assertTrue(
+            "Settings should show the app exclusion section",
+            scrollUntilText("استثناء تطبيقات", 45_000) != null,
+        )
+
+        // Diagnostics share as a .txt file + merged rules load.
+        val diagnosticsFile = AppLog.writeReportFile(context)
+        assertTrue(
+            "Diagnostics .txt file should be created",
+            diagnosticsFile != null && diagnosticsFile.exists() &&
+                diagnosticsFile.name.endsWith(".txt") && diagnosticsFile.length() > 0,
+        )
+        assertTrue(
+            "Merged blocklist should load at least the starter rules",
+            FilterLists.reload(context).blockedCount >= 58,
+        )
+
+        clickText("الرئيسية", 10_000)
+        assertTrue(
+            "Home should show the start button again",
+            waitForText("تشغيل الحجب", 10_000) != null,
+        )
+    }
+
+    /**
+     * Scrolls the current screen down until [text] appears or time runs
+     * out. Settings is a long scrollable column; the CA section
+     * start below the fold on small emulator screens.
+     */
+    private fun scrollUntilText(text: String, timeoutMs: Long): UiObject2? {
+        // UiScrollable drives the Compose scroll container directly and
+        // is far more reliable than raw swipes over switches/buttons.
+        runCatching {
+            val scroller = UiScrollable(UiSelector().scrollable(true))
+            scroller.setMaxSearchSwipes(30)
+            if (scroller.scrollTextIntoView(text)) {
+                device.findObject(By.textContains(text))?.let { return it }
+            }
+        }
+        val deadline = System.currentTimeMillis() + timeoutMs
+        var swipes = 0
+        while (System.currentTimeMillis() < deadline) {
+            (device.findObject(By.text(text)) ?: device.findObject(By.textContains(text)))?.let { return it }
+            val width = device.displayWidth
+            val height = device.displayHeight
+            // Scroll down; every 12 swipes scroll back up in case we
+            // overshot past the target to the bottom of the screen.
+            val down = (swipes % 16) < 12
+            device.swipe(
+                width / 2,
+                (height * if (down) 0.75 else 0.35).toInt(),
+                width / 2,
+                (height * if (down) 0.45 else 0.7).toInt(),
+                20,
+            )
+            swipes++
+            device.waitForIdle(1_000)
+            Thread.sleep(300)
+        }
+        return device.findObject(By.text(text)) ?: device.findObject(By.textContains(text))
+    }
+
+    /** Accept notification-permission and VPN-consent dialogs if shown. */
+    private fun acceptSystemDialogs() {
+        val acceptTexts = listOf("OK", "Allow", "موافق", "سماح", "Allow only while using the app")
+        val deadline = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < deadline) {
+            if (FilterStats.state.value.running) return
+            var clicked = false
+            for (text in acceptTexts) {
+                val button: UiObject2? = device.findObject(By.text(text))
+                    ?: device.findObject(By.textContains(text))
+                try {
+                    if (button != null && button.isClickable) {
+                        button.click()
+                        clicked = true
+                        device.waitForIdle(2_000)
+                        break
+                    }
+                } catch (e: StaleObjectException) {
+                    // Dialog recomposed between find and click; re-find.
+                }
+            }
+            if (!clicked) Thread.sleep(500)
+        }
+    }
+
+    private fun waitForText(text: String, timeoutMs: Long): UiObject2? =
+        device.wait(Until.findObject(By.text(text)), timeoutMs)
+
+    /**
+     * Click by text, re-finding on StaleObjectException: Compose
+     * recomposition (seen on the API 36 ATD image) can invalidate a
+     * UiObject2 between find and click.
+     */
+    private fun clickText(text: String, timeoutMs: Long) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val button = device.findObject(By.text(text))
+            if (button != null) {
+                try {
+                    button.click()
+                    return
+                } catch (e: StaleObjectException) {
+                    // Re-find and retry.
+                }
+            }
+            Thread.sleep(250)
+        }
+        throw AssertionError("Button ($text) not clickable within ${timeoutMs}ms")
+    }
+
+    private fun poll(timeoutMs: Long, condition: () -> Boolean): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return true
+            Thread.sleep(250)
+        }
+        return condition()
+    }
+
+    private fun waitUntil(what: String, timeoutMs: Long, condition: () -> Boolean) {
+        if (!poll(timeoutMs, condition)) {
+            throw AssertionError(
+                "Timed out waiting for $what; stats=${FilterStats.state.value}",
+            )
+        }
+    }
+}

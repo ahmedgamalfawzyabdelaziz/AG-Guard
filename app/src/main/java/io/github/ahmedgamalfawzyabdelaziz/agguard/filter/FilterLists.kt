@@ -1,0 +1,779 @@
+package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
+
+import android.content.Context
+import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Phase 3 downloadable filter lists.
+ *
+ * Lists are downloaded ON DEVICE from their official sources and are never
+ * bundled in the APK/repo (AdGuard DNS Filter is GPL-3.0; StevenBlack hosts
+ * is MIT — see NOTICE). The bundled 58-domain starter list stays as the
+ * offline/first-run fallback so blocking never depends on a download.
+ *
+ * Update policy (lightweight): no WorkManager, no polling. A staleness check
+ * runs when filtering starts, when the UI resumes, and — while filtering
+ * keeps running — from one delayed handler armed for the moment the oldest
+ * enabled list goes stale (v0.4.5: start/open checks alone never fired on
+ * an always-on service that ran past 24h, nor on UI resume from recents).
+ * Enabled lists older
+ * than [STALE_AFTER_MS] are refreshed on a single background thread. The
+ * download is a few MB at most, so it is allowed on any network (the user
+ * switches between Wi-Fi and mobile data); a manual "update now" button is
+ * in Settings. ETag/Last-Modified are honoured so unchanged lists cost a
+ * 304. A failed or invalid download never replaces the working copy:
+ * download to a temp file, parse-validate, then atomically rename.
+ */
+enum class FilterListKind { DOMAIN, CONTENT }
+
+enum class FilterListId(
+    val key: String,
+    val displayName: String,
+    val url: String,
+    val defaultEnabled: Boolean,
+    val kind: FilterListKind = FilterListKind.DOMAIN,
+) {
+    ADGUARD_DNS(
+        key = "adguard_dns",
+        displayName = "AdGuard DNS Filter",
+        url = "https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt",
+        defaultEnabled = true,
+    ),
+    STEVENBLACK(
+        key = "stevenblack",
+        displayName = "StevenBlack hosts",
+        url = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
+        defaultEnabled = false,
+    ),
+    // Popup/popunder ad domains (GPL-3.0, downloaded on device, never
+    // bundled). The DNS lists above miss many rotating popup networks;
+    // this targets that infrastructure specifically. It still cannot
+    // stop popups opened by a site's own first-party script to a
+    // domain no list knows yet — no network-layer blocker can.
+    HAGEZI_POPUPADS(
+        key = "hagezi_popupads",
+        displayName = "HaGeZi Pop-Up Ads",
+        url = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/popupads.txt",
+        defaultEnabled = true,
+    ),
+    // AdGuard Base filter (GPL-3.0, downloaded on device, never bundled):
+    // full network URL rules ($popup, $third-party, $domain=, paths)
+    // applied inside HTTPS inspection to every request (v0.5.0). This is
+    // the layer that makes the AdGuard app kill popup pages a DNS-only
+    // blocker cannot see. It is NOT merged into the DNS domain snapshot:
+    // its rules are context-dependent (third-party/popup only) and
+    // blocking those domains at DNS would overblock direct visits.
+    // Cosmetic/scriptlet rules in it are counted and skipped until a
+    // content-injection stage exists.
+    ADGUARD_BASE(
+        key = "adguard_base",
+        displayName = "AdGuard Base filter (URL rules)",
+        url = "https://filters.adtidy.org/extension/chromium/filters/2.txt",
+        defaultEnabled = true,
+        kind = FilterListKind.CONTENT,
+    ),
+    // v0.6.0 content lists (GPL-3.0, downloaded on device): the
+    // AdGuard app's Annoyances subcategories as separate filters.
+    // Popups default ON (the user's complaint); the rest default OFF,
+    // matching his AdGuard config where the Annoyance master switch
+    // was off, and keeping parse/memory cost opt-in.
+    ADGUARD_POPUPS(
+        key = "adguard_popups",
+        displayName = "AdGuard Popups filter",
+        url = "https://filters.adtidy.org/extension/chromium/filters/19.txt",
+        defaultEnabled = true,
+        kind = FilterListKind.CONTENT,
+    ),
+    ADGUARD_COOKIE(
+        key = "adguard_cookie",
+        displayName = "AdGuard Cookie Notices filter",
+        url = "https://filters.adtidy.org/extension/chromium/filters/18.txt",
+        defaultEnabled = false,
+        kind = FilterListKind.CONTENT,
+    ),
+    ADGUARD_MOBILE_BANNERS(
+        key = "adguard_mobile_banners",
+        displayName = "AdGuard Mobile App Banners filter",
+        url = "https://filters.adtidy.org/extension/chromium/filters/20.txt",
+        defaultEnabled = false,
+        kind = FilterListKind.CONTENT,
+    ),
+    ADGUARD_WIDGETS(
+        key = "adguard_widgets",
+        displayName = "AdGuard Widgets filter",
+        url = "https://filters.adtidy.org/extension/chromium/filters/22.txt",
+        defaultEnabled = false,
+        kind = FilterListKind.CONTENT,
+    ),
+    ADGUARD_OTHER_ANNOYANCES(
+        key = "adguard_other_annoyances",
+        displayName = "AdGuard Other Annoyances filter",
+        url = "https://filters.adtidy.org/extension/chromium/filters/21.txt",
+        defaultEnabled = false,
+        kind = FilterListKind.CONTENT,
+    ),
+    ADGUARD_SOCIAL(
+        key = "adguard_social",
+        displayName = "AdGuard Social Media filter",
+        url = "https://filters.adtidy.org/extension/chromium/filters/4.txt",
+        defaultEnabled = false,
+        kind = FilterListKind.CONTENT,
+    ),
+    ADGUARD_TRACKING(
+        key = "adguard_tracking",
+        displayName = "AdGuard Tracking Protection filter",
+        url = "https://filters.adtidy.org/extension/chromium/filters/3.txt",
+        defaultEnabled = false,
+        kind = FilterListKind.CONTENT,
+    ),
+    // Language-specific (Liste AR, GPL-3.0): default ON, the user is
+    // Arabic-speaking and had language-specific blocking on in AdGuard.
+    LISTE_AR(
+        key = "liste_ar",
+        displayName = "Liste AR (Arabic)",
+        url = "https://filters.adtidy.org/extension/chromium/filters/112.txt",
+        defaultEnabled = true,
+        kind = FilterListKind.CONTENT,
+    ),
+    // Browsing security: URLhaus malware hosts via the malware-filter
+    // mirror (abuse.ch's own hostfile now needs an auth key). Domain
+    // list, default ON like his AdGuard Browsing security toggle.
+    BROWSING_SECURITY(
+        key = "browsing_security",
+        displayName = "Browsing security (URLhaus malware)",
+        url = "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts-online.txt",
+        defaultEnabled = true,
+    ),
+}
+
+data class FilterListStatus(
+    val id: FilterListId,
+    val enabled: Boolean,
+    val ruleCount: Int,
+    val lastUpdatedEpochMs: Long,
+    val downloaded: Boolean,
+)
+
+object FilterLists {
+
+    const val STALE_AFTER_MS = 24L * 60 * 60 * 1000
+    private const val PREFS = "agguard_filter_lists"
+    private const val STARTER_ASSET = "starter-blocklist.txt"
+    private const val MAX_LIST_BYTES = 24 * 1024 * 1024
+    // Content lists feed URL/cosmetic/scriptlet builders; an oversized
+    // one (AdGuard Tracking filter 3.txt: 19MB / 548k rules on device)
+    // evicts core rules at the caps and wastes parse time/memory.
+    // Base is ~7.3MB, so 10MB leaves headroom and rejects Tracking.
+    private const val MAX_CONTENT_LIST_BYTES = 10 * 1024 * 1024
+    private const val MIN_VALID_RULES = 1_000
+
+    /** Shared snapshot used by the VPN service; UI updates swap it live. */
+    val holder = BlocklistHolder()
+
+    /** URL rules from the AdGuard Base filter, for HTTPS inspection. */
+    val urlRuleHolder = UrlRuleSetHolder()
+
+    /** Scriptlet rules from the AdGuard Base filter (v0.5.1). */
+    val scriptletHolder = ScriptletSetHolder()
+
+    /** Cosmetic (##) rules from content lists (v0.6.0). */
+    val cosmeticHolder = CosmeticSetHolder()
+
+    // User allowlist wins over every layer (QC v0.6.0): it already
+    // beat DNS/SNI via the merged snapshot; URL rules and injection
+    // must honour it too. Hosts are checked against the allowlist
+    // snapshot the domain layer uses.
+    @Volatile
+    private var userAllowedHosts: Set<String> = emptySet()
+
+    fun isUserAllowed(host: String): Boolean {
+        var current = host.lowercase().removeSuffix(".")
+        while (true) {
+            if (current in userAllowedHosts) return true
+            val dot = current.indexOf('.')
+            if (dot < 0) return false
+            current = current.substring(dot + 1)
+        }
+    }
+
+    fun isUrlBlocked(request: UrlRequest): Boolean =
+        !isUserAllowed(request.host) &&
+            (request.refererHost == null || !isUserAllowed(request.refererHost)) &&
+            urlRuleHolder.isBlocked(request)
+
+    fun scriptletsFor(host: String): List<Scriptlet> =
+        if (isUserAllowed(host)) emptyList() else scriptletHolder.forHost(host)
+
+    fun cosmeticFor(host: String): List<String> =
+        if (isUserAllowed(host)) emptyList() else cosmeticHolder.selectorsFor(host)
+
+    private val updateExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "agguard-list-update").apply { isDaemon = true }
+    }
+    private val updating = AtomicBoolean(false)
+    private val pendingUpdates = mutableSetOf<FilterListId>()
+
+    // Parsed-snapshot cache key: enabled lists + file stamps + allowlist.
+    // v0.3.0 reparsed ~290k rules on every UI open / toggle / update check
+    // (log: "Loaded 290318" 8x in 90 seconds), churning tens of MB each
+    // time until the process was killed in the background. Reloads with an
+    // unchanged key are now no-ops.
+    // Domain snapshot and URL/scriptlet rules cache separately
+    // (v0.5.1): toggling the Base list must not reparse 300k domain
+    // rules, and toggling a domain list must not reparse Base. In
+    // v0.5.0 every toggle reparsed everything (~8s for Base alone on
+    // device) and the URL rules only swapped midway through, so
+    // turning Base off appeared to do nothing until filtering was
+    // restarted.
+    @Volatile
+    private var loadedDomainKey: String? = null
+    @Volatile
+    private var loadedUrlKey: String? = null
+    private val reloadLock = Any()
+
+    // Lists skipped by the last load because of memory pressure
+    // (v0.6.3): surfaced in diagnostics instead of crashing.
+    @Volatile
+    var degradedLists: List<String> = emptyList()
+        private set
+
+    // Coalesced async reload: toggling several lists in a row used to
+    // queue a full reparse per toggle, old+new snapshots alive each
+    // time, until the heap gave up (device OOM 2026-12-16).
+    private val reloadExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "agguard-list-reload").apply { isDaemon = true }
+    }
+    private val reloadQueued = AtomicBoolean(false)
+    private val reloadDirty = AtomicBoolean(false)
+
+    fun reloadAsync(context: Context) {
+        val appContext = context.applicationContext
+        reloadDirty.set(true)
+        if (!reloadQueued.compareAndSet(false, true)) return
+        try {
+            reloadExecutor.execute {
+                try {
+                    while (reloadDirty.getAndSet(false)) {
+                        runCatching { reload(appContext) }
+                            .onFailure {
+                                AppLog.log(
+                                    "FilterLists",
+                                    "Reload failed: ${it.javaClass.simpleName}",
+                                )
+                            }
+                    }
+                } finally {
+                    reloadQueued.set(false)
+                    if (reloadDirty.get()) reloadAsync(appContext)
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            reloadQueued.set(false)
+        }
+    }
+
+    private fun stamp(context: Context, id: FilterListId): String {
+        val file = listFile(context, id)
+        return "${id.key}=${isEnabled(context, id)}:" +
+            "${if (file.exists()) file.length() else -1L}:" +
+            "${if (file.exists()) file.lastModified() else -1L};"
+    }
+
+    private fun domainKey(context: Context): String = buildString {
+        for (id in FilterListId.entries) {
+            if (id.kind == FilterListKind.DOMAIN) append(stamp(context, id))
+        }
+        append("allow=").append(userAllowlist(context).hashCode())
+    }
+
+    private fun urlKey(context: Context): String = buildString {
+        for (id in FilterListId.entries) {
+            if (id.kind == FilterListKind.CONTENT) append(stamp(context, id))
+        }
+    }
+
+    fun isStale(lastUpdatedEpochMs: Long, nowEpochMs: Long): Boolean =
+        lastUpdatedEpochMs <= 0L || nowEpochMs - lastUpdatedEpochMs >= STALE_AFTER_MS
+
+    /** Retry cadence when a list is already stale (download may have failed). */
+    const val RETRY_AFTER_MS = 60L * 60 * 1000
+
+    /**
+     * Delay until the next staleness check is due, given enabled lists'
+     * last-updated stamps. Already stale (or never downloaded) retries in
+     * [RETRY_AFTER_MS] — the check that armed this timer just attempted an
+     * update, so an hourly retry covers failures without hammering.
+     */
+    fun nextCheckDelayMs(updatedEpochMs: List<Long>, nowEpochMs: Long): Long {
+        if (updatedEpochMs.isEmpty()) return STALE_AFTER_MS
+        val soonest = updatedEpochMs.minOf { it + STALE_AFTER_MS - nowEpochMs }
+        return if (soonest <= 0L) RETRY_AFTER_MS else soonest
+    }
+
+    fun nextCheckDelayMs(context: Context): Long {
+        val appContext = context.applicationContext
+        val stamps = FilterListId.entries
+            .filter { isEnabled(appContext, it) }
+            .map { prefs(appContext).getLong("updated_${it.key}", 0L) }
+        return nextCheckDelayMs(stamps, System.currentTimeMillis())
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun listFile(context: Context, id: FilterListId): File =
+        File(File(context.filesDir, "filterlists").apply { mkdirs() }, "${id.key}.txt")
+
+    fun isEnabled(context: Context, id: FilterListId): Boolean =
+        prefs(context).getBoolean("enabled_${id.key}", id.defaultEnabled)
+
+    fun setEnabled(context: Context, id: FilterListId, enabled: Boolean) {
+        prefs(context).edit().putBoolean("enabled_${id.key}", enabled).apply()
+        if (id.kind == FilterListKind.CONTENT && !enabled &&
+            FilterListId.entries.none {
+                it.kind == FilterListKind.CONTENT && isEnabled(context, it)
+            }
+        ) {
+            // Immediate effect, before any reparse: content filtering
+            // stops now, no filtering restart needed.
+            urlRuleHolder.update(UrlRuleSet.EMPTY)
+            scriptletHolder.update(ScriptletSet.EMPTY)
+            cosmeticHolder.update(CosmeticSet.EMPTY)
+            loadedUrlKey = urlKey(context)
+        }
+        reloadAsync(context)
+        if (enabled) updateIfStale(context)
+    }
+
+    fun status(context: Context): List<FilterListStatus> {
+        val p = prefs(context)
+        return FilterListId.entries.map { id ->
+            FilterListStatus(
+                id = id,
+                enabled = isEnabled(context, id),
+                ruleCount = p.getInt("rules_${id.key}", 0),
+                lastUpdatedEpochMs = p.getLong("updated_${id.key}", 0L),
+                downloaded = listFile(context, id).exists(),
+            )
+        }
+    }
+
+    // ------------------------------------------------------------ allowlist
+
+    fun userAllowlist(context: Context): List<String> =
+        (prefs(context).getStringSet("user_allowlist", emptySet()) ?: emptySet())
+            .sorted()
+
+    /** Returns the normalized domain added, or null if invalid. */
+    fun addToAllowlist(context: Context, raw: String): String? {
+        val domain = Blocklist.normalize(raw) ?: return null
+        val current = userAllowlist(context).toMutableSet()
+        current += domain
+        prefs(context).edit().putStringSet("user_allowlist", current).apply()
+        reload(context)
+        return domain
+    }
+
+    fun removeFromAllowlist(context: Context, domain: String) {
+        val current = userAllowlist(context).toMutableSet()
+        current -= domain
+        prefs(context).edit().putStringSet("user_allowlist", current).apply()
+        reload(context)
+    }
+
+    // --------------------------------------------------------------- loading
+
+    /**
+     * Rebuilds the merged snapshot: bundled starter + every enabled
+     * downloaded list + user allowlist (always wins). Atomic swap via
+     * [holder]; safe to call from any thread. Returns the merged list.
+     */
+    /**
+     * Loads the merged snapshot only if inputs changed since last load;
+     * otherwise returns the cached snapshot untouched. This is what UI
+     * open / service start must call — never a blind reparse.
+     */
+    fun ensureLoaded(context: Context): Blocklist {
+        if (domainKey(context) == loadedDomainKey &&
+            urlKey(context) == loadedUrlKey
+        ) {
+            return holder.current()
+        }
+        return reload(context)
+    }
+
+    /**
+     * Streams every enabled content list file line by line into the
+     * three builders in ONE pass. v0.6.2 read all lists into one
+     * ArrayList<String> (~250k lines), parsed it three times, and
+     * kept the old snapshot alive throughout — with every filter on
+     * that exceeded the 256MB heap and crashed on start.
+     * Default-on lists parse first so caps/degradation drop optional
+     * lists before core ones.
+     */
+    private fun loadContent(
+        context: Context,
+        includeOptional: Boolean,
+    ): Triple<UrlRuleSet, ScriptletSet, CosmeticSet> {
+        val url = UrlRuleSet.builder()
+        val scriptlets = ScriptletSet.builder()
+        val cosmetic = CosmeticSet.Builder()
+        val ids = FilterListId.entries
+            .filter { it.kind == FilterListKind.CONTENT && isEnabled(context, it) }
+            .filter { includeOptional || it.defaultEnabled }
+            // Core first, optional last: caps drop optional rules,
+            // never Base (v0.6.3 Tracking alone dropped 468k over cap).
+            .sortedBy {
+                when {
+                    it == FilterListId.ADGUARD_BASE -> 0
+                    it.defaultEnabled -> 1
+                    else -> 2
+                }
+            }
+        for (id in ids) {
+            val file = listFile(context, id)
+            if (!file.exists()) continue
+            if (file.length() > MAX_CONTENT_LIST_BYTES) {
+                AppLog.log(
+                    "FilterLists",
+                    "Skipping oversized content list ${id.key}: " +
+                        "${file.length()} bytes over $MAX_CONTENT_LIST_BYTES cap",
+                )
+                continue
+            }
+            runCatching {
+                file.bufferedReader().useLines { lines ->
+                    for (line in lines) {
+                        url.add(line)
+                        scriptlets.add(line)
+                        cosmetic.add(line)
+                    }
+                }
+            }.onFailure {
+                if (it is OutOfMemoryError) throw it
+                AppLog.log(
+                    "FilterLists",
+                    "Could not load ${id.key}: ${it.javaClass.simpleName}",
+                )
+            }
+        }
+        return Triple(url.build(), scriptlets.build(), cosmetic.build())
+    }
+
+    fun reload(context: Context): Blocklist = synchronized(reloadLock) {
+        val dKey = domainKey(context)
+        val uKey = urlKey(context)
+        if (dKey == loadedDomainKey && uKey == loadedUrlKey) {
+            return holder.current()
+        }
+        if (uKey != loadedUrlKey) {
+            // Content rules first: a list toggle takes effect before
+            // the (slower) domain snapshot rebuild. Memory pressure
+            // degrades in tiers — optional lists first, then keep the
+            // previous snapshot — and never crashes the process.
+            var degraded = emptyList<String>()
+            val loaded = try {
+                loadContent(context, includeOptional = true)
+            } catch (_: OutOfMemoryError) {
+                degraded = FilterListId.entries
+                    .filter {
+                        it.kind == FilterListKind.CONTENT &&
+                            !it.defaultEnabled && isEnabled(context, it)
+                    }
+                    .map { it.key }
+                AppLog.log(
+                    "FilterLists",
+                    "Out of memory loading content lists; " +
+                        "skipping optional lists $degraded",
+                )
+                System.gc()
+                try {
+                    loadContent(context, includeOptional = false)
+                } catch (_: OutOfMemoryError) {
+                    AppLog.log(
+                        "FilterLists",
+                        "Out of memory loading core content lists; " +
+                            "keeping previous rules",
+                    )
+                    null
+                }
+            }
+            if (loaded != null) {
+                val (urlRules, scriptlets, cosmetic) = loaded
+                urlRuleHolder.update(urlRules)
+                scriptletHolder.update(scriptlets)
+                cosmeticHolder.update(cosmetic)
+                val dropped = urlRules.droppedCount +
+                    scriptlets.droppedCount + cosmetic.droppedCount
+                AppLog.log(
+                    "FilterLists",
+                    "URL rules: ${urlRules.supportedCount} supported / " +
+                        "${urlRules.unsupportedCount} unsupported " +
+                        "(cosmetic/regex/behaviour), " +
+                        "scriptlets: ${scriptlets.supportedCount}, " +
+                        "cosmetic: ${cosmetic.supportedCount}" +
+                        if (dropped > 0) ", dropped over cap: $dropped" else "",
+                )
+            }
+            degradedLists = degraded
+            // Mark loaded even on degradation: retrying the same key
+            // on every open would OOM-loop. A toggle/update changes
+            // the key and retries.
+            loadedUrlKey = uKey
+        }
+        if (dKey == loadedDomainKey) return holder.current()
+        val merged = try {
+            val parts = ArrayList<Blocklist>()
+            runCatching {
+                val lines = context.assets.open(STARTER_ASSET)
+                    .bufferedReader().use { it.readLines() }
+                parts += Blocklist.parse(lines)
+            }
+            for (id in FilterListId.entries) {
+                if (id.kind == FilterListKind.CONTENT) continue
+                if (!isEnabled(context, id)) continue
+                val file = listFile(context, id)
+                if (!file.exists()) continue
+                runCatching {
+                    parts += file.bufferedReader()
+                        .useLines { Blocklist.parse(it.asIterable()) }
+                }.onFailure {
+                    if (it is OutOfMemoryError) throw it
+                    AppLog.log(
+                        "FilterLists",
+                        "Could not load ${id.key}: ${it.javaClass.simpleName}",
+                    )
+                }
+            }
+            userAllowedHosts = userAllowlist(context).toSet()
+            Blocklist.merge(parts, userAllowlist(context) + PushAllowlist.DOMAINS)
+        } catch (_: OutOfMemoryError) {
+            AppLog.log(
+                "FilterLists",
+                "Out of memory loading domain lists; keeping previous snapshot",
+            )
+            loadedDomainKey = dKey
+            return holder.current()
+        }
+        holder.update(merged)
+        FilterStats.onRulesUpdated(merged.blockedCount, merged.allowedCount)
+        AppLog.log(
+            "FilterLists",
+            "Loaded ${merged.blockedCount} blocked / ${merged.allowedCount} allowed",
+        )
+        loadedDomainKey = dKey
+        merged
+    }
+
+    // -------------------------------------------------------------- updating
+
+    /** Fire-and-forget staleness check; never blocks the caller. */
+    fun updateIfStale(context: Context) {
+        val appContext = context.applicationContext
+        val now = System.currentTimeMillis()
+        val stale = FilterListId.entries.filter { id ->
+            isEnabled(appContext, id) &&
+                isStale(prefs(appContext).getLong("updated_${id.key}", 0L), now)
+        }
+        if (stale.isEmpty()) return
+        AppLog.log(
+            "FilterLists",
+            "Auto-update check: stale=${stale.map { it.key }}",
+        )
+        updateAsync(appContext, stale)
+    }
+
+    /** Manual update of all enabled lists; [onDone] runs on the worker thread. */
+    fun updateNow(context: Context, onDone: (Boolean) -> Unit = {}) {
+        val appContext = context.applicationContext
+        val enabled = FilterListId.entries.filter { isEnabled(appContext, it) }
+        if (enabled.isEmpty()) {
+            onDone(false)
+            return
+        }
+        updateAsync(appContext, enabled, onDone)
+    }
+
+    private fun updateAsync(
+        context: Context,
+        ids: List<FilterListId>,
+        onDone: (Boolean) -> Unit = {},
+    ) {
+        if (!updating.compareAndSet(false, true)) {
+            // QC: queue, don't drop (a dropped stale check waited 24h).
+            synchronized(pendingUpdates) { pendingUpdates += ids }
+            onDone(false)
+            return
+        }
+        try {
+            updateExecutor.execute {
+            var anySuccess = false
+            try {
+                for (id in ids) {
+                    if (download(context, id)) anySuccess = true
+                }
+                if (anySuccess) reload(context)
+            } catch (e: OutOfMemoryError) {
+                // v0.6.2: this escaped and killed the process on
+                // start with every filter enabled.
+                AppLog.log("FilterLists", "Out of memory during list update; keeping current lists")
+            } finally {
+                updating.set(false)
+                onDone(anySuccess)
+                val queued = synchronized(pendingUpdates) {
+                    pendingUpdates.toList().also { pendingUpdates.clear() }
+                }
+                if (queued.isNotEmpty()) updateAsync(context, queued)
+            }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            updating.set(false)
+            onDone(false)
+        }
+    }
+
+    /**
+     * Downloads one list with conditional-request headers, validates it by
+     * parsing, and only then replaces the stored copy. Returns true when a
+     * new (or confirmed-current) copy is in place.
+     */
+    private fun download(context: Context, id: FilterListId): Boolean {
+        val p = prefs(context)
+        val target = listFile(context, id)
+        val temp = File(target.parentFile, "${id.key}.tmp")
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(id.url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "AG-Guard (Android filter list updater)")
+                p.getString("etag_${id.key}", null)?.let {
+                    setRequestProperty("If-None-Match", it)
+                }
+                p.getString("modified_${id.key}", null)?.let {
+                    setRequestProperty("If-Modified-Since", it)
+                }
+            }
+            when (connection.responseCode) {
+                HttpURLConnection.HTTP_NOT_MODIFIED -> {
+                    if (!target.exists()) {
+                        // QC: 304 but no local copy = empty forever.
+                        p.edit().remove("etag_${id.key}")
+                            .remove("modified_${id.key}").apply()
+                        AppLog.log("FilterLists", "${id.key} 304 but file missing; will refetch")
+                        return false
+                    }
+                    p.edit().putLong("updated_${id.key}", System.currentTimeMillis()).apply()
+                    AppLog.log("FilterLists", "${id.key} unchanged (304)")
+                    true
+                }
+                HttpURLConnection.HTTP_OK -> {
+                    var total = 0L
+                    connection.inputStream.use { input ->
+                        temp.outputStream().use { output ->
+                            val buffer = ByteArray(32 * 1024)
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                total += read
+                                val cap = if (id.kind == FilterListKind.CONTENT) {
+                                    MAX_CONTENT_LIST_BYTES
+                                } else {
+                                    MAX_LIST_BYTES
+                                }
+                                if (total > cap) {
+                                    throw IllegalStateException("list too large")
+                                }
+                                output.write(buffer, 0, read)
+                            }
+                        }
+                    }
+                    // Validate by streaming rule-line count only.
+                    // v0.6.2 fully parsed every download into rule
+                    // sets AND retained its raw lines in
+                    // pendingContent until reload — with all lists
+                    // updating together that alone blew the heap.
+                    // Line count >= parsed-rule count, so the
+                    // truncated-list ratio check below stays safe.
+                    val parsedCount = temp.bufferedReader().useLines { lines ->
+                        lines.count { raw ->
+                            val line = raw.trim()
+                            line.isNotEmpty() && !line.startsWith("!") &&
+                                !line.startsWith("#") &&
+                                !(line.startsWith("[") && line.endsWith("]"))
+                        }
+                    }
+                    if (parsedCount < if (id == FilterListId.LISTE_AR ||
+                        id == FilterListId.BROWSING_SECURITY
+                    ) 50 else MIN_VALID_RULES) {
+                        AppLog.log(
+                            "FilterLists",
+                            "${id.key} rejected: only $parsedCount rules parsed",
+                        )
+                        temp.delete()
+                        return false
+                    }
+                    val previousCount = p.getInt("rules_${id.key}", 0)
+                    if (previousCount > 0 && parsedCount < previousCount / 2 &&
+                        target.length() <= MAX_CONTENT_LIST_BYTES
+                    ) {
+                        AppLog.log(
+                            "FilterLists",
+                            "${id.key} rejected: $parsedCount rules vs $previousCount before (truncated?)",
+                        )
+                        temp.delete()
+                        return false
+                    }
+                    runCatching {
+                        java.nio.file.Files.move(
+                            temp.toPath(), target.toPath(),
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        )
+                    }.onFailure {
+                        temp.copyTo(target, overwrite = true)
+                        temp.delete()
+                    }
+                    p.edit()
+                        .putLong("updated_${id.key}", System.currentTimeMillis())
+                        .putInt("rules_${id.key}", parsedCount)
+                        .putString("etag_${id.key}", connection.getHeaderField("ETag"))
+                        .putString(
+                            "modified_${id.key}",
+                            connection.getHeaderField("Last-Modified"),
+                        )
+                        .apply()
+                    AppLog.log(
+                        "FilterLists",
+                        "${id.key} updated: ${parsedCount} rules, $total bytes",
+                    )
+                    true
+                }
+                else -> {
+                    AppLog.log(
+                        "FilterLists",
+                        "${id.key} download HTTP ${connection.responseCode}",
+                    )
+                    false
+                }
+            }
+        } catch (e: OutOfMemoryError) {
+            AppLog.log("FilterLists", "${id.key} download out of memory; keeping current copy")
+            runCatching { temp.delete() }
+            false
+        } catch (e: Exception) {
+            AppLog.log("FilterLists", "${id.key} download failed: ${e.javaClass.simpleName}")
+            runCatching { temp.delete() }
+            false
+        } finally {
+            connection?.disconnect()
+        }
+    }
+}

@@ -1,0 +1,20 @@
+*.iml
+.gradle/
+.idea/
+local.properties
+/build
+/app/build
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+keystore.properties
+*.jks
+*.keystore
+
+# CI release output (APK + checksum are published as Release assets)
+dist/
+
+# Exception: TEST-ONLY persistent debug key (see app/build.gradle.kts)
+!app/debug.keystore
