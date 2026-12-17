@@ -1,23 +1,23 @@
 job: build-and-release
 status: success
-commit: 915bb3a1e37581e47148690585cfb35df248dac0
-ref: refs/heads/main
-version: 0.7.3
-run_id: 50023472793
+commit: bb2c9ce3776da9ceaecbe8c5ac4cad26c45cc324
+ref: refs/tags/v0.7.4
+version: 0.7.4
+run_id: 50024693896
 run_attempt: 1
-timestamp_utc: 2026-12-17T10:03:11Z
+timestamp_utc: 2026-12-17T10:09:19Z
 
 --- tail of release.log (last 200 lines) ---
-> Task :app:bundleReleaseClassesToCompileJar
 > Task :app:bundleReleaseClassesToRuntimeJar
+> Task :app:bundleReleaseClassesToCompileJar
 > Task :app:processReleaseJavaRes
 > Task :app:compileReleaseUnitTestKotlin
 > Task :app:compileReleaseUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processReleaseUnitTestJavaRes
 > Task :app:testReleaseUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797501298419.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797501684746.json
 
-BUILD SUCCESSFUL in 1m 36s
+BUILD SUCCESSFUL in 1m 33s
 24 actionable tasks: 24 executed
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
@@ -52,9 +52,9 @@ Daemon will be stopped at the end of the build
 > Task :app:processReleaseJavaRes UP-TO-DATE
 > Task :app:processReleaseUnitTestJavaRes UP-TO-DATE
 > Task :app:testReleaseUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797501394840.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797501778143.json
 
-BUILD SUCCESSFUL in 31s
+BUILD SUCCESSFUL in 30s
 25 actionable tasks: 3 executed, 22 up-to-date
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
@@ -68,15 +68,15 @@ Daemon will be stopped at the end of the build
 > Task :app:generateReleaseResources UP-TO-DATE
 > Task :app:createReleaseCompatibleScreenManifests UP-TO-DATE
 > Task :app:extractDeepLinksRelease UP-TO-DATE
-> Task :app:mergeReleaseResources
 > Task :app:processReleaseMainManifest UP-TO-DATE
-> Task :app:packageReleaseResources UP-TO-DATE
-> Task :app:parseReleaseLocalResources UP-TO-DATE
 > Task :app:processReleaseManifest UP-TO-DATE
 > Task :app:processReleaseManifestForPackage UP-TO-DATE
 > Task :app:javaPreCompileRelease UP-TO-DATE
 > Task :app:extractProguardFiles
+> Task :app:mergeReleaseResources
 > Task :app:configureNdkBuildRelease[arm64-v8a]
+> Task :app:packageReleaseResources UP-TO-DATE
+> Task :app:parseReleaseLocalResources UP-TO-DATE
 > Task :app:processReleaseResources
 > Task :app:buildNdkBuildRelease[arm64-v8a]
 > Task :app:compileReleaseKotlin UP-TO-DATE
@@ -121,9 +121,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1797501427017.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1797501809598.json
 
-BUILD SUCCESSFUL in 2m
+BUILD SUCCESSFUL in 1m 57s
 56 actionable tasks: 42 executed, 14 up-to-date
 SIZE unminified universal: 11611199 bytes
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
@@ -153,16 +153,16 @@ Daemon will be stopped at the end of the build
 > Task :app:configureNdkBuildRelease[x86_64]
 > Task :app:buildNdkBuildRelease[x86_64]
 > Task :app:mergeReleaseJniLibFolders UP-TO-DATE
-> Task :app:processReleaseResources
 > Task :app:mergeReleaseNativeLibs UP-TO-DATE
-> Task :app:compileReleaseKotlin UP-TO-DATE
-> Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:generateReleaseLintVitalReportModel
 > Task :app:stripReleaseDebugSymbols UP-TO-DATE
 > Task :app:extractReleaseNativeSymbolTables UP-TO-DATE
 > Task :app:mergeReleaseNativeDebugMetadata UP-TO-DATE
 > Task :app:checkReleaseDuplicateClasses UP-TO-DATE
+> Task :app:processReleaseResources
 > Task :app:mergeReleaseArtProfile UP-TO-DATE
+> Task :app:compileReleaseKotlin UP-TO-DATE
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:generateReleaseLintVitalReportModel
 > Task :app:expandReleaseArtProfileWildcards
 > Task :app:mergeReleaseGeneratedProguardFiles
 > Task :app:processReleaseJavaRes UP-TO-DATE
@@ -192,45 +192,45 @@ Daemon will be stopped at the end of the build
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1797501547157.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1797501927392.json
 
-BUILD SUCCESSFUL in 3m 57s
+BUILD SUCCESSFUL in 3m 48s
 57 actionable tasks: 23 executed, 34 up-to-date
 SIZE minified universal: 4161312 bytes
 SIZE minified arm64-v8a: 3553804 bytes
-package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='38' versionName='0.7.3' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='39' versionName='0.7.4' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
 APK signer SHA-256 (app/build/outputs/apk/release/app-arm64-v8a-release.apk): cb1714ea2b0caea7b0cab7c7a83821aa4a1826dc467c453ab21081fbf33cb32b
-package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='38' versionName='0.7.3' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='39' versionName='0.7.4' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
 APK signer SHA-256 (app/build/outputs/apk/release/app-universal-release.apk): cb1714ea2b0caea7b0cab7c7a83821aa4a1826dc467c453ab21081fbf33cb32b
 Signer matches fixed debug key: installs over previous versions.
 total 7.4M
--rw-r--r-- 1 runner runner 3.4M Dec 17 10:03 AG-Guard-0.7.3-arm64-v8a.apk
--rw-r--r-- 1 runner runner   95 Dec 17 10:03 AG-Guard-0.7.3-arm64-v8a.apk.sha256
--rw-r--r-- 1 runner runner 4.0M Dec 17 10:03 AG-Guard-0.7.3-universal.apk
--rw-r--r-- 1 runner runner   95 Dec 17 10:03 AG-Guard-0.7.3-universal.apk.sha256
+-rw-r--r-- 1 runner runner 3.4M Dec 17 10:09 AG-Guard-0.7.4-arm64-v8a.apk
+-rw-r--r-- 1 runner runner   95 Dec 17 10:09 AG-Guard-0.7.4-arm64-v8a.apk.sha256
+-rw-r--r-- 1 runner runner 4.0M Dec 17 10:09 AG-Guard-0.7.4-universal.apk
+-rw-r--r-- 1 runner runner   95 Dec 17 10:09 AG-Guard-0.7.4-universal.apk.sha256
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-17T09:56:50" hostname="runnervm5g69j" time="0.025">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-17T10:03:12" hostname="runnervm5g69j" time="0.016">
   <properties/>
-  <testcase name="adblock domain rule blocks domain and subdomains" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.008"/>
-  <testcase name="case trailing dot and port are normalized" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.002"/>
-  <testcase name="unsupported rules are counted as ignored not silently applied" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.001"/>
+  <testcase name="adblock domain rule blocks domain and subdomains" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.004"/>
+  <testcase name="case trailing dot and port are normalized" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.001"/>
+  <testcase name="unsupported rules are counted as ignored not silently applied" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.002"/>
   <testcase name="exception wins over block including subdomains" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.001"/>
-  <testcase name="look-alike suffix is not blocked" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.003"/>
-  <testcase name="hosts and plain formats are parsed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.002"/>
-  <testcase name="ip literals are never blocked by domain rules" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.001"/>
-  <testcase name="holder swaps snapshots atomically" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.003"/>
+  <testcase name="look-alike suffix is not blocked" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.0"/>
+  <testcase name="hosts and plain formats are parsed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.001"/>
+  <testcase name="ip literals are never blocked by domain rules" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.002"/>
+  <testcase name="holder swaps snapshots atomically" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-17T09:56:54" hostname="runnervm5g69j" time="0.005">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-17T10:03:16" hostname="runnervm5g69j" time="0.007">
   <properties/>
   <testcase name="siblingFailuresEscalateToParentDomain" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.002"/>
-  <testcase name="cacheIsBounded" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.001"/>
+  <testcase name="cacheIsBounded" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.003"/>
   <testcase name="failedHostBypassesAndNormalizes" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.0"/>
   <testcase name="entriesExpireAfterTtl" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
@@ -239,13 +239,20 @@ total 7.4M
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SelectorRelayTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SelectorRelayTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-17T09:56:57" hostname="runnervm5g69j" time="1.348">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SelectorRelayTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-17T10:03:19" hostname="runnervm5g69j" time="1.335">
   <properties/>
-  <testcase name="halfClosePropagatesAndConnectionEnds" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SelectorRelayTest" time="0.011"/>
-  <testcase name="threeHundredConcurrentConnectionsAllRelay" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SelectorRelayTest" time="0.302"/>
-  <testcase name="relaysBytesBothWaysWithPrefix" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SelectorRelayTest" time="0.03"/>
+  <testcase name="halfClosePropagatesAndConnectionEnds" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SelectorRelayTest" time="0.012"/>
+  <testcase name="threeHundredConcurrentConnectionsAllRelay" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SelectorRelayTest" time="0.294"/>
+  <testcase name="relaysBytesBothWaysWithPrefix" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SelectorRelayTest" time="0.023"/>
   <testcase name="idleConnectionIsReaped" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SelectorRelayTest" time="1.005"/>
   <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
+  <system-err><![CDATA[Exception in thread "pool-1-thread-1" java.lang.InterruptedException
+	at java.base/java.util.concurrent.locks.AbstractQueuedSynchronizer.tryAcquireSharedNanos(AbstractQueuedSynchronizer.java:1081)
+	at java.base/java.util.concurrent.CountDownLatch.await(CountDownLatch.java:276)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SaturationTest.relayWithSaturatedPoolDoesNotThrow$lambda$0(SaturationTest.kt:32)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+]]></system-err>
 </testsuite>
 
