@@ -67,6 +67,10 @@ object FilterStats {
         val overlayRemoved: Long = 0,
         /** Blocked clicks replayed onto the player (v0.7.4). */
         val clickPassed: Long = 0,
+        /** Paused-video clicks the guard turned into play() (v0.7.6). */
+        val playForced: Long = 0,
+        /** Popunder click handlers dropped at registration (v0.7.6). */
+        val handlerDropped: Long = 0,
         /** Last blocked popup destination host only (v0.7.0). */
         val lastPopupHost: String? = null,
         /** Injection skip reasons (v0.6.6 diagnostics): reason -> count. */
@@ -273,7 +277,7 @@ object FilterStats {
                 "windowOpen", "anchor", "overlay", "synthetic",
                 "form", "meta", "navigate", "pristineIframe",
                 "allowedAnchor", "allowedWindowOpen", "allowedForm",
-                "overlayRemoved", "clickPassed",
+                "overlayRemoved", "clickPassed", "playForced", "handlerDropped",
             )
         } ?: return
         val safeHost = host?.lowercase()?.takeIf {
@@ -284,6 +288,10 @@ object FilterStats {
                 it.copy(overlayRemoved = it.overlayRemoved + 1L)
             } else if (safeMechanism == "clickPassed") {
                 it.copy(clickPassed = it.clickPassed + 1L)
+            } else if (safeMechanism == "playForced") {
+                it.copy(playForced = it.playForced + 1L)
+            } else if (safeMechanism == "handlerDropped") {
+                it.copy(handlerDropped = it.handlerDropped + 1L)
             } else if (safeMechanism.startsWith("allowed")) {
                 it.copy(
                     popupAllowed = it.popupAllowed +

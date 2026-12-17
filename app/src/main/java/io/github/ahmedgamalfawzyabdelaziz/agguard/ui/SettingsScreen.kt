@@ -16,6 +16,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -497,14 +498,24 @@ fun SettingsScreen(
                 enabled = !listsUpdating,
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                if (listsUpdating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Text(
+                        text = "  " + stringResource(R.string.settings_lists_updating),
+                    )
+                } else {
+                    Text(stringResource(R.string.settings_lists_update_now))
+                }
+            }
+            if (listsUpdating) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(
-                    stringResource(
-                        if (listsUpdating) {
-                            R.string.settings_lists_updating
-                        } else {
-                            R.string.settings_lists_update_now
-                        },
-                    ),
+                    text = stringResource(R.string.settings_lists_updating_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(

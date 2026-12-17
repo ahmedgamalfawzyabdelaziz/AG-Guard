@@ -228,7 +228,7 @@ class ScriptletSet private constructor(
  * blocked even on a trusted click. Same-origin navigation untouched.
  */
 object PopupGuard {
-    const val VERSION = 5
+    const val VERSION = 6
 
     // v2 (v0.7.0): v1 only blocked cross-origin window.open(url), so
     // popunder-library-style popunders still opened a tab via window.open() /
@@ -246,6 +246,24 @@ var i=new Image();i.src='/.ag-guard/popup?m='+m+'&h='+encodeURIComponent(h);}cat
 var cross=function(u){try{var x=new URL(u,location.href);
 return /^https?:$/.test(x.protocol)&&x.origin!==location.origin;}catch(e){return false;}};
 var hostOf=function(u){try{return new URL(u,location.href).hostname;}catch(e){return '';}};
+
+// v6: diagnostics v0.7.5: windowOpen blocked, overlayRemoved=0,
+// clickPassed=0, yet play needed several clicks. The popunder is
+// armed as a document/window click handler: first trusted click
+// fires it (blocked), only later clicks reach the player. Drop
+// such handlers at registration (prevent-addEventListener pattern,
+// generally) and, as a backstop, make a trusted click on a paused
+// video play it directly instead of feeding page handlers.
+var droppedHandlers=0;
+var oae=EventTarget.prototype.addEventListener;
+EventTarget.prototype.addEventListener=function(t,f,p){
+try{if((this===document||this===window)&&
+/^(click|pointerdown|pointerup|touchstart|touchend|auxclick)$/.test(t)&&f){
+var src=String(f.handleEvent||f);
+if(/window\s*\.\s*open|runPop|popunder|\.open\s*\(/.test(src)){
+if(droppedHandlers<20){droppedHandlers++;report('handlerDropped','',1);}
+return;}}}catch(e){}
+return oae.call(this,t,f,p);};
 var visible=function(el){if(!el||!el.getBoundingClientRect)return false;
 var r=el.getBoundingClientRect();
 if(r.width<8||r.height<8)return false;
@@ -312,6 +330,25 @@ if(under&&((blankTarget(under)&&!legitEl(under))||
 report('overlay',under.href);under.remove();continue;}
 passing=true;try{oc.call(el);}finally{passing=false;}report('clickPassed','',1);return;}
 }catch(err){passing=false;}};
+
+var playAssist=function(e){if(passing||!e.isTrusted)return;
+try{var stack=document.elementsFromPoint(e.clientX,e.clientY)||[];
+var v=null;for(var i=0;i<stack.length;i++)
+if(stack[i].tagName==='VIDEO'){v=stack[i];break;}
+if(!v||!v.paused)return;
+var r=v.getBoundingClientRect();
+if(r.width<40||r.height<40)return;
+if(e.clientY>r.bottom-Math.max(48,r.height*0.18))return;
+var ctl=e.target&&e.target.closest?
+e.target.closest('a[href],button,input,select,textarea,[role="button"]'):null;
+var cx=r.left+r.width/2,cy=r.top+r.height/2;
+var central=Math.abs(e.clientX-cx)<r.width*0.3&&
+Math.abs(e.clientY-cy)<r.height*0.3;
+if(ctl&&!central&&(labelled(ctl)||legitEl(ctl)))return;
+e.preventDefault();e.stopPropagation();
+var pr=v.play&&v.play();if(pr&&pr.catch)pr.catch(function(){});
+report('playForced','',1);}catch(err){}};
+document.addEventListener('click',playAssist,true);
 var anchorGuard=function(e){if(passing)return;
 var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;
 if(!a)return;

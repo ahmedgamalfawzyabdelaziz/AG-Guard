@@ -232,6 +232,7 @@ object FilterLists {
     }
     private val updating = AtomicBoolean(false)
     private val pendingUpdates = mutableSetOf<FilterListId>()
+    private val pendingCallbacks = mutableListOf<(Boolean) -> Unit>()
 
     // Parsed-snapshot cache key: enabled lists + file stamps + allowlist.
     // v0.3.0 reparsed ~290k rules on every UI open / toggle / update check
@@ -632,8 +633,13 @@ object FilterLists {
     ) {
         if (!updating.compareAndSet(false, true)) {
             // QC: queue, don't drop (a dropped stale check waited 24h).
-            synchronized(pendingUpdates) { pendingUpdates += ids }
-            onDone(false)
+            // Queue the callback too: reporting failure now while
+            // the update actually runs later made the UI flash
+            // "done" instantly (field report v0.7.5).
+            synchronized(pendingUpdates) {
+                pendingUpdates += ids
+                pendingCallbacks += onDone
+            }
             return
         }
         try {
@@ -651,10 +657,17 @@ object FilterLists {
             } finally {
                 updating.set(false)
                 onDone(anySuccess)
-                val queued = synchronized(pendingUpdates) {
-                    pendingUpdates.toList().also { pendingUpdates.clear() }
+                val queued: List<FilterListId>
+                val callbacks: List<(Boolean) -> Unit>
+                synchronized(pendingUpdates) {
+                    queued = pendingUpdates.toList().also { pendingUpdates.clear() }
+                    callbacks = pendingCallbacks.toList().also { pendingCallbacks.clear() }
                 }
-                if (queued.isNotEmpty()) updateAsync(context, queued)
+                if (queued.isNotEmpty()) {
+                    updateAsync(context, queued) { ok -> callbacks.forEach { it(ok) } }
+                } else {
+                    callbacks.forEach { it(anySuccess) }
+                }
             }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {

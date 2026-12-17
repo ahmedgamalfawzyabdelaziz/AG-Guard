@@ -162,4 +162,7 @@
     <string name="settings_cat_family">حماية الأسرة</string>
     <string name="settings_adult_title">حجب المواقع الإباحية</string>
     <string name="settings_dns_note">ملحوظة: Private DNS في أندرويد وSecure DNS داخل المتصفح يتجاوزان حجب DNS، لكن قواعد SNI وHTTPS تظل تعمل. ولو الشبكة بلا محلّل DNS، يستخدم AG-Guard الاحتياطي 1.1.1.1 و8.8.8.8.</string>
+    <string name="settings_lists_updating_hint">جارٍ تنزيل القوائم المفعّلة وتطبيقها…</string>
+    <string name="settings_lists_updated">تم تحديث قوائم الحجب</string>
+    <string name="settings_lists_update_failed">تعذّر تحديث القوائم؛ تحقق من الاتصال وحاول مجددًا</string>
 </resources>

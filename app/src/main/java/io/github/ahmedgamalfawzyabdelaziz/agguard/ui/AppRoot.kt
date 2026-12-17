@@ -530,10 +530,24 @@ fun AgGuardRoot(
                             onUpdateLists = {
                                 if (!listsUpdating) {
                                     listsUpdating = true
-                                    FilterLists.updateNow(context) {
+                                    Toast.makeText(
+                                        context,
+                                        R.string.settings_lists_updating,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    FilterLists.updateNow(context) { ok ->
                                         scope.launch(Dispatchers.Main) {
                                             listsUpdating = false
                                             refreshFilterState()
+                                            Toast.makeText(
+                                                context,
+                                                if (ok) {
+                                                    R.string.settings_lists_updated
+                                                } else {
+                                                    R.string.settings_lists_update_failed
+                                                },
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
                                         }
                                     }
                                 }
