@@ -158,6 +158,17 @@ enum class FilterListId(
         url = "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt",
         defaultEnabled = false,
     ),
+    // Second adult source (StevenBlack porn-only hosts, ~77k domains,
+    // MIT-licensed aggregator, downloaded on device, never bundled).
+    // No own toggle: it follows HAGEZI_NSFW (see isEnabled), so the
+    // single family-protection switch covers both lists and a host
+    // missing from one source is usually caught by the other.
+    STEVENBLACK_ADULT(
+        key = "stevenblack_adult",
+        displayName = "Block adult sites (extra source)",
+        url = "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts",
+        defaultEnabled = false,
+    ),
 }
 
 data class FilterListStatus(
@@ -198,6 +209,10 @@ object FilterLists {
 
     fun isAdultBlocked(host: String): Boolean =
         !isUserAllowed(host) && adultHolder.isBlocked(host)
+
+    /** True while adult blocking is on and a list is loaded. */
+    fun isAdultBlockingActive(): Boolean =
+        adultHolder.current().blockedCount > 0
 
     // User allowlist wins over every layer (QC v0.6.0): it already
     // beat DNS/SNI via the merged snapshot; URL rules and injection
@@ -346,7 +361,15 @@ object FilterLists {
         File(File(context.filesDir, "filterlists").apply { mkdirs() }, "${id.key}.txt")
 
     fun isEnabled(context: Context, id: FilterListId): Boolean =
-        prefs(context).getBoolean("enabled_${id.key}", id.defaultEnabled)
+        if (id == FilterListId.STEVENBLACK_ADULT) {
+            // Follows the single adult-blocking switch.
+            prefs(context).getBoolean(
+                "enabled_${FilterListId.HAGEZI_NSFW.key}",
+                FilterListId.HAGEZI_NSFW.defaultEnabled,
+            )
+        } else {
+            prefs(context).getBoolean("enabled_${id.key}", id.defaultEnabled)
+        }
 
     fun setEnabled(context: Context, id: FilterListId, enabled: Boolean) {
         prefs(context).edit().putBoolean("enabled_${id.key}", enabled).apply()
@@ -566,16 +589,22 @@ object FilterLists {
                     )
                 }
             }
-            val adultFile = listFile(context, FilterListId.HAGEZI_NSFW)
-            adultHolder.update(
-                if (isEnabled(context, FilterListId.HAGEZI_NSFW) && adultFile.exists()) {
+            val adultParts = listOf(
+                FilterListId.HAGEZI_NSFW, FilterListId.STEVENBLACK_ADULT,
+            ).mapNotNull { id ->
+                val file = listFile(context, id)
+                if (isEnabled(context, id) && file.exists()) {
                     runCatching {
-                        adultFile.bufferedReader()
+                        file.bufferedReader()
                             .useLines { Blocklist.parse(it.asIterable()) }
-                    }.getOrDefault(Blocklist.EMPTY)
+                    }.getOrNull()
                 } else {
-                    Blocklist.EMPTY
-                },
+                    null
+                }
+            }
+            adultHolder.update(
+                if (adultParts.isEmpty()) Blocklist.EMPTY
+                else Blocklist.merge(adultParts, emptyList()),
             )
             userAllowedHosts = userAllowlist(context).toSet()
             Blocklist.merge(parts, userAllowlist(context) + PushAllowlist.DOMAINS)

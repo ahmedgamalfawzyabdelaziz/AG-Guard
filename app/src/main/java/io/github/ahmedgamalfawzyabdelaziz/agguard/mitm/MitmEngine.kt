@@ -73,6 +73,7 @@ class MitmEngine(
     private val certificateAuthorityProvider: () -> CertificateAuthority?,
     private val isBlocked: (String) -> Boolean,
     private val isAdultBlocked: (String) -> Boolean = { false },
+    private val adultBlockingActive: () -> Boolean = { false },
     /** AdGuard Base URL rules, applied to every inspected request. */
     private val isUrlBlocked: (UrlRequest) -> Boolean = { false },
     /** Scriptlets for a document host, injected into HTML (v0.5.1). */
@@ -417,7 +418,18 @@ class MitmEngine(
             if (isDocument) onDocumentSeen(current.resourceType == "subdocument")
             val popupGuard = isDocument &&
                 runCatching { popupGuardFor(requestHost) }.getOrDefault(false)
+            // Back/forward cache restores a page with no network
+            // request, so a page loaded before adult blocking was
+            // switched on (or before its list downloaded) reappears
+            // unchecked; a refresh then blocks it. Force a reload on
+            // bfcache restore while adult blocking is active so the
+            // request is re-checked. Injected responses already carry
+            // Cache-Control: no-store, which keeps new pages out of
+            // the HTTP cache but cannot evict an existing bfcache entry.
+            val bfcacheGuard = isDocument &&
+                runCatching { adultBlockingActive() }.getOrDefault(false)
             val injectPayload = (if (popupGuard) PopupGuard.JS else "") +
+                (if (bfcacheGuard) BFCACHE_RECHECK_JS else "") +
                 ScriptletSet.toJs(scriptlets) +
                 CosmeticSet.toCss(cosmetic)
             upstreamOutput.write(
@@ -870,6 +882,10 @@ class MitmEngine(
         private val BEACON_RESPONSE: ByteArray =
             "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nCache-Control: no-store\r\n\r\n"
                 .toByteArray(Charsets.US_ASCII)
+        private const val BFCACHE_RECHECK_JS =
+            "<script>addEventListener('pageshow',function(e){" +
+                "if(e.persisted)location.reload()})</script>"
+
         private val ADULT_BLOCKED_RESPONSE: ByteArray = run {
             val body = "<!doctype html><html lang=\"ar\" dir=\"rtl\"><head>" +
                 "<meta charset=\"utf-8\"><meta name=\"viewport\" " +
