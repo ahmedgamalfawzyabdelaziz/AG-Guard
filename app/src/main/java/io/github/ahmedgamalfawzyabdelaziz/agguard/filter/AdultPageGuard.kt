@@ -1,56 +1,92 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
 
 /**
- * Page-level adult-content guard (v0.7.8).
+ * Page-level adult-content guard (v0.7.8, v2 in v0.7.9).
  *
  * Domain lists block sites that are adult as a whole, but a mixed
  * video host also carries ordinary videos, so blocking its domain
  * would block everything. This guard runs inside inspected pages
  * only while adult blocking is on and judges the page itself:
  * explicit rating metadata (meta rating / RTA label) or strong
- * adult keywords in the title / og:title / URL path. A match stops
- * any video and covers the page with a calm message; ordinary
- * pages on the same host are untouched.
+ * adult keywords across title, meta/OG/Twitter fields, JSON-LD,
+ * headings, image alt text and the URL. Media is blurred from the
+ * first paint until the page passes, so an adult thumbnail/poster
+ * is never shown while classification runs. A match stops any
+ * video and covers the page with a calm message; ordinary pages
+ * on the same host are untouched once they pass.
+ *
+ * Back/forward cache: a restored page makes no network request,
+ * so it is covered immediately and reloaded for a fresh check.
+ * A page cached before this guard ever ran on it cannot be
+ * reached retroactively; it is caught on its next real load.
  *
  * Honest limits: a page with no rating metadata and a neutral
  * title can pass (false negative), and a news/education page with
- * explicit words in its title can be covered (false positive).
- * The user allowlist wins: the guard is never injected there.
+ * explicit words can be covered (false positive). The user
+ * allowlist wins: the guard is never injected there.
  */
 object AdultPageGuard {
-    const val VERSION = 1
+    const val VERSION = 2
 
     val JS: String = """
 <script>(function(){try{
 if(window.__agAdultGuard)return;window.__agAdultGuard=1;
-var STRONG=['porn','xxx','hentai','onlyfans','sex video','adult video',
-'adult movie','nude video','naked video','erotic video','hardcore',
-'إباحي','اباحي','سكس','فيديو جنسي','مقطع جنسي','فيلم جنسي','عاريات','نيك'];
-var MEDIUM=['nude','naked','erotic','adult','sex','عاري','عارية','جنسي','للبالغين','+18','18+'];
+var STRONG=['porn','xxx','hentai','onlyfans','pornstar','blowjob',
+'creampie','camgirl','sex video','adult video','adult movie',
+'nude video','naked video','erotic video','hardcore','milf',
+'اباحي','بورن','سكس','فيديو جنسي','مقطع جنسي','فيلم جنسي',
+'مقاطع ساخنه','فيديو ساخن','عاريات','نيك','شرموطه','قحبه'];
+var MEDIUM=['nude','naked','erotic','adult','sex','fetish','bdsm',
+'عاري','عاريه','جنسي','للبالغين','ساخن','+18','18+'];
+function norm(s){return String(s||'').toLowerCase()
+.replace(/[\u064B-\u0652\u0640]/g,'')
+.replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي')
+.replace(/[-_+./]/g,' ');}
 function meta(n){var m=document.querySelector(
 'meta[name="'+n+'"],meta[property="'+n+'"]');
 return m?(m.getAttribute('content')||''):'';}
+function beacon(m){try{var i=new Image();
+i.src='/.ag-guard/popup?m='+m+'&h='+
+encodeURIComponent(location.hostname);}catch(e){}}
+// Blur media before first paint until the page passes, so the
+// poster/thumbnail of a page that will be blocked never shows.
+var style=document.createElement('style');
+style.textContent='video,img{filter:blur(28px)!important}';
+(document.head||document.documentElement).appendChild(style);
+function unblur(){try{style.remove();}catch(e){}}
 function signals(){
 var rating=(meta('rating')+' '+meta('RATING')).toLowerCase();
 if(rating.indexOf('adult')>=0||rating.indexOf('rta-5042')>=0||
 rating.indexOf('restricted to adults')>=0)return true;
-var text='';
-try{text=decodeURIComponent(location.pathname+location.search);}
-catch(e){text=location.pathname;}
-text=(document.title+' '+meta('og:title')+' '+meta('twitter:title')+
-' '+text).toLowerCase();
-var i,medium=0;
-for(i=0;i<STRONG.length;i++)if(text.indexOf(STRONG[i])>=0)return true;
-for(i=0;i<MEDIUM.length;i++)if(text.indexOf(MEDIUM[i])>=0)medium++;
+var parts=[document.title,meta('og:title'),meta('twitter:title'),
+meta('description'),meta('og:description'),meta('twitter:description'),
+meta('keywords'),meta('og:image:alt'),meta('twitter:image:alt')];
+try{parts.push(decodeURIComponent(location.pathname+location.search));}
+catch(e){parts.push(location.pathname);}
+try{var ld=document.querySelectorAll(
+'script[type="application/ld+json"]');
+for(var j=0;j<ld.length&&j<4;j++)
+parts.push((ld[j].textContent||'').slice(0,4000));}catch(e){}
+try{var hs=document.querySelectorAll('h1,h2');
+for(var k=0;k<hs.length&&k<6;k++)parts.push(hs[k].textContent||'');}catch(e){}
+try{var im=document.querySelectorAll('img[alt],img[title]');
+for(var n=0;n<im.length&&n<40;n++)
+parts.push((im[n].getAttribute('alt')||'')+' '+
+(im[n].getAttribute('title')||''));}catch(e){}
+var text=norm(parts.join(' ')),i,medium=0;
+for(i=0;i<STRONG.length;i++)
+if(text.indexOf(norm(STRONG[i]))>=0)return true;
+for(i=0;i<MEDIUM.length;i++)
+if(text.indexOf(norm(MEDIUM[i]))>=0)medium++;
 return medium>=2;}
-var done=false;
+var done=false,passed=false;
 function block(){
 if(done)return;done=true;
 try{var vs=document.querySelectorAll('video,audio');
 for(var i=0;i<vs.length;i++){try{vs[i].pause();
-vs[i].removeAttribute('src');vs[i].load();}catch(e){}}}catch(e){}
-try{fetch('/.ag-guard/popup?m=adultPage&h='+
-encodeURIComponent(location.hostname),{credentials:'omit'});}catch(e){}
+vs[i].removeAttribute('src');vs[i].removeAttribute('poster');
+vs[i].load();}catch(e){}}}catch(e){}
+beacon('adultPage');
 var d=document.createElement('div');
 d.setAttribute('dir','rtl');
 d.style.cssText='position:fixed;inset:0;z-index:2147483647;'+
@@ -63,13 +99,23 @@ d.innerHTML='<h2>تم حجب هذا المحتوى</h2>'+
 'You can change this in Settings.</p>';
 (document.body||document.documentElement).appendChild(d);
 try{document.documentElement.style.overflow='hidden';}catch(e){}}
-function check(){try{if(signals())block();}catch(e){}}
+function check(){try{if(signals()){block();return true;}
+if(!passed&&(document.readyState==='interactive'||
+document.readyState==='complete')){passed=true;unblur();}
+return false;}catch(e){return false;}}
 check();
 document.addEventListener('DOMContentLoaded',check);
 addEventListener('load',check);
-addEventListener('pageshow',check);
+// bfcache restore makes no network request: cover at once and
+// reload so the fresh request is re-checked end to end.
+addEventListener('pageshow',function(e){
+if(e.persisted){beacon('bfcacheRecheck');
+try{document.documentElement.style.visibility='hidden';}catch(err){}
+location.reload();return;}
+check();});
+addEventListener('popstate',function(){passed=false;check();});
 var tries=0,iv=setInterval(function(){check();
-if(done||++tries>=5)clearInterval(iv);},2000);
+if(done||++tries>=8)clearInterval(iv);},1500);
 }catch(e){}})();</script>
 """.trim()
 }

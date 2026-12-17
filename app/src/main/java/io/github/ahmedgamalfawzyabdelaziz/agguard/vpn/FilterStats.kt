@@ -71,6 +71,14 @@ object FilterStats {
         val playForced: Long = 0,
         /** Popunder click handlers dropped at registration (v0.7.6). */
         val handlerDropped: Long = 0,
+        /** Adult pages covered by the page-level guard (v0.7.9). */
+        val adultPage: Long = 0,
+        /** bfcache restores forced to reload for recheck (v0.7.9). */
+        val bfcacheRecheck: Long = 0,
+        /** play() retries after rejection/not-ready (v0.7.9). */
+        val playRetry: Long = 0,
+        /** Assisted plays that reached 'playing' (v0.7.9). */
+        val playStarted: Long = 0,
         /** Last blocked popup destination host only (v0.7.0). */
         val lastPopupHost: String? = null,
         /** Injection skip reasons (v0.6.6 diagnostics): reason -> count. */
@@ -278,6 +286,7 @@ object FilterStats {
                 "form", "meta", "navigate", "pristineIframe",
                 "allowedAnchor", "allowedWindowOpen", "allowedForm",
                 "overlayRemoved", "clickPassed", "playForced", "handlerDropped",
+                "adultPage", "bfcacheRecheck", "playRetry", "playStarted",
             )
         } ?: return
         val safeHost = host?.lowercase()?.takeIf {
@@ -292,6 +301,14 @@ object FilterStats {
                 it.copy(playForced = it.playForced + 1L)
             } else if (safeMechanism == "handlerDropped") {
                 it.copy(handlerDropped = it.handlerDropped + 1L)
+            } else if (safeMechanism == "adultPage") {
+                it.copy(adultPage = it.adultPage + 1L)
+            } else if (safeMechanism == "bfcacheRecheck") {
+                it.copy(bfcacheRecheck = it.bfcacheRecheck + 1L)
+            } else if (safeMechanism == "playRetry") {
+                it.copy(playRetry = it.playRetry + 1L)
+            } else if (safeMechanism == "playStarted") {
+                it.copy(playStarted = it.playStarted + 1L)
             } else if (safeMechanism.startsWith("allowed")) {
                 it.copy(
                     popupAllowed = it.popupAllowed +

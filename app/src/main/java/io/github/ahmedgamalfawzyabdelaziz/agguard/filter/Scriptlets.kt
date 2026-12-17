@@ -228,7 +228,7 @@ class ScriptletSet private constructor(
  * blocked even on a trusted click. Same-origin navigation untouched.
  */
 object PopupGuard {
-    const val VERSION = 6
+    const val VERSION = 7
 
     // v2 (v0.7.0): v1 only blocked cross-origin window.open(url), so
     // popunder-library-style popunders still opened a tab via window.open() /
@@ -331,10 +331,31 @@ report('overlay',under.href);under.remove();continue;}
 passing=true;try{oc.call(el);}finally{passing=false;}report('clickPassed','',1);return;}
 }catch(err){passing=false;}};
 
+var oc=HTMLElement.prototype.click;
+// v7: playForced fired yet the video still needed more taps:
+// play() can reject (player not ready / no source yet), the tap
+// may land on a custom big-play layer outside the <video>, and
+// some players only arm on pointerup/touchend. Listen to all
+// three (deduped), press the player's own big-play button when
+// present, and retry play() until 'playing' or a short deadline.
+var lastPlayTry=0;
+var tryPlay=function(v,attempt){
+try{if(!v.paused)return;
+var pr=v.play&&v.play();
+if(pr&&pr.catch)pr.catch(function(){
+if(attempt<4){report('playRetry','',1);
+setTimeout(function(){tryPlay(v,attempt+1);},350*(attempt+1));}});
+}catch(err){}};
 var playAssist=function(e){if(passing||!e.isTrusted)return;
+var now=Date.now();if(now-lastPlayTry<700)return;
 try{var stack=document.elementsFromPoint(e.clientX,e.clientY)||[];
 var v=null;for(var i=0;i<stack.length;i++)
 if(stack[i].tagName==='VIDEO'){v=stack[i];break;}
+if(!v){var vs=document.querySelectorAll('video');
+for(var j=0;j<vs.length;j++){var vr=vs[j].getBoundingClientRect();
+if(vr.width>=40&&vr.height>=40&&e.clientX>=vr.left&&
+e.clientX<=vr.right&&e.clientY>=vr.top&&e.clientY<=vr.bottom){
+v=vs[j];break;}}}
 if(!v||!v.paused)return;
 var r=v.getBoundingClientRect();
 if(r.width<40||r.height<40)return;
@@ -345,9 +366,25 @@ var cx=r.left+r.width/2,cy=r.top+r.height/2;
 var central=Math.abs(e.clientX-cx)<r.width*0.3&&
 Math.abs(e.clientY-cy)<r.height*0.3;
 if(ctl&&!central&&(labelled(ctl)||legitEl(ctl)))return;
+lastPlayTry=now;
 e.preventDefault();e.stopPropagation();
-var pr=v.play&&v.play();if(pr&&pr.catch)pr.catch(function(){});
-report('playForced','',1);}catch(err){}};
+var big=null,scope=v.parentElement;
+for(var d=0;d<4&&scope&&!big;d++,scope=scope.parentElement){
+var cands=scope.querySelectorAll(
+'button,[role="button"],[class*="play" i],[id*="play" i],[aria-label*="play" i]');
+for(var c=0;c<cands.length;c++){var cr=cands[c].getBoundingClientRect();
+if(cr.width>=24&&cr.height>=24&&cr.width<r.width*0.9&&
+Math.abs(cr.left+cr.width/2-cx)<r.width*0.35&&
+Math.abs(cr.top+cr.height/2-cy)<r.height*0.35){big=cands[c];break;}}}
+if(big&&big!==ctl){passing=true;
+try{oc.call(big);}catch(err){}passing=false;}
+tryPlay(v,0);
+v.addEventListener('playing',function h(){
+v.removeEventListener('playing',h);report('playStarted','',1);});
+setTimeout(function(){if(v.paused)tryPlay(v,1);},600);
+report('playForced','',1);}catch(err){passing=false;}};
+document.addEventListener('pointerup',playAssist,true);
+document.addEventListener('touchend',playAssist,true);
 document.addEventListener('click',playAssist,true);
 var anchorGuard=function(e){if(passing)return;
 var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;
@@ -373,7 +410,6 @@ return ofs.apply(this,arguments);};
 if(HTMLFormElement.prototype.requestSubmit){var ors=HTMLFormElement.prototype.requestSubmit;
 HTMLFormElement.prototype.requestSubmit=function(s){if(badForm(this,s)){report('form',this.action);return;}
 return ors.apply(this,arguments);};}
-var oc=HTMLElement.prototype.click;
 HTMLElement.prototype.click=function(){if(this.href&&blankTarget(this)){report('synthetic',this.href);return;}
 return oc.apply(this,arguments);};
 
