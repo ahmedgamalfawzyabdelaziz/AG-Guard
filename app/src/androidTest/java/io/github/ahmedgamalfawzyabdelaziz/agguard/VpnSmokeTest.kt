@@ -192,13 +192,13 @@ class VpnSmokeTest {
             "Filters page should show a filter category",
             scrollUntilText("حجب الإعلانات", 20_000) != null,
         )
-        clickText("رجوع للإعدادات", 10_000)
+        device.pressBack(); Thread.sleep(500)
         clickText("فحص HTTPS", 10_000)
         assertTrue(
             "HTTPS page should show the local CA section",
             scrollUntilText("الشهادة المحلية (CA)", 20_000) != null,
         )
-        clickText("رجوع للإعدادات", 10_000)
+        device.pressBack(); Thread.sleep(500)
         assertTrue(
             "Settings home should show the app exclusion entry",
             scrollUntilText("استثناء تطبيقات", 20_000) != null,
