@@ -24,6 +24,7 @@ data class UiSettings(
     val startOnBoot: Boolean = true,
     val blockQuic: Boolean = true,
     val blockPopups: Boolean = true,
+    val autoUpdateCheck: Boolean = true,
 )
 
 /**
@@ -48,6 +49,7 @@ class AppSettings(context: Context) {
         startOnBoot = prefs.getBoolean(KEY_START_ON_BOOT, true),
         blockQuic = prefs.getBoolean(KEY_BLOCK_QUIC, true),
         blockPopups = prefs.getBoolean(KEY_BLOCK_POPUPS, true),
+        autoUpdateCheck = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, true),
     )
 
     fun save(settings: UiSettings) {
@@ -58,6 +60,7 @@ class AppSettings(context: Context) {
             .putBoolean(KEY_START_ON_BOOT, settings.startOnBoot)
             .putBoolean(KEY_BLOCK_QUIC, settings.blockQuic)
             .putBoolean(KEY_BLOCK_POPUPS, settings.blockPopups)
+            .putBoolean(KEY_AUTO_UPDATE_CHECK, settings.autoUpdateCheck)
             .apply()
     }
 
@@ -69,6 +72,7 @@ class AppSettings(context: Context) {
         private const val KEY_START_ON_BOOT = "start_on_boot"
         private const val KEY_BLOCK_QUIC = "block_quic"
         private const val KEY_BLOCK_POPUPS = "block_popups"
+        private const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
         private const val KEY_FILTERING_WAS_ON = "filtering_was_on"
 
         fun isStartOnBootEnabled(context: Context): Boolean =

@@ -165,4 +165,17 @@
     <string name="settings_lists_updating_hint">جارٍ تنزيل القوائم المفعّلة وتطبيقها…</string>
     <string name="settings_lists_updated">تم تحديث قوائم الحجب</string>
     <string name="settings_lists_update_failed">تعذّر تحديث القوائم؛ تحقق من الاتصال وحاول مجددًا</string>
+    <string name="settings_update_section">تحديث التطبيق</string>
+    <string name="settings_update_auto">فحص التحديثات تلقائيًا</string>
+    <string name="settings_update_auto_sub">مرة يوميًا عند فتح الإعدادات. يعمل بعد ما يبقى مستودع المشروع عامًا.</string>
+    <string name="settings_update_check">فحص التحديثات</string>
+    <string name="settings_update_checking">جارٍ الفحص…</string>
+    <string name="settings_update_latest">أنت على أحدث إصدار.</string>
+    <string name="settings_update_available">يوجد تحديث: %1$s</string>
+    <string name="settings_update_download_install">تنزيل وتثبيت</string>
+    <string name="settings_update_downloading">جارٍ التنزيل والتحقق…</string>
+    <string name="settings_update_failed">فشل فحص التحديث. ممكن المستودع لسه مش عام أو مفيش اتصال.</string>
+    <string name="settings_update_verify_failed">الملف المنزّل فشل في التحقق ولم يُثبّت.</string>
+    <string name="settings_update_unknown_sources">اسمح بتثبيت التطبيقات من AG-Guard ثم اضغط تنزيل وتثبيت تاني.</string>
+    <string name="settings_update_open_settings">فتح إعدادات إذن التثبيت</string>
 </resources>
