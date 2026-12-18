@@ -1,11 +1,11 @@
 job: build-and-release
 status: failure
-commit: d160a8e34001be48b4ddad55a206239b4d4b6260
+commit: 9ff64f461a1d000310bb83db7703aae2f9366ebe
 ref: refs/heads/main
-version: 0.9.0
-run_id: 50389430771
+version: 0.9.1
+run_id: 50390442127
 run_attempt: 1
-timestamp_utc: 2026-12-18T21:20:54Z
+timestamp_utc: 2026-12-18T21:29:28Z
 
 --- tail of release.log (last 200 lines) ---
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
@@ -27,9 +27,9 @@ Daemon will be stopped at the end of the build
 > Task :app:processReleaseManifest
 > Task :app:verifyHevSubmodule
 > Task :app:preReleaseUnitTestBuild UP-TO-DATE
-> Task :app:javaPreCompileReleaseUnitTest
-> Task :app:processReleaseManifestForPackage
 > Task :app:javaPreCompileRelease
+> Task :app:processReleaseManifestForPackage
+> Task :app:javaPreCompileReleaseUnitTest
 > Task :app:processReleaseResources
 
 > Task :app:compileReleaseKotlin
@@ -38,9 +38,9 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/vpn/AdBlockVpnService.kt:359:43 'val allNetworks: (Array<Network!>..Array<out Network!>)' is deprecated. Deprecated in Java.
 
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:bundleReleaseClassesToRuntimeJar
-> Task :app:bundleReleaseClassesToCompileJar
 > Task :app:processReleaseJavaRes
+> Task :app:bundleReleaseClassesToCompileJar
+> Task :app:bundleReleaseClassesToRuntimeJar
 
 > Task :app:compileReleaseUnitTestKotlin FAILED
 e: file:///home/runner/work/AG-Guard/AG-Guard/app/src/test/java/io/github/ahmedgamalfawzyabdelaziz/agguard/update/AppUpdaterTest.kt:33:21 Unresolved reference 'name'.
@@ -68,7 +68,7 @@ e: file:///home/runner/work/AG-Guard/AG-Guard/app/src/test/java/io/github/ahmedg
 e: file:///home/runner/work/AG-Guard/AG-Guard/app/src/test/java/io/github/ahmedgamalfawzyabdelaziz/agguard/update/AppUpdaterTest.kt:37:19 Unresolved reference 'browser_download_url'.
 e: file:///home/runner/work/AG-Guard/AG-Guard/app/src/test/java/io/github/ahmedgamalfawzyabdelaziz/agguard/update/AppUpdaterTest.kt:37:19 Unsupported [literal prefixes and suffixes].
 e: file:///home/runner/work/AG-Guard/AG-Guard/app/src/test/java/io/github/ahmedgamalfawzyabdelaziz/agguard/update/AppUpdaterTest.kt:37:42 Syntax error: Unexpected tokens (use ';' to separate expressions on the same line).
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797628818470.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797629316629.json
 
 FAILURE: Build failed with an exception.
 
@@ -83,6 +83,6 @@ Execution failed for task ':app:compileReleaseUnitTestKotlin'.
 > Run with --scan to get full insights.
 > Get more help at https://help.gradle.org.
 
-BUILD FAILED in 37s
+BUILD FAILED in 54s
 22 actionable tasks: 22 executed
 
