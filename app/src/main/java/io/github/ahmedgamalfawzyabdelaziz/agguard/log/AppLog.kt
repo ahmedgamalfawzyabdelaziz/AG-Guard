@@ -128,7 +128,8 @@ object AppLog {
                     "overlayRemoved=${stats.overlayRemoved} clickPassed=${stats.clickPassed} " +
                     "playForced=${stats.playForced} handlerDropped=${stats.handlerDropped} " +
                     "adultGuardInjections=${stats.adultGuardInjections} " +
-                    "adultPage=${stats.adultPage} bfcacheRecheck=${stats.bfcacheRecheck} " +
+                    "adultPage=${stats.adultPage} adultReported=${stats.adultReported} " +
+                    "bfcacheRecheck=${stats.bfcacheRecheck} " +
                     "playRetry=${stats.playRetry} playStarted=${stats.playStarted} " +
                     "lastPopupHost=${stats.lastPopupHost ?: "-"} " +
                     "injectSkips=${stats.injectSkips} " +

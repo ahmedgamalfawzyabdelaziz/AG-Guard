@@ -218,6 +218,13 @@ class SocksServer(
             FilterLists.isAdultBlockingActive() &&
                 !FilterLists.isUserAllowed(host)
         },
+        isAdultReportedPage = { host, path ->
+            FilterLists.isAdultReportedPage(host, path)
+        },
+        onAdultReport = { host, path ->
+            FilterLists.reportAdultPage(host, path)
+            FilterStats.popupBlocked("adultReported", host)
+        },
         isUrlBlocked = { request -> FilterLists.isUrlBlocked(request) },
         scriptletsFor = { host -> FilterLists.scriptletsFor(host) },
         cosmeticFor = { host -> FilterLists.cosmeticFor(host) },

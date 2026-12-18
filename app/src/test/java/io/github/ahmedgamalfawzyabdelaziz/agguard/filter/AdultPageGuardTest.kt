@@ -1,5 +1,6 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,5 +47,22 @@ class AdultPageGuardTest {
         assertTrue(js.contains("pushState"))
         assertTrue(js.contains("visibilitychange"))
         assertTrue(js.contains("MutationObserver"))
+        // v4 (v0.8.4): guard reached pages (adultGuardInjections=3)
+        // but adultPage stayed 0 — the page declared no signal.
+        // Broader keywords plus a user report button that stores
+        // this page pattern locally and blocks it from then on.
+        assertTrue(AdultPageGuard.VERSION >= 4)
+        assertTrue(js.contains("حجب هذه الصفحة"))
+        assertTrue(js.contains("m=adultReport"))
+        assertTrue(js.contains("اباحيه"))
+    }
+
+    @Test
+    fun `reported page pattern blocks only that page`() {
+        FilterLists.reportAdultPage("videos.example", "/watch/abc")
+        assertTrue(FilterLists.isAdultReportedPage("videos.example", "/watch/abc"))
+        assertTrue(FilterLists.isAdultReportedPage("www.videos.example", "/watch/abc?x=1"))
+        assertFalse(FilterLists.isAdultReportedPage("videos.example", "/watch/other"))
+        assertFalse(FilterLists.isAdultReportedPage("other.example", "/watch/abc"))
     }
 }

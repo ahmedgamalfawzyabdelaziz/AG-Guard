@@ -161,6 +161,7 @@
     <string name="settings_cat_security">أمان التصفح</string>
     <string name="settings_cat_family">حماية الأسرة</string>
     <string name="settings_adult_title">حجب المواقع الإباحية</string>
+    <string name="settings_adult_note">الصفحات المفتوحة أو المحفوظة في ذاكرة المتصفح قبل تفعيل الحجب تحتاج تحديث الصفحة عشان تتفحص. ولو صفحة ما فيهاش أي إشارة تصنيف، استخدم زر «حجب هذه الصفحة» مرة واحدة وهتفضل محجوبة.</string>
     <string name="settings_dns_note">ملحوظة: Private DNS في أندرويد وSecure DNS داخل المتصفح يتجاوزان حجب DNS، لكن قواعد SNI وHTTPS تظل تعمل. ولو الشبكة بلا محلّل DNS، يستخدم AG-Guard الاحتياطي 1.1.1.1 و8.8.8.8.</string>
     <string name="settings_lists_updating_hint">جارٍ تنزيل القوائم المفعّلة وتطبيقها…</string>
     <string name="settings_lists_updated">تم تحديث قوائم الحجب</string>

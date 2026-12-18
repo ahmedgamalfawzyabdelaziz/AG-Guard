@@ -75,6 +75,9 @@ class MitmEngine(
     private val isBlocked: (String) -> Boolean,
     private val isAdultBlocked: (String) -> Boolean = { false },
     private val adultBlockingActive: (String) -> Boolean = { false },
+    /** User-reported adult page pattern (host, path), v0.8.4. */
+    private val isAdultReportedPage: (String, String) -> Boolean = { _, _ -> false },
+    private val onAdultReport: (String, String) -> Unit = { _, _ -> },
     /** AdGuard Base URL rules, applied to every inspected request. */
     private val isUrlBlocked: (UrlRequest) -> Boolean = { false },
     /** Scriptlets for a document host, injected into HTML (v0.5.1). */
@@ -236,12 +239,22 @@ class MitmEngine(
         runCatching { client.soTimeout = StreamRelay.IDLE_CHECK_MS }
 
         val head = headResult.head
-        if (HttpBlockDecision.isBlocked(head, normalizedHost, isBlocked) ||
+        val reportedAdult = head != null && headResult.complete &&
+            adultBlockingActive(normalizedHost) &&
+            runCatching {
+                isAdultReportedPage(
+                    head.host?.substringBefore(':')?.lowercase()
+                        ?: normalizedHost,
+                    head.target.substringBefore('?'),
+                )
+            }.getOrDefault(false)
+        if (reportedAdult ||
+            HttpBlockDecision.isBlocked(head, normalizedHost, isBlocked) ||
             (head != null && headResult.complete && urlBlocked(head, normalizedHost))
         ) {
             if (head != null) {
                 runCatching {
-                    val adult = isAdultBlocked(normalizedHost) ||
+                    val adult = reportedAdult || isAdultBlocked(normalizedHost) ||
                         (head?.host?.substringBefore(':')?.lowercase()
                             ?.let(isAdultBlocked) == true)
                     clientPlainOutput.write(
@@ -363,6 +376,9 @@ class MitmEngine(
                         kv[1], Charsets.UTF_8,
                     ) else null
                 }.toMap()
+                if (params["m"] == "adultReport") {
+                    onAdultReport(params["h"] ?: "", params["p"] ?: "/")
+                }
                 onPopupBlocked(params["m"] ?: "", params["h"])
                 runCatching {
                     clientOutput.write(BEACON_RESPONSE)
@@ -380,13 +396,19 @@ class MitmEngine(
             if (requests > 1) {
                 val hostBlocked = isBlocked(
                     current.host?.substringBefore(':')?.lowercase() ?: sniHost,
-                )
+                ) || (adultBlockingActive(sniHost) && runCatching {
+                    isAdultReportedPage(
+                        current.host?.substringBefore(':')?.lowercase()
+                            ?: sniHost,
+                        current.target.substringBefore('?'),
+                    )
+                }.getOrDefault(false))
                 if (hostBlocked || urlBlocked(current, sniHost)) {
                     runCatching {
                         val reqHost = current.host?.substringBefore(':')
                             ?.lowercase() ?: sniHost
                         clientOutput.write(
-                            if (isAdultBlocked(reqHost)) {
+                            if (isAdultBlocked(reqHost) || adultBlockingActive(sniHost)) {
                                 ADULT_BLOCKED_RESPONSE
                             } else {
                                 BLOCKED_RESPONSE
