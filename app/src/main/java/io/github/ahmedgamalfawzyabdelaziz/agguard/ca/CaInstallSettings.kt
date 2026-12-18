@@ -95,8 +95,11 @@ object CaInstallSettings {
      * (":settings:show_fragment"), the standard AOSP route when
      * the per-screen activity aliases are not exported.
      */
+    const val ENCRYPTION_FRAGMENT =
+        "com.android.settings.EncryptionAndCredential"
+
     fun fragmentIntents(): List<Intent> {
-        val fragment = "com.android.settings.EncryptionAndCredential"
+        val fragment = ENCRYPTION_FRAGMENT
         return listOf(
             Intent(Settings.ACTION_SECURITY_SETTINGS)
                 .putExtra(":settings:show_fragment", fragment),
