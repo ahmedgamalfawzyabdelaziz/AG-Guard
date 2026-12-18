@@ -1,11 +1,11 @@
 job: emulator-test
 status: success
-commit: e0f6a5589317122d1e3e61f8249858e849a06729
+commit: 66d175011bfe242fa42e94d1e9a4a54fb335dddd
 ref: refs/heads/main
-version: 0.8.4
-run_id: 50249721451
+version: 0.8.5
+run_id: 50279689973
 run_attempt: 1
-timestamp_utc: 2026-12-18T07:43:45Z
+timestamp_utc: 2026-12-18T10:55:17Z
 
 --- tail of emulator-test.log (last 200 lines) ---
 === sdkmanager: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager (sdk_root=/usr/local/lib/android/sdk) ===
@@ -29,7 +29,7 @@ vendor.img
 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64: error while loading shared libraries: libpulse.so.0: cannot open shared object file: No such file or directory
 === apt-get install libpulse0 ===
 Selecting previously unselected package libasyncns0:amd64.
-(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214573 files and directories currently installed.)
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214874 files and directories currently installed.)
 Preparing to unpack .../0-libasyncns0_0.8-7_amd64v3.deb ...
 Unpacking libasyncns0:amd64 (0.8-7) ...
 Selecting previously unselected package libflac14:amd64.
@@ -99,31 +99,30 @@ Daemon will be stopped at the end of the build
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
 > Task :app:verifyHevSubmodule
-> Task :app:preReleaseAndroidTestBuild SKIPPED
+> Task :app:processReleaseManifestForPackage
 > Task :app:javaPreCompileRelease
+> Task :app:preReleaseAndroidTestBuild SKIPPED
 > Task :app:checkReleaseAndroidTestAarMetadata
 > Task :app:generateReleaseAndroidTestResValues
 > Task :app:mapReleaseAndroidTestSourceSetPaths
 > Task :app:generateReleaseAndroidTestResources
-> Task :app:processReleaseManifestForPackage
 > Task :app:mergeReleaseAndroidTestResources
 > Task :app:processReleaseAndroidTestManifest
 > Task :app:javaPreCompileReleaseAndroidTest
 > Task :app:checkReleaseDuplicateClasses
-> Task :app:mergeReleaseArtProfile
+> Task :app:processReleaseAndroidTestResources
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseShaders
-> Task :app:processReleaseAndroidTestResources
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
 > Task :app:mergeReleaseAssets
-> Task :app:extractReleaseVersionControlInfo
 > Task :app:compressReleaseAssets
 > Task :app:processReleaseResources
+> Task :app:extractReleaseVersionControlInfo
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
-> Task :app:convertLinkedResourcesToProtoRelease
 > Task :app:configureNdkBuildRelease[arm64-v8a]
 > Task :app:buildNdkBuildRelease[arm64-v8a]
 > Task :app:configureNdkBuildRelease[armeabi-v7a]
@@ -135,6 +134,7 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/log/AppLog.kt:201:37 'val allNetworks: (Array<Network!>..Array<out Network!>)' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/vpn/AdBlockVpnService.kt:359:43 'val allNetworks: (Array<Network!>..Array<out Network!>)' is deprecated. Deprecated in Java.
 
+> Task :app:convertLinkedResourcesToProtoRelease
 > Task :app:buildNdkBuildRelease[x86_64]
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:mergeReleaseGeneratedProguardFiles
@@ -142,6 +142,7 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:processReleaseJavaRes
 > Task :app:mergeReleaseJniLibFolders
 > Task :app:mergeReleaseNativeLibs
+> Task :app:expandReleaseArtProfileWildcards
 > Task :app:stripReleaseDebugSymbols
 > Task :app:validateSigningRelease
 > Task :app:writeReleaseAppMetadata
@@ -153,15 +154,14 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:compressReleaseAndroidTestAssets
 > Task :app:checkReleaseAndroidTestDuplicateClasses
 > Task :app:mergeReleaseAndroidTestJniLibFolders
-> Task :app:expandReleaseArtProfileWildcards
 > Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
 > Task :app:stripReleaseAndroidTestDebugSymbols NO-SOURCE
 > Task :app:validateSigningReleaseAndroidTest
 > Task :app:writeReleaseAndroidTestSigningConfigVersions
-> Task :app:mergeReleaseJavaResource
 > Task :app:compileReleaseAndroidTestKotlin
 > Task :app:compileReleaseAndroidTestJavaWithJavac NO-SOURCE
 > Task :app:processReleaseAndroidTestJavaRes
+> Task :app:mergeReleaseJavaResource
 > Task :app:mergeReleaseAndroidTestJavaResource
 > Task :app:minifyReleaseWithR8
 > Task :app:compileReleaseArtProfile
@@ -179,11 +179,18 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 Starting 1 tests on emulator-5554 - 16
 
 emulator-5554 - 16 Tests 0/1 completed. (0 skipped) (0 failed)
+emulator-5554 - 16 Tests 1/1 completed. (0 skipped) (0 failed)
 Finished 1 tests on emulator-5554 - 16
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1797579628946.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1797591120117.json
 
-BUILD SUCCESSFUL in 3m 20s
+BUILD SUCCESSFUL in 3m 19s
 74 actionable tasks: 74 executed
+
+--- tail of app/build/outputs/androidTest-results/connected/release/TEST-emulator-5554 ---
+
+--- tail of - ---
+
+--- tail of 16-_app-.xml ---
 
 --- tail of app/build/outputs/androidTest-results/connected/release/emulator-5554 ---
 
@@ -196,10 +203,4 @@ BUILD SUCCESSFUL in 3m 20s
 --- tail of - ---
 
 --- tail of 16/aapt.2.ok.txt ---
-
---- tail of app/build/outputs/androidTest-results/connected/release/emulator-5554 ---
-
---- tail of - ---
-
---- tail of 16/logcat-io.github.ahmedgamalfawzyabdelaziz.agguard.VpnSmokeTest-startFiltering_trafficFlows_stopResponds.txt ---
 
