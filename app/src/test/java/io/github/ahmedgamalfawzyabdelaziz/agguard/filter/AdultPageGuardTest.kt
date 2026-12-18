@@ -82,7 +82,7 @@ class AdultPageGuardTest {
         // runs in every frame.
         assertTrue(AdultPageGuard.VERSION >= 7)
         assertTrue(js.contains("window.top===window.self"))
-        assertTrue(js.contains("if(done||!topFrame)return"))
+        assertTrue(js.contains("if(done||!topFrame||!weak)return"))
         assertTrue(js.contains("bottom:16px!important"))
         assertTrue(js.contains("left:16px!important"))
         // v8 (v0.8.8): button on every page was unacceptable.
