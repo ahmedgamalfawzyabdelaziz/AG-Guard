@@ -43,7 +43,7 @@
     <string name="dash_rules_section">قواعد الفلترة</string>
     <string name="dash_blocklist_rules">نطاقات محجوبة محمّلة</string>
     <string name="dash_allowlist_rules">قواعد استثناء محمّلة</string>
-    <string name="dash_rules_note">القوائم الكاملة القابلة للتنزيل مع التحديث التلقائي موجودة في الإعدادات (المرحلة الثالثة).</string>
+    <string name="dash_rules_note">أدر قوائم الفلترة القابلة للتنزيل من الإعدادات ← الحماية. قائمة السماح بتاعتك بتتغلب دائمًا.</string>
     <string name="dash_session_section">الجلسة الحالية</string>
     <string name="dash_started_at">بدأ الحجب في %1$s</string>
     <string name="dash_not_running">الحجب لا يعمل حاليًا. تُصفَّر العدّادات مع كل تشغيل وتُحفظ في الذاكرة فقط.</string>
@@ -76,7 +76,7 @@
     <string name="settings_https_section">فحص HTTPS</string>
     <string name="settings_https_toggle">فحص حركة HTTPS</string>
     <string name="settings_https_toggle_sub">يفك تشفير HTTPS على هذا الجهاز فقط باستخدام شهادتك المحلية، حتى يمكن حجب الإعلانات داخل الصفحات المشفرة. لا يعمل إلا بعد تثبيت الشهادة بالأسفل.</string>
-    <string name="settings_https_warning">تنبيه: بعض التطبيقات — خصوصًا التطبيقات البنكية والتطبيقات التي تستخدم تثبيت الشهادات (Certificate Pinning) — قد ترفض الاتصال أثناء تفعيل الفحص. إذا تعطّل تطبيق، أوقف الفحص من هنا بضغطة واحدة. تجاوز الحجب لتطبيقات محددة يأتي في المرحلة الرابعة. ملحوظة: منذ أندرويد 7 تتجاهل معظم التطبيقات الشهادات التي يثبّتها المستخدم ما لم تسمح بها صراحة، لذا يغطي الفحص أساسًا المتصفحات والتطبيقات التي تسمح بذلك.</string>
+    <string name="settings_https_warning">تنبيه: بعض التطبيقات — خصوصًا البنكية والتي تستخدم تثبيت الشهادات (Certificate Pinning) — قد ترفض الاتصال أثناء تفعيل الفحص. إذا تعطّل تطبيق، أوقف الفحص من هنا أو استثنِ التطبيق من الأسفل. منذ أندرويد 7 تتجاهل معظم التطبيقات شهادات المستخدم ما لم تسمح بها صراحة، لذا يغطي الفحص أساسًا المتصفحات والتطبيقات التي تسمح بذلك.</string>
     <string name="settings_disable_inspection_now">إيقاف الفحص الآن</string>
 
     <string name="ca_section">الشهادة المحلية (CA)</string>
@@ -103,13 +103,13 @@
     <string name="ca_delete_body">سيتم مسح الشهادة المحلية ومفتاحها الخاص من هذا الجهاز وسيتوقف فحص HTTPS. إذا كنت قد ثبّت الشهادة في أندرويد، أزلها أيضًا من إعدادات أمان أندرويد.</string>
     <string name="action_cancel">إلغاء</string>
     <string name="ca_toast_generate_first">أنشئ الشهادة أولًا.</string>
-    <string name="ca_toast_install_unavailable">لم يعرض أندرويد شاشة التثبيت. صدّر ملف PEM واتبع الخطوات اليدوية بالأسفل.</string>
+    <string name="ca_toast_install_unavailable">لم يعرض أندرويد شاشة التثبيت. احفظ ملف الشهادة وثبّته من إعدادات أمان أندرويد.</string>
     <string name="ca_toast_export_failed">تعذّر تصدير ملف الشهادة.</string>
     <string name="ca_toast_settings_unavailable">تعذّر فتح إعدادات أمان أندرويد على هذا الجهاز.</string>
     <string name="ca_toast_action_failed">لم ينجح ذلك. حاول مرة أخرى.</string>
     <string name="ca_share_subject">شهادة AG-Guard المحلية (CA)</string>
 
-    <string name="ca_toast_saved_downloads">تم حفظ AG-Guard-CA.crt في التنزيلات. اختره الآن من الإعدادات (الخطوات بالأسفل).</string>
+    <string name="ca_toast_saved_downloads">تم حفظ AG-Guard-CA.crt في التنزيلات. اختر هذا الملف الآن من شاشة إعدادات أندرويد.</string>
 
     <string name="settings_about_section">حول التطبيق</string>
     <string name="settings_version">الإصدار %1$s</string>
@@ -125,7 +125,7 @@
     <string name="settings_battery_body">لو الحجب وقف لوحده في الخلفية، فأندرويد/شاومي بيقتل AG-Guard. من إعدادات التطبيق تحت، خلّي البطارية «بدون قيود» واسمح بـ«التشغيل التلقائي» عشان الحجب يفضل شغّال دايمًا.</string>
     <string name="settings_open_app_settings">فتح إعدادات تطبيق AG-Guard</string>
     <string name="settings_lists_section">الحماية</string>
-    <string name="settings_lists_sub">تُنزّل على الجهاز من مصادرها الرسمية وتتحدث تلقائيًا كل 24 ساعة. AdGuard DNS Filter مفعّلة افتراضيًا، وStevenBlack اختيارية. القائمة الأساسية المدمجة تفضل دائمًا كاحتياطي.</string>
+    <string name="settings_lists_sub">اختر ما تريد حجبه. القوائم تُنزَّل على هذا الجهاز من مصادرها الرسمية، وتتحدث تلقائيًا كل 24 ساعة، وتتطبق فورًا عند تشغيلها أو إيقافها.</string>
     <string name="settings_list_status">%1$s قاعدة · آخر تحديث %2$s</string>
     <string name="settings_list_not_downloaded">لم تُنزّل بعد</string>
     <string name="settings_list_degraded">تُخطّيت لتوفير الذاكرة — أوقف قائمة أخرى لتحميلها</string>
@@ -142,7 +142,7 @@
     <string name="settings_bypass_section">استثناء تطبيقات (تقسيم النفق)</string>
     <string name="settings_bypass_sub">التطبيق المستثنى يتجاوز الحجب تمامًا: لا حجب إعلانات ولا فحص HTTPS. استخدمه للعبة إعلاناتها بمكافأة لازم تتحمّل، أو تطبيق بنك بيبوظ مع الحجب. التغيير يتطبّق فورًا والحجب يعيد تشغيل نفسه لحظة.</string>
     <string name="settings_bypass_lockdown_warning">تنبيه: «Block connections without VPN» مفعّل في إعدادات أندرويد. التطبيقات المستثناة تتجاوز الـVPN، فيحجبها أندرويد تمامًا ولن تصل إلى الإنترنت. أوقف هذا المفتاح (وأبقِ VPN دائم التشغيل مفعّلًا) لتعمل الاستثناءات.</string>
-    <string name="settings_bypass_lockdown_note">ملاحظة: إذا كان «Block connections without VPN» مفعّلًا في إعدادات VPN في أندرويد، فلن تصل التطبيقات المستثناة إلى الإنترنت، لأنها تتجاوز الـVPN بالتصميم.</string>
+    <string name="settings_bypass_lockdown_note">ملاحظة: إذا كان «Block connections without VPN» مفعّلًا في إعدادات VPN في أندرويد، فلن تصل التطبيقات المستثناة إلى الإنترنت لأنها تتجاوز الـVPN بالتصميم. أبقِ «VPN دائم التشغيل» مفعّلًا واترك هذا المفتاح متوقفًا.</string>
     <string name="settings_bypass_search">ابحث عن تطبيق</string>
     <string name="settings_bypass_exclude">استثناء %1$s من الحجب</string>
     <string name="settings_bypass_none">لا تطبيقات تطابق البحث.</string>
@@ -167,15 +167,35 @@
     <string name="settings_lists_update_failed">تعذّر تحديث القوائم؛ تحقق من الاتصال وحاول مجددًا</string>
     <string name="settings_update_section">تحديث التطبيق</string>
     <string name="settings_update_auto">فحص التحديثات تلقائيًا</string>
-    <string name="settings_update_auto_sub">مرة يوميًا عند فتح الإعدادات. يعمل بعد ما يبقى مستودع المشروع عامًا.</string>
+    <string name="settings_update_auto_sub">مرة يوميًا عند فتح الإعدادات. ويمكنك الفحص يدويًا من الأسفل أيضًا.</string>
     <string name="settings_update_check">فحص التحديثات</string>
     <string name="settings_update_checking">جارٍ الفحص…</string>
     <string name="settings_update_latest">أنت على أحدث إصدار.</string>
     <string name="settings_update_available">يوجد تحديث: %1$s</string>
     <string name="settings_update_download_install">تنزيل وتثبيت</string>
     <string name="settings_update_downloading">جارٍ التنزيل والتحقق…</string>
-    <string name="settings_update_failed">فشل فحص التحديث. ممكن المستودع لسه مش عام أو مفيش اتصال.</string>
+    <string name="settings_update_failed">فشل فحص التحديث. تحقق من الاتصال وحاول مجددًا.</string>
     <string name="settings_update_verify_failed">الملف المنزّل فشل في التحقق ولم يُثبّت.</string>
     <string name="settings_update_unknown_sources">اسمح بتثبيت التطبيقات من AG-Guard ثم اضغط تنزيل وتثبيت تاني.</string>
     <string name="settings_update_open_settings">فتح إعدادات إذن التثبيت</string>
+    <string name="home_https_hint">اضغط لإدارة فحص HTTPS والشهادة</string>
+    <string name="home_protection_summary">ملخص الحماية</string>
+    <string name="dash_subtitle">ما حجبه AG-Guard وما سمح به في هذه الجلسة، بأرقام واضحة.</string>
+    <string name="dash_ring_description">نسبة الحجب %1$s</string>
+    <string name="dash_traffic_section">الحركة حسب النوع</string>
+    <string name="log_subtitle">النطاقات التي حُجبت مؤخرًا على هذا الجهاز. اسمح بنطاق فقط إذا تعطّل موقع أو تطبيق تثق به.</string>
+    <string name="log_allow_domain_description">السماح لـ %1$s</string>
+    <string name="log_blocked_count">معروض %1$s نطاق محجوب</string>
+    <string name="settings_subtitle">الحماية أولًا، ثم الشهادة والتطبيقات المستثناة والمظهر والتحديثات. التغييرات تتطبق فورًا.</string>
+    <string name="settings_protection_sub">اختر ما تريد حجبه. القوائم تُنزَّل على هذا الجهاز من مصادرها الرسمية، وتتحدث تلقائيًا كل 24 ساعة، وتتطبق فورًا عند تشغيلها أو إيقافها. القائمة الأساسية الصغيرة المدمجة تبقى دائمًا كاحتياطي.</string>
+    <string name="settings_family_sub">اختيارية ومتوقفة ما لم تشغّلها. تحجب المواقع الإباحية المعروفة؛ وفي المواقع المختلطة تحاول إيقاف الصفحة غير اللائقة فقط وترك الصفحات العادية تعمل. لا توجد فلترة كاملة.</string>
+    <string name="settings_https_section_sub">اختياري لكنه موصى به للمتصفحات: يتيح لـ AG-Guard حجب الإعلانات والنوافذ المنبثقة داخل الصفحات المشفرة. لا يعمل إلا بعد تثبيت شهادتك المحلية.</string>
+    <string name="ca_section_sub">شهادتك تُنشأ على هذا الهاتف فقط. الخطوات: أنشئها، احفظها وثبّتها في أندرويد، ثم تحقق من الحالة هنا. لا تشارك مفتاحها الخاص أبدًا — AG-Guard لا يصدّره أصلًا.</string>
+    <string name="settings_appearance_sub">اللغة والمظهر الفاتح أو الداكن وألوان من خلفية هاتفك.</string>
+    <string name="settings_boot_sub">إبقاء الحماية تعمل بعد إعادة التشغيل، ومنع أندرويد من إيقافها في الخلفية.</string>
+    <string name="settings_update_sub">التحديثات تأتي من إصدارات المشروع ويتم التحقق منها (بصمة الملف وشهادة التوقيع) قبل أن يثبّتها أندرويد.</string>
+    <string name="settings_about_privacy">الخصوصية: الفلترة محلية. لا حساب ولا تحليلات، ولا يُجمع أو يُرسل أي سجل تصفح. قوائم الفلترة تُنزَّل من مصادرها الرسمية، وفحص التحديث يتصل بصفحة إصدارات المشروع فقط.</string>
+    <string name="settings_current_version">أنت تستخدم الإصدار %1$s</string>
+    <string name="settings_excluded_on">مستثنى من الحجب</string>
+    <string name="settings_excluded_off">يُحجب بشكل طبيعي</string>
 </resources>

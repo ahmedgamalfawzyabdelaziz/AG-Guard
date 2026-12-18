@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -445,6 +446,7 @@ fun AgGuardRoot(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
+                    contentAlignment = Alignment.TopCenter,
                 ) {
                     when (tab) {
                         AppTab.HOME -> HomeScreen(

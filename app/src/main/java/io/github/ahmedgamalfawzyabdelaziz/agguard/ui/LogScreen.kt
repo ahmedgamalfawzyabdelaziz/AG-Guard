@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,6 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ahmedgamalfawzyabdelaziz.agguard.R
@@ -30,6 +34,7 @@ fun LogScreen(
 ) {
     Column(
         modifier = Modifier
+            .screenContent()
             .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -38,11 +43,19 @@ fun LogScreen(
             text = stringResource(R.string.nav_log),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.log_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         Button(
             onClick = onShareDiagnostics,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp),
         ) {
             Text(stringResource(R.string.log_share_diagnostics))
         }
@@ -57,14 +70,27 @@ fun LogScreen(
             text = stringResource(R.string.log_recent_blocked),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() },
         )
-
-        if (stats.recentBlocked.isEmpty()) {
+        if (stats.recentBlocked.isNotEmpty()) {
             Text(
-                text = stringResource(R.string.log_empty),
-                style = MaterialTheme.typography.bodyMedium,
+                text = stringResource(
+                    R.string.log_blocked_count,
+                    formatCount(stats.recentBlocked.size),
+                ),
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        if (stats.recentBlocked.isEmpty()) {
+            SectionCard(title = stringResource(R.string.log_recent_blocked)) {
+                Text(
+                    text = stringResource(R.string.log_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
@@ -72,7 +98,10 @@ fun LogScreen(
             ) {
                 items(stats.recentBlocked, key = { it.domain }) { entry ->
                     Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.heightIn(min = 56.dp),
+                        ) {
                         Text(
                             text = ltr(
                                 if (entry.count > 1) {
@@ -86,7 +115,16 @@ fun LogScreen(
                                 .weight(1f)
                                 .padding(vertical = 8.dp),
                         )
-                        TextButton(onClick = { onAllowDomain(entry.domain) }) {
+                        val allowDescription = stringResource(
+                            R.string.log_allow_domain_description,
+                            ltr(entry.domain),
+                        )
+                        TextButton(
+                            onClick = { onAllowDomain(entry.domain) },
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .semantics { contentDescription = allowDescription },
+                        ) {
                             Text(stringResource(R.string.log_allow_domain))
                         }
                         }
