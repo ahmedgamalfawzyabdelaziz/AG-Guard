@@ -65,7 +65,22 @@ object CaInstallSettings {
      * near-impossible on a real device).
      */
     fun open(context: Context): Boolean {
-        for ((pkg, cls) in ACTIVITY_CANDIDATES) {
+        // Deepest aliases first, but stop before the trusted-
+        // credentials list: on HyperOS/Android 16 those aliases
+        // resolve yet refuse to launch (ActivityNotFound, diag
+        // 2026-12-18), so try the Encryption & credentials
+        // fragment through the exported Settings activity next.
+        // That screen holds "Install a certificate"; the trusted
+        // list does not, so it is only a later fallback.
+        for ((pkg, cls) in ACTIVITY_CANDIDATES.take(4)) {
+            if (tryLaunch(context, Intent().setClassName(pkg, cls), cls)) return true
+        }
+        for (intent in fragmentIntents()) {
+            if (tryLaunch(context, intent, "fragment:EncryptionAndCredential")) {
+                return true
+            }
+        }
+        for ((pkg, cls) in ACTIVITY_CANDIDATES.drop(4)) {
             if (tryLaunch(context, Intent().setClassName(pkg, cls), cls)) return true
         }
         for (action in ACTION_CANDIDATES) {
@@ -75,14 +90,41 @@ object CaInstallSettings {
         return false
     }
 
+    /**
+     * Encryption & credentials via Settings' fragment mechanism
+     * (":settings:show_fragment"), the standard AOSP route when
+     * the per-screen activity aliases are not exported.
+     */
+    fun fragmentIntents(): List<Intent> {
+        val fragment = "com.android.settings.EncryptionAndCredential"
+        return listOf(
+            Intent(Settings.ACTION_SECURITY_SETTINGS)
+                .putExtra(":settings:show_fragment", fragment),
+            Intent().setClassName("com.android.settings", "com.android.settings.SubSettings")
+                .putExtra(":settings:show_fragment", fragment),
+            Intent().setClassName("com.android.settings", "com.android.settings.Settings")
+                .putExtra(":settings:show_fragment", fragment),
+        )
+    }
+
     private fun tryLaunch(context: Context, intent: Intent, label: String): Boolean {
-        val resolved = intent.resolveActivity(context.packageManager) != null
+        val info = intent.resolveActivity(context.packageManager)
+        val resolved = info != null
+        val detail = info?.let {
+            "resolved=true exported=${it.activityInfo.exported} " +
+                "enabled=${it.activityInfo.enabled}"
+        } ?: "resolved=false"
         return try {
             context.startActivity(intent)
-            AppLog.log("CaInstall", "Opened settings via $label (resolved=$resolved)")
+            AppLog.log("CaInstall", "Opened settings via $label ($detail)")
             true
         } catch (e: ActivityNotFoundException) {
-            AppLog.log("CaInstall", "Settings intent $label not found (resolved=$resolved)")
+            // Resolved-but-not-launchable is the HyperOS alias case:
+            // log exported/enabled so the next diag names the cause.
+            AppLog.log(
+                "CaInstall",
+                "Settings intent $label not launchable ($detail): ${e.message}",
+            )
             false
         } catch (e: SecurityException) {
             AppLog.log("CaInstall", "Settings intent $label blocked: ${e.message}")

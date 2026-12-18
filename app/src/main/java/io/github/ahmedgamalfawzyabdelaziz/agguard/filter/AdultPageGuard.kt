@@ -26,7 +26,7 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
  * allowlist wins: the guard is never injected there.
  */
 object AdultPageGuard {
-    const val VERSION = 3
+    const val VERSION = 4
 
     val JS: String = """
 <script>(function(){try{
@@ -37,9 +37,12 @@ var STRONG=['porn','xxx','hentai','onlyfans','pornstar','blowjob',
 'اباحي','بورن','سكس','فيديو جنسي','مقطع جنسي','فيلم جنسي',
 'مقاطع ساخنه','فيديو ساخن','عاريات','نيك','شرموطه','قحبه',
 'فضيحه جنسيه','تسريب جنسي','مقطع مخل','فيديو مخل','محتوى مخل',
-'رقص عاري','تعري','اغتصاب','تحرش جنسي','علاقه جنسيه'];
+'رقص عاري','تعري','اغتصاب','تحرش جنسي','علاقه جنسيه','اباحيه',
+'فيديوهات اباحيه','مقاطع اباحيه','افلام اباحيه','صور اباحيه',
+'للكبار فقط','محتوى للكبار','sex tape','leaked video','nudes'];
 var MEDIUM=['nude','naked','erotic','adult','sex','fetish','bdsm',
-'عاري','عاريه','جنسي','للبالغين','ساخن','+18','18+'];
+'عاري','عاريه','جنسي','جنسيه','للبالغين','ساخن','شهواني','مثيره',
+'+18','18+'];
 function norm(s){return String(s||'').toLowerCase()
 .replace(/[\u064B-\u0652\u0640]/g,'')
 .replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي')
@@ -107,13 +110,31 @@ d.innerHTML='<h2>تم حجب هذا المحتوى</h2>'+
 'You can change this in Settings.</p>';
 (document.body||document.documentElement).appendChild(d);
 try{document.documentElement.style.overflow='hidden';}catch(e){}}
-var cleanChecks=0;
+var cleanChecks=0,btnShown=false;
+// A page can declare no signal at all; let the user report it
+// once and this exact page is blocked from then on (stored
+// locally in the app, never sent anywhere else).
+function reportBtn(){if(btnShown||done||window.top!==window)return;
+btnShown=true;try{
+var b=document.createElement('button');
+b.textContent='حجب هذه الصفحة';
+b.style.cssText='position:fixed;bottom:14px;inset-inline-end:14px;'+
+'z-index:2147483646;background:rgba(20,20,20,.75);color:#fff;'+
+'border:0;border-radius:999px;padding:8px 14px;font-size:13px;'+
+'font-family:sans-serif;opacity:.85';
+b.onclick=function(){try{var i=new Image();
+i.src='/.ag-guard/popup?m=adultReport&h='+
+encodeURIComponent(location.hostname)+'&p='+
+encodeURIComponent(location.pathname);}catch(e){}
+b.textContent='تم الحجب';setTimeout(block,400);};
+(document.body||document.documentElement).appendChild(b);
+}catch(e){}}
 function reblur(){passed=false;cleanChecks=0;
 try{(document.head||document.documentElement).appendChild(style);}
 catch(e){}}
 function check(){try{if(signals()){block();return true;}
 if(!passed&&document.readyState==='complete'&&++cleanChecks>=2){
-passed=true;unblur();}
+passed=true;unblur();reportBtn();}
 return false;}catch(e){return false;}}
 check();
 document.addEventListener('DOMContentLoaded',check);

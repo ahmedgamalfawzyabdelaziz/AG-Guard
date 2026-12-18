@@ -302,6 +302,11 @@ fun SettingsScreen(
                 .forEach { status ->
                     FilterListRow(status = status, onToggle = onListToggle)
                 }
+            Text(
+                text = stringResource(R.string.settings_adult_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         // ------------------------------------------------- HTTPS inspection

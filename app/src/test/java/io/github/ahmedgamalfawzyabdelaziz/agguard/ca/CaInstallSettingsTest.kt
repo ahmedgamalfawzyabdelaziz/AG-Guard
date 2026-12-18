@@ -23,4 +23,20 @@ class CaInstallSettingsTest {
             assertTrue(cls.startsWith("com.android.settings.Settings$"))
         }
     }
+
+    @Test
+    fun `fragment intents target encryption and credentials`() {
+        // HyperOS/Android 16: deepest aliases resolve but refuse
+        // to launch, landing on the trusted list. The fragment
+        // route must target Encryption & credentials (which holds
+        // "Install a certificate") before that fallback.
+        val intents = CaInstallSettings.fragmentIntents()
+        assertTrue(intents.isNotEmpty())
+        intents.forEach { intent ->
+            assertEquals(
+                "com.android.settings.EncryptionAndCredential",
+                intent.getStringExtra(":settings:show_fragment"),
+            )
+        }
+    }
 }

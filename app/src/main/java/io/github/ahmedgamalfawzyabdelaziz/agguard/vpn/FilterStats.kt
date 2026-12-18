@@ -75,6 +75,8 @@ object FilterStats {
         val adultPage: Long = 0,
         /** Adult-guard injections into documents (v0.8.0). */
         val adultGuardInjections: Long = 0,
+        /** Pages user reported via in-page button (v0.8.4). */
+        val adultReported: Long = 0,
         /** bfcache restores forced to reload for recheck (v0.7.9). */
         val bfcacheRecheck: Long = 0,
         /** play() retries after rejection/not-ready (v0.7.9). */
@@ -294,7 +296,7 @@ object FilterStats {
                 "form", "meta", "navigate", "pristineIframe",
                 "allowedAnchor", "allowedWindowOpen", "allowedForm",
                 "overlayRemoved", "clickPassed", "playForced", "handlerDropped",
-                "adultPage", "bfcacheRecheck", "playRetry", "playStarted",
+                "adultPage", "bfcacheRecheck", "playRetry", "playStarted", "adultReported",
             )
         } ?: return
         val safeHost = host?.lowercase()?.takeIf {
@@ -311,6 +313,8 @@ object FilterStats {
                 it.copy(handlerDropped = it.handlerDropped + 1L)
             } else if (safeMechanism == "adultPage") {
                 it.copy(adultPage = it.adultPage + 1L)
+            } else if (safeMechanism == "adultReported") {
+                it.copy(adultReported = it.adultReported + 1L)
             } else if (safeMechanism == "bfcacheRecheck") {
                 it.copy(bfcacheRecheck = it.bfcacheRecheck + 1L)
             } else if (safeMechanism == "playRetry") {

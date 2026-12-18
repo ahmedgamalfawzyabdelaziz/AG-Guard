@@ -210,6 +210,38 @@ object FilterLists {
     fun isAdultBlocked(host: String): Boolean =
         !isUserAllowed(host) && adultHolder.isBlocked(host)
 
+    // Pages the user reported via the in-page button (v0.8.4):
+    // "host/path" patterns, stored locally only. A mixed host is
+    // never blocked wholesale; only the reported page pattern is.
+    @Volatile
+    private var adultReportedPages: Set<String> = emptySet()
+    @Volatile
+    private var appContextRef: Context? = null
+
+    fun reportAdultPage(host: String, path: String) {
+        val cleanHost = host.lowercase().removeSuffix(".")
+        val cleanPath = path.substringBefore('?').ifBlank { "/" }
+        if (cleanHost.isBlank() || !cleanPath.startsWith("/")) return
+        adultReportedPages = adultReportedPages + "$cleanHost$cleanPath"
+        appContextRef?.let {
+            prefs(it).edit()
+                .putStringSet("adult_reported_pages", adultReportedPages)
+                .apply()
+        }
+        AppLog.log("FilterLists", "Adult page reported by user; pattern stored")
+    }
+
+    fun isAdultReportedPage(host: String, path: String): Boolean {
+        if (isUserAllowed(host)) return false
+        val cleanPath = path.substringBefore('?').ifBlank { "/" }
+        return adultReportedPages.any { pattern ->
+            val pHost = pattern.substringBefore('/')
+            val pPath = pattern.substring(pHost.length)
+            (host == pHost || host.endsWith(".$pHost")) &&
+                cleanPath.startsWith(pPath)
+        }
+    }
+
     /** True while adult blocking is on and a list is loaded. */
     fun isAdultBlockingActive(): Boolean =
         adultHolder.current().blockedCount > 0
@@ -607,6 +639,10 @@ object FilterLists {
                 else Blocklist.merge(adultParts, emptyList()),
             )
             userAllowedHosts = userAllowlist(context).toSet()
+            appContextRef = context.applicationContext
+            adultReportedPages = prefs(context)
+                .getStringSet("adult_reported_pages", emptySet())
+                ?: emptySet()
             Blocklist.merge(parts, userAllowlist(context) + PushAllowlist.DOMAINS)
         } catch (_: OutOfMemoryError) {
             AppLog.log(
