@@ -1,0 +1,19 @@
+AG-Guard is a free, fully open-source ad and tracker blocker for Android that works without root. A local VPN on your device intercepts network traffic and blocks ad and tracker domains before they load. There is no relay server and nothing about your browsing is sent anywhere: all filtering happens on your phone.
+
+FEATURES
+• Network-level blocking in every app: DNS filtering, TLS SNI inspection, and URL rules inside optional HTTPS inspection.
+• Real filter lists downloaded on-device from their official sources and auto-updated daily: ad blocking, annoyances (cookie notices, banners, widgets, social), tracking protection, DNS protection, browsing security, and optional family protection (adult-site blocking, off by default).
+• Popup prevention in inspected browser pages, while genuine external links keep working.
+• Optional HTTPS inspection with a certificate generated only on your device, one-tap off, and automatic bypass for apps that reject it.
+• Per-app exclusion (split tunneling) for banking apps or rewarded ads.
+• Your personal allowlist always wins over every list, and every setting applies immediately.
+• Light and always-on: no polling, start-on-boot, in-memory-only counters and blocked-domain log.
+• Full Arabic and English interface (RTL/LTR), Material You colors, dark mode and true-black AMOLED, large touch targets.
+
+PRIVACY
+No account, no analytics, no tracking, no ads. Counters and the blocked-domain log live in memory only. The app's only connections of its own are filter-list downloads and update checks, with no user identifier. The inspection certificate's private key is generated on your device, stored encrypted, and never leaves it.
+
+HONEST LIMITS
+Since Android 7, most apps ignore user certificates, so HTTPS inspection mainly helps browsers. Certificate-pinning apps may need exclusion. First-party ads served from the content's own domain cannot be blocked by domain rules. IPv4 only by design.
+
+AG-Guard is an independent open-source project (Apache-2.0), not affiliated with or endorsed by any filter-list provider. Filter lists are downloaded on-device and remain under their own licenses.

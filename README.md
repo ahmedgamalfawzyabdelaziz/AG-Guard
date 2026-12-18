@@ -1,5 +1,7 @@
 # AG-Guard — حاجب إعلانات وتتبّع مفتوح المصدر لأندرويد
 
+**العربية** · [English](README.en.md) · [دليل التثبيت](docs/INSTALL.md) · [الخصوصية](PRIVACY.md)
+
 تطبيق أندرويد مجاني ومفتوح المصدر بالكامل لحجب الإعلانات وأدوات التتبّع
 **بدون Root**: VPN محلي (`VpnService`) يعترض حركة الشبكة على الجهاز
 نفسه ويحجب نطاقات الإعلانات والتتبّع. لا توجد خوادم وسيطة، ولا يُرسل
@@ -30,6 +32,8 @@
    وشهادة التوقيع قبل فتح مثبّت أندرويد.
 
 المتطلبات: أندرويد 8.0 (API 26) أو أحدث. لا Root، ولا حساب.
+شرح مبسّط خطوة بخطوة لغير التقنيين، مع حل المشاكل الشائعة:
+[docs/INSTALL.md](docs/INSTALL.md).
 
 ## المزايا
 
@@ -59,15 +63,15 @@
 
 ## لقطات الشاشة
 
-<!-- إرشاد للمساهمين: ضع اللقطات في docs/screenshots/ بأسماء مثل
-     home-ar.png وsettings-ar.png وdashboard-en.png، بعرض ~1080px،
-     من جهاز/محاكي نظيف وبدون أي نطاقات أو بيانات شخصية في السجل،
-     ثم فعّل الأسطر التالية. لا تُرفع لقطات فيها أسماء مواقع حقيقية
-     زارها شخص ما. -->
+لا توجد لقطات منشورة بعد. للمساهمين: التقطوها من جهاز/محاكي نظيف
+وبدون أي نطاقات حقيقية أو بيانات شخصية في السجل، وضعوها في
+`fastlane/metadata/android/ar/images/phoneScreenshots/` (والإنجليزية في
+`en-US/`) بأسماء `1.png`، `2.png`… ثم فعّلوا الجدول التالي. الإرشاد
+الكامل في [fastlane/README.md](fastlane/README.md) — لا لقطات وهمية.
 <!--
 | الرئيسية | لوحة المعلومات | الإعدادات |
 |---|---|---|
-| ![الرئيسية](docs/screenshots/home-ar.png) | ![لوحة المعلومات](docs/screenshots/dashboard-ar.png) | ![الإعدادات](docs/screenshots/settings-ar.png) |
+| ![الرئيسية](fastlane/metadata/android/ar/images/phoneScreenshots/1.png) | ![لوحة المعلومات](fastlane/metadata/android/ar/images/phoneScreenshots/2.png) | ![الإعدادات](fastlane/metadata/android/ar/images/phoneScreenshots/3.png) |
 -->
 
 ## كيف يعمل؟
@@ -252,13 +256,21 @@ APK قابلًا للتثبيت على الهاتف للتجربة.
   workflow artifact احتياطي.
 - رقم الإصدار مصدره الوحيد `versionName`/`versionCode` في
   `app/build.gradle.kts` — ارفعهما مع كل إصدار جديد، واكتب ملاحظاته في
-  `docs/releases/v<versionName>.md`. أي tag لا يطابق `versionName`
+  `docs/releases/v<versionName>.md` من قالب
+  [docs/RELEASE_NOTES_TEMPLATE.md](docs/RELEASE_NOTES_TEMPLATE.md)
+  (وفيه قائمة تحقق قبل النشر)، مع changelog مختصر في
+  `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`.
+  أي tag لا يطابق `versionName`
   يُرفض في CI حتى لا يختلف رقم الـ Release عن الـ APK داخله.
 - **التوقيع:** الإصدارات موقّعة بمفتاح إصدار خاص محفوظ في أسرار
   GitHub Actions فقط (`AG_GUARD_KEYSTORE_*`)، ولا يوجد أي keystore
   داخل المستودع. CI يرفض النشر بدون الأسرار أو إذا اختلفت بصمة
   موقّع الـAPK عن شهادة الإصدار المثبّتة، حتى تثبت التحديثات فوق
   النسخة الحالية دائمًا دون حذفها.
+- بيانات المتاجر (وصف عربي/إنجليزي وchangelogs وأيقونة) مجهّزة في
+  `fastlane/metadata/android/` تحضيرًا لأي نشر مستقبلي مثل F-Droid —
+  لم يُقدَّم التطبيق لأي متجر بعد، والعوائق المعروفة موثقة في
+  [fastlane/README.md](fastlane/README.md).
 - الـ workflow يستخدم أمر `gradle` المثبّت في CI (إصدار 8.9) لا
   `./gradlew`، لأن `gradle/wrapper/gradle-wrapper.jar` ملف ثنائي لا
   يمر عبر كل أدوات صيانة الريبو. سكربتات `gradlew` باقية للبناء المحلي؛
@@ -283,6 +295,8 @@ APK قابلًا للتثبيت على الهاتف للتجربة.
   وتجاوز تلقائي سريع لتطبيقات Pinning مع عدّاد في التشخيص.
 
 ## الأمان والخصوصية
+
+النص الكامل بالعربية والإنجليزية: [PRIVACY.md](PRIVACY.md).
 
 - **لا حساب، لا تحليلات، لا تتبّع:** لا يُجمع ولا يُرسل أي سجل تصفح
   أو نطاقات أو محتوى. العدّادات وسجل النطاقات المحجوبة في الذاكرة
