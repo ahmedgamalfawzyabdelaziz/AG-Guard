@@ -15,7 +15,7 @@ uiautomator = "2.3.0"
 # jar); there is no "-api" variant. bcprov alone does not contain the
 # X.509 certificate builder, so bcpkix is required as well (it pulls in
 # bcutil transitively). See app/build.gradle.kts for the Android notes.
-bouncycastle = "1.86"
+bouncycastle = "1.87"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
