@@ -1,6 +1,8 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.ui
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -16,6 +18,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,6 +64,12 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
+private enum class SettingsPage { HOME, FILTERS, FAMILY, HTTPS, BYPASS, BOOT, APPEARANCE, UPDATE, ABOUT }
+
+/** Filter search: blank matches all, otherwise case-insensitive substring. */
+internal fun matchesFilterQuery(name: String, query: String): Boolean =
+    query.isBlank() || name.contains(query.trim(), ignoreCase = true)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
@@ -89,6 +99,10 @@ fun SettingsScreen(
     lockdownEnabled: Boolean = false,
     onBypassToggle: (String, Boolean) -> Unit,
 ) {
+    var page by remember { mutableStateOf(SettingsPage.HOME) }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(page) { scrollState.scrollTo(0) }
+    BackHandler(enabled = page != SettingsPage.HOME) { page = SettingsPage.HOME }
     var showRegenerateDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
 
@@ -96,27 +110,79 @@ fun SettingsScreen(
         modifier = Modifier
             .screenContent()
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text(
-            text = stringResource(R.string.nav_settings),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            text = stringResource(R.string.settings_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (page == SettingsPage.HOME) {
+            Text(
+                text = stringResource(R.string.nav_settings),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = stringResource(R.string.settings_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SettingsGroupTitle(stringResource(R.string.settings_group_protection))
+            SettingsEntry(
+                stringResource(R.string.settings_filters_section),
+                stringResource(R.string.settings_filters_entry_sub),
+            ) { page = SettingsPage.FILTERS }
+            SettingsEntry(
+                stringResource(R.string.settings_cat_family),
+                stringResource(R.string.settings_family_sub),
+            ) { page = SettingsPage.FAMILY }
+            SettingsEntry(
+                stringResource(R.string.settings_https_section),
+                stringResource(R.string.settings_https_section_sub),
+            ) { page = SettingsPage.HTTPS }
+            SettingsEntry(
+                stringResource(R.string.settings_bypass_section),
+                stringResource(R.string.settings_bypass_count, ltr(excludedPackages.size.toString())),
+            ) { page = SettingsPage.BYPASS }
+            SettingsGroupTitle(stringResource(R.string.settings_group_app))
+            SettingsEntry(
+                stringResource(R.string.settings_boot_section),
+                stringResource(R.string.settings_boot_sub),
+            ) { page = SettingsPage.BOOT }
+            SettingsEntry(
+                stringResource(R.string.settings_appearance_section),
+                stringResource(R.string.settings_appearance_sub),
+            ) { page = SettingsPage.APPEARANCE }
+            SettingsEntry(
+                stringResource(R.string.settings_update_section),
+                stringResource(R.string.settings_update_sub),
+            ) { page = SettingsPage.UPDATE }
+            SettingsEntry(
+                stringResource(R.string.settings_about_section),
+                stringResource(R.string.settings_about_privacy),
+            ) { page = SettingsPage.ABOUT }
+        } else {
+            TextButton(
+                onClick = { page = SettingsPage.HOME },
+                modifier = Modifier.heightIn(min = 52.dp),
+            ) {
+                Text(stringResource(R.string.settings_back))
+            }
+        }
 
+        if (page == SettingsPage.FILTERS) {
         // -------------------------------------------------- filter lists
         SectionCard(
-            title = stringResource(R.string.settings_lists_section),
+            title = stringResource(R.string.settings_filters_section),
             subtitle = stringResource(R.string.settings_protection_sub),
         ) {
+            var filterQuery by remember { mutableStateOf("") }
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = { filterQuery = it },
+                label = { Text(stringResource(R.string.settings_filters_search)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -195,7 +261,13 @@ fun SettingsScreen(
                     FilterListId.BROWSING_SECURITY,
                 ),
             )
+            var anyFilterShown = false
             categories.forEach { (titleRes, ids) ->
+                val shown = filterLists.filter {
+                    it.id in ids && matchesFilterQuery(it.id.displayName, filterQuery)
+                }
+                if (shown.isEmpty()) return@forEach
+                anyFilterShown = true
                 Text(
                     text = stringResource(titleRes),
                     style = MaterialTheme.typography.titleSmall,
@@ -208,9 +280,16 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                filterLists.filter { it.id in ids }.forEach { status ->
+                shown.forEach { status ->
                     FilterListRow(status = status, onToggle = onListToggle)
                 }
+            }
+            if (!anyFilterShown) {
+                Text(
+                    text = stringResource(R.string.settings_filters_no_results),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Button(
                 onClick = onUpdateLists,
@@ -293,6 +372,8 @@ fun SettingsScreen(
         }
 
 
+        }
+        if (page == SettingsPage.FAMILY) {
         // ---------------------------------------------------- family safety
         SectionCard(
             title = stringResource(R.string.settings_cat_family),
@@ -309,6 +390,8 @@ fun SettingsScreen(
             )
         }
 
+        }
+        if (page == SettingsPage.HTTPS) {
         // ------------------------------------------------- HTTPS inspection
         SectionCard(
             title = stringResource(R.string.settings_https_section),
@@ -507,6 +590,8 @@ fun SettingsScreen(
             }
         }
 
+        }
+        if (page == SettingsPage.BYPASS) {
         // --------------------------------------- split tunneling (Phase 4)
         SectionCard(title = stringResource(R.string.settings_bypass_section)) {
             Text(
@@ -624,6 +709,8 @@ fun SettingsScreen(
             }
         }
 
+        }
+        if (page == SettingsPage.BOOT) {
         // ------------------------------------------------- start on boot
         SectionCard(
             title = stringResource(R.string.settings_boot_section),
@@ -691,6 +778,8 @@ fun SettingsScreen(
             }
         }
 
+        }
+        if (page == SettingsPage.APPEARANCE) {
         // ------------------------------------------------------ appearance
         SectionCard(
             title = stringResource(R.string.settings_appearance_section),
@@ -783,6 +872,8 @@ fun SettingsScreen(
             }
         }
 
+        }
+        if (page == SettingsPage.UPDATE) {
         // ------------------------------------------------------- app update
         SectionCard(
             title = stringResource(R.string.settings_update_section),
@@ -883,6 +974,8 @@ fun SettingsScreen(
             }
         }
 
+        }
+        if (page == SettingsPage.ABOUT) {
         // ---------------------------------------------------------- about
         SectionCard(title = stringResource(R.string.settings_about_section)) {
             val context = LocalContext.current
@@ -907,6 +1000,7 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
         }
     }
 
@@ -957,6 +1051,45 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun SettingsGroupTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+    )
+}
+
+/** One tappable settings-home entry; whole card is the touch target. */
+@Composable
+private fun SettingsEntry(title: String, subtitle: String, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)
+            .semantics(mergeDescendants = true) {}
+            .clickable(role = Role.Button, onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("›", style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

@@ -187,7 +187,7 @@
     <string name="log_subtitle">النطاقات التي حُجبت مؤخرًا على هذا الجهاز. اسمح بنطاق فقط إذا تعطّل موقع أو تطبيق تثق به.</string>
     <string name="log_allow_domain_description">السماح لـ %1$s</string>
     <string name="log_blocked_count">معروض %1$s نطاق محجوب</string>
-    <string name="settings_subtitle">الحماية أولًا، ثم الشهادة والتطبيقات المستثناة والمظهر والتحديثات. التغييرات تتطبق فورًا.</string>
+    <string name="settings_subtitle">اختر قسمًا. التغييرات تتطبق فورًا.</string>
     <string name="settings_protection_sub">اختر ما تريد حجبه. القوائم تُنزَّل على هذا الجهاز من مصادرها الرسمية، وتتحدث تلقائيًا كل 24 ساعة، وتتطبق فورًا عند تشغيلها أو إيقافها. القائمة الأساسية الصغيرة المدمجة تبقى دائمًا كاحتياطي.</string>
     <string name="settings_family_sub">اختيارية ومتوقفة ما لم تشغّلها. تحجب المواقع الإباحية المعروفة؛ وفي المواقع المختلطة تحاول إيقاف الصفحة غير اللائقة فقط وترك الصفحات العادية تعمل. لا توجد فلترة كاملة.</string>
     <string name="settings_https_section_sub">اختياري لكنه موصى به للمتصفحات: يتيح لـ AG-Guard حجب الإعلانات والنوافذ المنبثقة داخل الصفحات المشفرة. لا يعمل إلا بعد تثبيت شهادتك المحلية.</string>
@@ -199,4 +199,11 @@
     <string name="settings_current_version">أنت تستخدم الإصدار %1$s</string>
     <string name="settings_excluded_on">مستثنى من الحجب</string>
     <string name="settings_excluded_off">يُحجب بشكل طبيعي</string>
+    <string name="settings_group_protection">الحماية</string>
+    <string name="settings_group_app">التطبيق</string>
+    <string name="settings_filters_section">الفلاتر</string>
+    <string name="settings_filters_entry_sub">قوائم الإعلانات والمزعجات والتتبع وDNS والأمان، وحارس النوافذ المنبثقة وقائمة السماح.</string>
+    <string name="settings_filters_search">ابحث في الفلاتر</string>
+    <string name="settings_filters_no_results">لا فلاتر تطابق بحثك.</string>
+    <string name="settings_back">› رجوع للإعدادات</string>
 </resources>

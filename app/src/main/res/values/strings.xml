@@ -178,7 +178,7 @@
     <string name="log_subtitle">Domains blocked recently on this device. Allow one only if a site or app you trust is broken.</string>
     <string name="log_allow_domain_description">Allow %1$s</string>
     <string name="log_blocked_count">%1$s blocked domains shown</string>
-    <string name="settings_subtitle">Protection first, then the certificate, excluded apps, appearance and updates. Changes apply immediately.</string>
+    <string name="settings_subtitle">Pick a section. Changes apply immediately.</string>
     <string name="settings_protection_sub">Choose what to block. Lists download on this device from their official sources, update automatically every 24 hours, and apply immediately when toggled. The small bundled starter list always stays as a fallback.</string>
     <string name="settings_family_sub">Optional, off unless you turn it on. Blocks known adult sites; on mixed sites it tries to stop only the indecent page and leave normal pages working. No filter is perfect.</string>
     <string name="settings_https_section_sub">Optional but recommended for browsers: lets AG-Guard block ads and pop-ups inside encrypted pages. It works only after you install your own local certificate.</string>
@@ -190,4 +190,11 @@
     <string name="settings_current_version">You are using version %1$s</string>
     <string name="settings_excluded_on">Excluded from filtering</string>
     <string name="settings_excluded_off">Filtered normally</string>
+    <string name="settings_group_protection">Protection</string>
+    <string name="settings_group_app">App</string>
+    <string name="settings_filters_section">Filters</string>
+    <string name="settings_filters_entry_sub">Ad, annoyance, tracking, DNS and security lists, pop-up guard and your allowlist.</string>
+    <string name="settings_filters_search">Search filters</string>
+    <string name="settings_filters_no_results">No filters match your search.</string>
+    <string name="settings_back">‹ Back to Settings</string>
 </resources>
