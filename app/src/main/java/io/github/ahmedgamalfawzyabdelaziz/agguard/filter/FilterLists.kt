@@ -228,7 +228,6 @@ object FilterLists {
                 .putStringSet("adult_reported_pages", adultReportedPages)
                 .apply()
         }
-        AppLog.log("FilterLists", "Adult page reported by user; pattern stored")
     }
 
     fun isAdultReportedPage(host: String, path: String): Boolean {
