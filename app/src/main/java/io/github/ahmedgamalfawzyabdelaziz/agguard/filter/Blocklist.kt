@@ -81,6 +81,10 @@ class Blocklist private constructor(
             val allowed = ArrayList<String>()
             var ignored = 0
             for (raw in lines) {
+                if (raw.length > 16_384) {
+                    ignored++
+                    continue
+                }
                 val line = raw.trim()
                 when {
                     line.isEmpty() -> Unit

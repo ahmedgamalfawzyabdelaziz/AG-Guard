@@ -1,5 +1,7 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.mitm
 
+import java.security.SecureRandom
+
 /**
  * Pure helpers for scriptlet injection into HTML document responses
  * (v0.5.1). Only used for hosts with scriptlet rules; every other
@@ -7,6 +9,18 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.mitm
  * we do not understand is forwarded untouched by the caller.
  */
 internal object HtmlInject {
+
+    /** Fresh per-response CSP nonce (hex; valid nonce-source value). */
+    fun newNonce(): String {
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    /** Tags the injected <script>/<style> blocks with [nonce]. */
+    fun withNonce(script: String, nonce: String): String =
+        script.replace("<script>", "<script nonce=\"$nonce\">")
+            .replace("<style>", "<style nonce=\"$nonce\">")
 
     /**
      * Rewrites Accept-Encoding to identity so the HTML arrives
@@ -53,24 +67,79 @@ internal object HtmlInject {
 
     /**
      * Response head for an injected body: new Content-Length, no
-     * chunked framing, and Content-Security-Policy removed (it would
-     * block the injected inline script; this only happens on hosts
-     * with scriptlet rules, same trade-off AdGuard makes). ETag is
-     * dropped because the body changed.
+     * chunked framing. ETag is dropped because the body changed.
+     *
+     * Content-Security-Policy is preserved (v0.9.0): instead of
+     * dropping the whole header, [cspNonce] is added to the script/
+     * style directives so only our injected blocks are newly allowed
+     * and every other restriction the site set stays in force.
+     * A null nonce (nothing injected) leaves CSP untouched.
      */
-    fun responseHead(rawHead: ByteArray, bodyLength: Int, dropCsp: Boolean = true): ByteArray {
+    fun responseHead(rawHead: ByteArray, bodyLength: Int, cspNonce: String? = null): ByteArray {
         val text = String(rawHead, Charsets.ISO_8859_1)
         val kept = text.split("\r\n").filter { line ->
             val name = line.substringBefore(':').trim().lowercase()
             name !in setOf(
                 "content-length", "transfer-encoding",
                 "content-encoding", "etag", "alt-svc", "cache-control",
-            ) && !(dropCsp && name == "content-security-policy")
+            )
+        }.map { line ->
+            val name = line.substringBefore(':').trim().lowercase()
+            if (cspNonce != null && name == "content-security-policy") {
+                "Content-Security-Policy: " +
+                    rewriteCsp(line.substringAfter(':'), cspNonce)
+            } else {
+                line
+            }
         }
         // kept ends with two empty strings (head terminator); rebuild.
         val head = kept.dropLastWhile { it.isEmpty() }
         return (head + "Content-Length: $bodyLength" + "Cache-Control: no-store" + "" + "")
             .joinToString("\r\n").toByteArray(Charsets.ISO_8859_1)
+    }
+
+    /**
+     * Adds 'nonce-…' to the directives that would otherwise block the
+     * injected inline script/style. Directives already allowing
+     * 'unsafe-inline' are left alone (adding a nonce would make
+     * browsers ignore 'unsafe-inline' and could break the page).
+     * When only default-src restricts scripts/styles, a specific
+     * directive is derived from it plus the nonce, so the site's
+     * other default restrictions still apply to our blocks' peers.
+     */
+    internal fun rewriteCsp(policy: String, nonce: String): String {
+        val directives = policy.split(';').map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .map { directive ->
+                val tokens = directive.split(Regex("\\s+"))
+                tokens.first().lowercase() to tokens.drop(1)
+            }
+        val byName = directives.toMap()
+        fun allowsInline(name: String): Boolean =
+            byName[name]?.any { it.equals("'unsafe-inline'", ignoreCase = true) } == true
+        fun restricted(name: String): Boolean =
+            (name in byName || "default-src" in byName) &&
+                !allowsInline(name) && !allowsInline("default-src")
+        val nonceSource = "'nonce-$nonce'"
+        val out = directives.map { (name, sources) ->
+            val needsNonce = name in setOf(
+                "script-src", "script-src-elem", "style-src", "style-src-elem",
+            ) && !sources.any {
+                it.equals("'unsafe-inline'", ignoreCase = true) ||
+                    it.equals(nonceSource, ignoreCase = true)
+            }
+            if (needsNonce) (listOf(name) + sources + nonceSource).joinToString(" ")
+            else (listOf(name) + sources).joinToString(" ")
+        }.toMutableList()
+        // No specific directive but default-src restricts: derive one
+        // from default-src so external resources keep the site's rules.
+        for (name in listOf("script-src", "style-src")) {
+            if (name !in byName && "$name-elem" !in byName && restricted(name)) {
+                out += (listOf(name) + byName.getValue("default-src") + nonceSource)
+                    .joinToString(" ")
+            }
+        }
+        return out.joinToString("; ")
     }
 
     /** Removes Alt-Svc so the browser never learns a QUIC endpoint. */

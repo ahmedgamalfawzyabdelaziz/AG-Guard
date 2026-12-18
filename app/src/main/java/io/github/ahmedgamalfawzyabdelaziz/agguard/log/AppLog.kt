@@ -189,7 +189,8 @@ object AppLog {
      */
     fun writeReportFile(context: Context): File? = try {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val file = File(context.cacheDir, "AG-Guard-diagnostics-$stamp.txt")
+        val dir = File(context.cacheDir, "diagnostics").apply { mkdirs() }
+        val file = File(dir, "AG-Guard-diagnostics-$stamp.txt")
         file.writeText(buildReport(context))
         file
     } catch (_: Exception) {

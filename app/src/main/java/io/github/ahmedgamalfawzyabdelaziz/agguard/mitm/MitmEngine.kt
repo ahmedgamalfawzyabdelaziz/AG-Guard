@@ -126,6 +126,28 @@ class MitmEngine(
     // QC: bound concurrent HTML buffering (48 MITM x 1MB copies = OOM).
     private val injectPermits = java.util.concurrent.Semaphore(4)
 
+    // One-time nonces issued with the adult-page guard (v0.9.0):
+    // a report beacon is honoured only with a nonce we issued for
+    // that exact host, so an arbitrary page cannot poison the
+    // reported-pages store for other hosts/paths. Bounded FIFO.
+    private val reportNonces = LinkedHashMap<String, String>()
+
+    @Synchronized
+    private fun issueReportNonce(host: String): String {
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        val nonce = bytes.joinToString("") { "%02x".format(it) }
+        reportNonces[nonce] = host
+        while (reportNonces.size > MAX_REPORT_NONCES) {
+            reportNonces.remove(reportNonces.keys.first())
+        }
+        return nonce
+    }
+
+    @Synchronized
+    private fun consumeReportNonce(nonce: String?, host: String): Boolean =
+        nonce != null && reportNonces.remove(nonce) == host
+
     /** False for hosts remembered as un-inspectable (see [MitmBypassCache]). */
     fun shouldInspect(host: String): Boolean = !bypassCache.shouldBypass(host)
 
@@ -377,7 +399,20 @@ class MitmEngine(
                     ) else null
                 }.toMap()
                 if (params["m"] == "adultReport") {
-                    onAdultReport(params["h"] ?: "", params["p"] ?: "/")
+                    // Anti-poisoning (v0.9.0): the reported host must
+                    // be this connection's SNI host, adult blocking
+                    // must be active for it, and the beacon must
+                    // carry the one-time nonce issued with the guard
+                    // injected into a page on this host.
+                    val reportedHost = params["h"]?.lowercase()
+                        ?.removeSuffix(".")
+                    if (reportedHost == sniHost &&
+                        runCatching { adultBlockingActive(sniHost) }
+                            .getOrDefault(false) &&
+                        consumeReportNonce(params["n"], sniHost)
+                    ) {
+                        onAdultReport(sniHost, params["p"] ?: "/")
+                    }
                 }
                 onPopupBlocked(params["m"] ?: "", params["h"])
                 runCatching {
@@ -458,7 +493,11 @@ class MitmEngine(
                 runCatching { adultBlockingActive(requestHost) }
                     .getOrDefault(false)
             val injectPayload = (if (popupGuard) PopupGuard.JS else "") +
-                (if (adultGuard) AdultPageGuard.JS else "") +
+                (if (adultGuard) {
+                    AdultPageGuard.JS.replace(
+                        "__AG_REPORT_NONCE__", issueReportNonce(sniHost),
+                    )
+                } else "") +
                 ScriptletSet.toJs(scriptlets) +
                 CosmeticSet.toCss(cosmetic)
             upstreamOutput.write(
@@ -656,17 +695,26 @@ class MitmEngine(
             body.write(bytes)
         }
         val original = body.toByteArray()
-        val injected = runCatching { HtmlInject.inject(original, script) }
+        // CSP is preserved: injected blocks carry a per-response
+        // nonce that responseHead adds to the site's policy.
+        val cspNonce = if (script.contains("<script") ||
+            script.contains("<style")
+        ) HtmlInject.newNonce() else null
+        val tagged = if (cspNonce != null) {
+            HtmlInject.withNonce(script, cspNonce)
+        } else {
+            script
+        }
+        val injected = runCatching { HtmlInject.inject(original, tagged) }
             .getOrNull()
         if (injected == null) {
             onInjectSkipped("injectFailed")
-            output.write(HtmlInject.responseHead(response.raw, original.size, dropCsp = false))
+            output.write(HtmlInject.responseHead(response.raw, original.size))
             output.write(original)
         } else {
             output.write(
                 HtmlInject.responseHead(
-                    response.raw, injected.size,
-                    dropCsp = script.contains("<script"),
+                    response.raw, injected.size, cspNonce = cspNonce,
                 ),
             )
             output.write(injected)
@@ -910,6 +958,7 @@ class MitmEngine(
         private const val MAX_FAILURE_LOGS = 3
         private const val MAX_REQUESTS_PER_CONNECTION = 1_000
         private const val MAX_INJECT_BYTES = 1024 * 1024
+        private const val MAX_REPORT_NONCES = 256
 
         private val BEACON_RESPONSE: ByteArray =
             "HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nCache-Control: no-store\r\n\r\n"

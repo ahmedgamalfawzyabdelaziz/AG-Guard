@@ -209,6 +209,9 @@ class UrlRuleSet private constructor(
 
         /** All-lists scale on device was 91k supported; cap leaves headroom. */
         const val MAX_TOTAL = 170_000
+        private const val MAX_LINE_LENGTH = 16_384
+        private const val MAX_PATTERN_LENGTH = 2_048
+        private const val MAX_PATTERN_STARS = 16
 
         /**
          * Streaming builder (v0.6.3): list files feed line by line, so
@@ -225,6 +228,10 @@ class UrlRuleSet private constructor(
                 private set
 
             fun add(raw: String) {
+                if (raw.length > MAX_LINE_LENGTH) {
+                    unsupported++
+                    return
+                }
                 val line = raw.trim()
                 if (line.isEmpty() || line.startsWith("!") || line.startsWith("#")) return
                 if (line.startsWith("[") && line.endsWith("]")) return
@@ -283,7 +290,12 @@ class UrlRuleSet private constructor(
                     options = tail
                 }
             }
-            if (pattern.isEmpty()) return null
+            // Bound regex cost: real patterns are short with few
+            // wildcards; a hostile list must not plant a pattern
+            // whose compiled form stalls per-request matching.
+            if (pattern.isEmpty() || pattern.length > MAX_PATTERN_LENGTH ||
+                pattern.count { it == '*' } > MAX_PATTERN_STARS
+            ) return null
 
             var important = false
             var popupOnly = false

@@ -2,6 +2,7 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.update
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,15 +13,65 @@ class AppUpdaterTest {
         assertEquals(0, AppUpdater.compareVersions("0.8.0", "0.8"))
         assertTrue(AppUpdater.compareVersions("0.7.9", "0.8.0") < 0)
     }
+    private val base =
+        "https://github.com/ahmedgamalfawzyabdelaziz/AG-Guard/releases/download/v0.8.1"
+
     @Test fun parsePicksArm64AndChecksum() {
         val json = """{"tag_name":"v0.8.1","assets":[
-          {"name":"AG-Guard-0.8.1-universal.apk","browser_download_url":"u"},
-          {"name":"AG-Guard-0.8.1-arm64-v8a.apk","browser_download_url":"a"},
-          {"name":"AG-Guard-0.8.1-arm64-v8a.apk.sha256","browser_download_url":"s"}]}"""
+          {"name":"AG-Guard-0.8.1-universal.apk","browser_download_url":"$base/u.apk"},
+          {"name":"AG-Guard-0.8.1-arm64-v8a.apk","browser_download_url":"$base/a.apk"},
+          {"name":"AG-Guard-0.8.1-arm64-v8a.apk.sha256","browser_download_url":"$base/a.apk.sha256"}]}"""
         val info = AppUpdater.parseRelease(json, "arm64-v8a")!!
-        assertEquals("0.8.1", info.version); assertEquals("a", info.apkUrl)
-        assertEquals("s", info.sha256Url)
+        assertEquals("0.8.1", info.version); assertEquals("$base/a.apk", info.apkUrl)
+        assertEquals("$base/a.apk.sha256", info.sha256Url)
         assertNull(AppUpdater.parseRelease("""{"tag_name":"v1","assets":[]}""", "arm64-v8a"))
+    }
+
+    @Test fun parseRejectsBadVersionMissingShaAndForeignUrls() {
+        fun json(tag: String, apk: String, sha: String?): String {
+            val shaAsset = if (sha == null) "" else
+                ",{"name":"AG-Guard-x-arm64-v8a.apk.sha256"," +
+                    ""browser_download_url":"$sha"}"
+            return "{"tag_name":"$tag","assets":[" +
+                "{"name":"AG-Guard-x-arm64-v8a.apk"," +
+                ""browser_download_url":"$apk"}$shaAsset]}"
+        }
+        // Version must be plain x.y.z (also keeps the file name safe).
+        assertNull(AppUpdater.parseRelease(
+            json("v0.8.1/../../evil", "$base/a.apk", "$base/a.sha256"), "arm64-v8a"))
+        assertNull(AppUpdater.parseRelease(
+            json("v0.8", "$base/a.apk", "$base/a.sha256"), "arm64-v8a"))
+        // Checksum is mandatory.
+        assertNull(AppUpdater.parseRelease(
+            json("v0.8.1", "$base/a.apk", null), "arm64-v8a"))
+        // Foreign / plain-http asset URLs are never fetched.
+        assertNull(AppUpdater.parseRelease(
+            json("v0.8.1", "https://evil.example/a.apk", "$base/a.sha256"), "arm64-v8a"))
+        assertNull(AppUpdater.parseRelease(
+            json("v0.8.1", "http://github.com/ahmedgamalfawzyabdelaziz/AG-Guard/releases/a.apk",
+                "$base/a.sha256"), "arm64-v8a"))
+        assertTrue(AppUpdater.isAllowedInitialUrl(
+            "https://api.github.com/repos/ahmedgamalfawzyabdelaziz/AG-Guard/releases/latest"))
+        assertFalse(AppUpdater.isAllowedInitialUrl(
+            "https://api.github.com/repos/someone/else/releases/latest"))
+        assertTrue(AppUpdater.isAllowedRedirectUrl(
+            "https://objects.githubusercontent.com/x?sig=1"))
+        assertFalse(AppUpdater.isAllowedRedirectUrl("https://evil.example/x"))
+        assertFalse(AppUpdater.isAllowedRedirectUrl(
+            "http://objects.githubusercontent.com/x"))
+    }
+
+    @Test fun copyCappedStopsPastCap() {
+        val data = ByteArray(10_000) { 1 }
+        var written = 0L
+        try {
+            AppUpdater.copyCapped(data.inputStream(), 1_000) { _, n -> written += n }
+            org.junit.Assert.fail("expected cap failure")
+        } catch (e: IllegalStateException) {
+            assertTrue(written <= 1_000)
+        }
+        assertEquals(10_000L, AppUpdater.copyCapped(
+            data.inputStream(), 20_000) { _, _ -> })
     }
     @Test fun sha256KnownVector() {
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",

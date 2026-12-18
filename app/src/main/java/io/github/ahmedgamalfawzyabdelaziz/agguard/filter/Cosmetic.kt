@@ -54,6 +54,7 @@ class CosmeticSet private constructor(
             private set
 
         fun add(raw: String) {
+            if (raw.length > 16_384) return
             val line = raw.trim()
             val sep = line.indexOf("##")
             if (sep <= 0) return

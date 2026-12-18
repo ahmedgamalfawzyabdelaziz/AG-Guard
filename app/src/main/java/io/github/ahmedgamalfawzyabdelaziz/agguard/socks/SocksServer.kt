@@ -286,7 +286,9 @@ class SocksServer(
                 }
                 openSockets += client
                 // Bound the wait even while queued for a setup thread.
-                runCatching { client.soTimeout = HANDSHAKE_TIMEOUT_MS }
+                // Short pre-auth timeout: an unauthenticated socket
+                // must not hold a connection slot for long.
+                runCatching { client.soTimeout = PRE_AUTH_TIMEOUT_MS }
                 publishDiagnostics()
                 try {
                     executor.execute {
@@ -339,11 +341,13 @@ class SocksServer(
         client.tcpNoDelay = true
         // A stalled SOCKS handshake must not hold a connection-cap slot
         // forever; relay() replaces this with the idle-check timeout.
-        runCatching { client.soTimeout = HANDSHAKE_TIMEOUT_MS }
+        // Until authenticated the budget is short (v0.9.0).
+        runCatching { client.soTimeout = PRE_AUTH_TIMEOUT_MS }
         runCatching { client.keepAlive = true }
         val input = BufferedInputStream(client.getInputStream(), BUFFER_SIZE)
         val output = client.getOutputStream()
         if (!authenticate(input, output)) return false
+        runCatching { client.soTimeout = HANDSHAKE_TIMEOUT_MS }
 
         val request = readRequest(input, output) ?: return false
         return when (request.command) {
@@ -478,7 +482,12 @@ class SocksServer(
                 // DNS-over-TCP must not bypass the blocklist.
                 val frame = readDnsTcpFrame(input) ?: return false
                 val query = Dns.parseQuery(frame.copyOfRange(2, frame.size))
-                if (query != null && blocklist.isBlocked(query.qname)) {
+                if (query == null) {
+                    // Unparseable port-53 payload is never forwarded:
+                    // it cannot be checked against the blocklist.
+                    return false
+                }
+                if (blocklist.isBlocked(query.qname)) {
                     FilterStats.dnsBlocked(query.qname)
                     val nx = Dns.buildNxDomain(frame.copyOfRange(2, frame.size))
                     if (nx != null) {
@@ -904,13 +913,15 @@ class SocksServer(
             } catch (_: IOException) {
                 break
             }
-            lastActivityMs = System.currentTimeMillis()
             val clientAddress = packet.address
             val clientPort = packet.port
             // QC: relay socket is unauthenticated; lock to first sender.
+            // Only the locked sender refreshes the idle timer, so a
+            // stray local sender cannot keep the association alive.
             val sender = clientAddress to clientPort
             if (lockedSender == null) lockedSender = sender
             else if (lockedSender != sender) continue
+            lastActivityMs = System.currentTimeMillis()
             val data = packet.data.copyOf(packet.length)
             try {
                 udpExecutor.execute {
@@ -943,15 +954,17 @@ class SocksServer(
         // we advertised via VpnService.Builder.addDnsServer (or to whatever
         // resolver an app hard-coded). Port 53 is the tell either way.
         if (request.port == 53) {
-            val query = Dns.parseQuery(payload)
-            if (query != null && blocklist.isBlocked(query.qname)) {
+            // Unparseable port-53 payload is dropped, never forwarded
+            // unchecked (v0.9.0).
+            val query = Dns.parseQuery(payload) ?: return
+            if (blocklist.isBlocked(query.qname)) {
                 FilterStats.dnsBlocked(query.qname)
                 val nxdomain = Dns.buildNxDomain(payload) ?: return
                 sendUdpReply(relaySocket, clientAddress, clientPort, request, nxdomain)
                 return
             }
-            if (query != null && (query.qtype == Dns.QTYPE_AAAA ||
-                    query.qtype == Dns.QTYPE_HTTPS || query.qtype == Dns.QTYPE_SVCB)
+            if (query.qtype == Dns.QTYPE_AAAA ||
+                query.qtype == Dns.QTYPE_HTTPS || query.qtype == Dns.QTYPE_SVCB
             ) {
                 // IPv4-only: AAAA suppressed, and HTTPS/SVCB too because
                 // their ipv6hint would hand apps an IPv6 address anyway
@@ -961,7 +974,7 @@ class SocksServer(
                 sendUdpReply(relaySocket, clientAddress, clientPort, request, nodata)
                 return
             }
-            if (query != null) FilterStats.dnsAllowed()
+            FilterStats.dnsAllowed()
             forwardDns(relaySocket, clientAddress, clientPort, request, payload)
             return
         }
@@ -1115,9 +1128,12 @@ class SocksServer(
                     val channel = key.channel() as java.nio.channels.DatagramChannel
                     val buffer = java.nio.ByteBuffer.allocate(4096)
                     val read = runCatching { channel.read(buffer) }.getOrDefault(-1)
-                    if (read < 2) continue
+                    if (read < 12) continue
                     val data = buffer.array().copyOf(read)
-                    if (data[0] != payload[0] || data[1] != payload[1]) continue
+                    // QR + ID + question echo must match the query;
+                    // a spoofed/stray datagram is ignored and we
+                    // keep waiting for the real resolver answer.
+                    if (!Dns.isValidResponse(payload, data)) continue
                     lastGoodDnsServer = (key.attachment() as InetAddress).hostAddress
                     FilterStats.dnsLatency(System.currentTimeMillis() - startedMs)
                     sendUdpReply(relaySocket, clientAddress, clientPort, request, data)
@@ -1213,6 +1229,7 @@ class SocksServer(
         // pool). Beyond this, inspection is skipped fail-open.
         private const val MAX_MITM_CONNECTIONS = 48
         private const val HANDSHAKE_TIMEOUT_MS = 10_000
+        private const val PRE_AUTH_TIMEOUT_MS = 3_000
         private const val FCM_PORT = 5228
         private const val MAX_UDP_SESSIONS = 64
         // hev opens an association per UDP flow; 8 saturated instantly on

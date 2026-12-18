@@ -191,6 +191,55 @@ object FilterLists {
     // Base is ~7.3MB, so 10MB leaves headroom and rejects Tracking.
     private const val MAX_CONTENT_LIST_BYTES = 10 * 1024 * 1024
     private const val MIN_VALID_RULES = 1_000
+    internal const val MAX_LINE_LENGTH = 16_384
+    private const val MAX_ADULT_REPORTS = 200
+    private const val MAX_REPORT_PATH = 512
+    private const val MAX_DOWNLOAD_MS = 5L * 60 * 1000
+    private const val MAX_REDIRECTS = 5
+
+    /**
+     * A redirect target is honoured only over HTTPS on the list's
+     * own host (each list's allowlist is its official source host);
+     * a compromised/misconfigured source cannot bounce the download
+     * to an arbitrary server. Returns the resolved URL or null.
+     */
+    internal fun allowedRedirect(fromUrl: String, location: String?): String? {
+        if (location.isNullOrBlank()) return null
+        val from = runCatching { URL(fromUrl) }.getOrNull() ?: return null
+        val next = runCatching { URL(from, location) }.getOrNull() ?: return null
+        return if (next.protocol == "https" && next.userInfo == null &&
+            next.host.equals(from.host, ignoreCase = true)
+        ) next.toString() else null
+    }
+
+    /**
+     * Counts lines that look like filter rules. An HTML error page
+     * served with HTTP 200 must not pass as a list, so markup lines
+     * never count.
+     */
+    internal fun countRuleLines(lines: Sequence<String>): Int =
+        lines.count { raw ->
+            val line = raw.trim()
+            line.isNotEmpty() && line.length <= MAX_LINE_LENGTH &&
+                !line.startsWith("!") && !line.startsWith("#") &&
+                !(line.startsWith("[") && line.endsWith("]")) &&
+                '<' !in line && '>' !in line
+        }
+
+    /**
+     * Download acceptance: at least [minRules] rules, and never a
+     * collapse versus the previous copy (truncated/corrupt source).
+     */
+    internal fun isAcceptableRuleCount(
+        parsedCount: Int,
+        previousCount: Int,
+        minRules: Int,
+    ): Boolean = parsedCount >= minRules &&
+        (previousCount <= 0 || parsedCount * 2 >= previousCount)
+    private val HOST_PATTERN = Regex(
+        "(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?" +
+            "(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+",
+    )
 
     /** Shared snapshot used by the VPN service; UI updates swap it live. */
     val holder = BlocklistHolder()
@@ -213,31 +262,47 @@ object FilterLists {
     // Pages the user reported via the in-page button (v0.8.4):
     // "host/path" patterns, stored locally only. A mixed host is
     // never blocked wholesale; only the reported page pattern is.
+    // Insertion-ordered for FIFO eviction at the cap below.
     @Volatile
-    private var adultReportedPages: Set<String> = emptySet()
+    private var adultReportedPages: List<String> = emptyList()
     @Volatile
     private var appContextRef: Context? = null
 
     fun reportAdultPage(host: String, path: String) {
-        val cleanHost = host.lowercase().removeSuffix(".")
+        val cleanHost = host.trim().lowercase().removeSuffix(".")
         val cleanPath = path.substringBefore('?').ifBlank { "/" }
-        if (cleanHost.isBlank() || !cleanPath.startsWith("/")) return
-        adultReportedPages = adultReportedPages + "$cleanHost$cleanPath"
+        // Validate shape before anything is stored (v0.9.0): a real
+        // hostname, a bounded absolute path with no controls/spaces.
+        if (!HOST_PATTERN.matches(cleanHost)) return
+        if (cleanPath.length > MAX_REPORT_PATH || !cleanPath.startsWith("/") ||
+            cleanPath.any { it <= ' ' || it == '\u007f' || it == '\\' }
+        ) return
+        val entry = "$cleanHost$cleanPath"
+        if (entry in adultReportedPages) return
+        // FIFO cap: oldest reports fall off, store can never grow
+        // unboundedly even if beacons are spammed.
+        adultReportedPages =
+            (adultReportedPages + entry).takeLast(MAX_ADULT_REPORTS)
         appContextRef?.let {
             prefs(it).edit()
-                .putStringSet("adult_reported_pages", adultReportedPages)
+                .putStringSet("adult_reported_pages", adultReportedPages.toSet())
                 .apply()
         }
     }
 
     fun isAdultReportedPage(host: String, path: String): Boolean {
-        if (isUserAllowed(host)) return false
+        val cleanHost = host.lowercase().removeSuffix(".")
+        if (isUserAllowed(cleanHost)) return false
         val cleanPath = path.substringBefore('?').ifBlank { "/" }
         return adultReportedPages.any { pattern ->
             val pHost = pattern.substringBefore('/')
             val pPath = pattern.substring(pHost.length)
-            (host == pHost || host.endsWith(".$pHost")) &&
-                cleanPath.startsWith(pPath)
+            // Segment-boundary match: reporting /watch must not
+            // block /watchtower; subpaths of the reported page do.
+            (cleanHost == pHost || cleanHost.endsWith(".$pHost")) &&
+                (cleanPath == pPath || cleanPath.startsWith(
+                    if (pPath.endsWith("/")) pPath else "$pPath/",
+                ))
         }
     }
 
@@ -639,9 +704,9 @@ object FilterLists {
             )
             userAllowedHosts = userAllowlist(context).toSet()
             appContextRef = context.applicationContext
-            adultReportedPages = prefs(context)
+            adultReportedPages = (prefs(context)
                 .getStringSet("adult_reported_pages", emptySet())
-                ?: emptySet()
+                ?: emptySet()).take(MAX_ADULT_REPORTS)
             Blocklist.merge(parts, userAllowlist(context) + PushAllowlist.DOMAINS)
         } catch (_: OutOfMemoryError) {
             AppLog.log(
@@ -750,19 +815,49 @@ object FilterLists {
         val target = listFile(context, id)
         val temp = File(target.parentFile, "${id.key}.tmp")
         var connection: HttpURLConnection? = null
+        val deadlineMs = System.currentTimeMillis() + MAX_DOWNLOAD_MS
         return try {
-            connection = (URL(id.url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "AG-Guard (Android filter list updater)")
-                p.getString("etag_${id.key}", null)?.let {
-                    setRequestProperty("If-None-Match", it)
+            // Manual redirects (v0.9.0): each hop must stay HTTPS on
+            // the list's own host; total time is deadline-bounded so
+            // a slow-drip source cannot hold the updater forever.
+            var currentUrl = id.url
+            var redirects = 0
+            while (true) {
+                check(System.currentTimeMillis() < deadlineMs) {
+                    "list download deadline"
                 }
-                p.getString("modified_${id.key}", null)?.let {
-                    setRequestProperty("If-Modified-Since", it)
+                connection = (URL(currentUrl).openConnection()
+                    as HttpURLConnection).apply {
+                    connectTimeout = 15_000
+                    readTimeout = 30_000
+                    instanceFollowRedirects = false
+                    setRequestProperty(
+                        "User-Agent", "AG-Guard (Android filter list updater)",
+                    )
+                    p.getString("etag_${id.key}", null)?.let {
+                        setRequestProperty("If-None-Match", it)
+                    }
+                    p.getString("modified_${id.key}", null)?.let {
+                        setRequestProperty("If-Modified-Since", it)
+                    }
                 }
+                val code = connection.responseCode
+                if (code !in 301..308 || code == 304) break
+                val next = allowedRedirect(
+                    currentUrl, connection.getHeaderField("Location"),
+                )
+                connection.disconnect()
+                connection = null
+                if (next == null || ++redirects > MAX_REDIRECTS) {
+                    AppLog.log(
+                        "FilterLists",
+                        "${id.key} rejected: redirect off allowlist",
+                    )
+                    return false
+                }
+                currentUrl = next
             }
+            val connection = connection!!
             when (connection.responseCode) {
                 HttpURLConnection.HTTP_NOT_MODIFIED -> {
                     if (!target.exists()) {
@@ -782,6 +877,9 @@ object FilterLists {
                         temp.outputStream().use { output ->
                             val buffer = ByteArray(32 * 1024)
                             while (true) {
+                                check(System.currentTimeMillis() < deadlineMs) {
+                                    "list download deadline"
+                                }
                                 val read = input.read(buffer)
                                 if (read < 0) break
                                 total += read
@@ -804,31 +902,20 @@ object FilterLists {
                     // updating together that alone blew the heap.
                     // Line count >= parsed-rule count, so the
                     // truncated-list ratio check below stays safe.
-                    val parsedCount = temp.bufferedReader().useLines { lines ->
-                        lines.count { raw ->
-                            val line = raw.trim()
-                            line.isNotEmpty() && !line.startsWith("!") &&
-                                !line.startsWith("#") &&
-                                !(line.startsWith("[") && line.endsWith("]"))
-                        }
-                    }
-                    if (parsedCount < if (id == FilterListId.LISTE_AR ||
+                    val parsedCount = temp.bufferedReader()
+                        .useLines { countRuleLines(it) }
+                    val minRules = if (id == FilterListId.LISTE_AR ||
                         id == FilterListId.BROWSING_SECURITY
-                    ) 50 else MIN_VALID_RULES) {
-                        AppLog.log(
-                            "FilterLists",
-                            "${id.key} rejected: only $parsedCount rules parsed",
-                        )
-                        temp.delete()
-                        return false
-                    }
+                    ) 50 else MIN_VALID_RULES
                     val previousCount = p.getInt("rules_${id.key}", 0)
-                    if (previousCount > 0 && parsedCount < previousCount / 2 &&
-                        target.length() <= MAX_CONTENT_LIST_BYTES
+                    if (!isAcceptableRuleCount(
+                            parsedCount, previousCount, minRules,
+                        )
                     ) {
                         AppLog.log(
                             "FilterLists",
-                            "${id.key} rejected: $parsedCount rules vs $previousCount before (truncated?)",
+                            "${id.key} rejected: $parsedCount rules " +
+                                "(min $minRules, previous $previousCount)",
                         )
                         temp.delete()
                         return false

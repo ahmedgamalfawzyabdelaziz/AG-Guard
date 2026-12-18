@@ -31,10 +31,37 @@ object Dns {
      * Compression pointers in the QNAME are rejected: they are not legal in
      * a query question section and accepting them invites parser abuse.
      */
-    fun parseQuery(packet: ByteArray, length: Int = packet.size): Query? {
+    fun parseQuery(packet: ByteArray, length: Int = packet.size): Query? =
+        parseQuestion(packet, length, expectResponse = false)
+
+    /**
+     * True only for a genuine response to [queryPacket]: QR=1, same
+     * transaction ID, and the question section echoed (name compared
+     * case-insensitively, same QTYPE/QCLASS). Anything else — a
+     * spoofed or stray datagram racing the real resolver — is
+     * dropped by the caller instead of being relayed to the app.
+     */
+    fun isValidResponse(
+        queryPacket: ByteArray,
+        response: ByteArray,
+        responseLength: Int = response.size,
+    ): Boolean {
+        val query = parseQuery(queryPacket) ?: return false
+        val answer = parseQuestion(response, responseLength, expectResponse = true)
+            ?: return false
+        return answer.id == query.id && answer.qname == query.qname &&
+            answer.qtype == query.qtype && answer.qclass == query.qclass
+    }
+
+    private fun parseQuestion(
+        packet: ByteArray,
+        length: Int,
+        expectResponse: Boolean,
+    ): Query? {
         if (length < 12 || length > packet.size) return null
         val flags = u16(packet, 2)
-        if (flags and 0x8000 != 0) return null // QR bit: this is a response
+        // QR bit must match the expected direction.
+        if ((flags and 0x8000 != 0) != expectResponse) return null
         val qdCount = u16(packet, 4)
         if (qdCount < 1) return null
 

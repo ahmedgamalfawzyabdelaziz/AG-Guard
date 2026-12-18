@@ -57,6 +57,7 @@ beacon('adultGuardRan');
 // Blur media before first paint until the page passes, so the
 // poster/thumbnail of a page that will be blocked never shows.
 var style=document.createElement('style');
+try{style.nonce=document.currentScript.nonce;}catch(e){}
 style.textContent='video,img{filter:blur(28px)!important}';
 (document.head||document.documentElement).appendChild(style);
 function unblur(){try{style.remove();}catch(e){}}
@@ -134,7 +135,7 @@ btnHost.style.cssText='position:fixed!important;bottom:16px!important;'+
 'box-shadow:0 2px 12px rgba(0,0,0,.5)!important';
 btnHost.onclick=function(ev){try{ev.preventDefault();ev.stopPropagation();}catch(e){}
 try{var i=new Image();
-i.src='/.ag-guard/popup?m=adultReport&h='+
+i.src='/.ag-guard/popup?m=adultReport&n=__AG_REPORT_NONCE__&h='+
 encodeURIComponent(location.hostname)+'&p='+
 encodeURIComponent(location.pathname);}catch(e){}
 btnHost.textContent='\u062a\u0645 \u0627\u0644\u062d\u062c\u0628';setTimeout(block,400);};
