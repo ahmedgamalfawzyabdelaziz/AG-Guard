@@ -26,7 +26,7 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
  * allowlist wins: the guard is never injected there.
  */
 object AdultPageGuard {
-    const val VERSION = 2
+    const val VERSION = 3
 
     val JS: String = """
 <script>(function(){try{
@@ -35,7 +35,9 @@ var STRONG=['porn','xxx','hentai','onlyfans','pornstar','blowjob',
 'creampie','camgirl','sex video','adult video','adult movie',
 'nude video','naked video','erotic video','hardcore','milf',
 'اباحي','بورن','سكس','فيديو جنسي','مقطع جنسي','فيلم جنسي',
-'مقاطع ساخنه','فيديو ساخن','عاريات','نيك','شرموطه','قحبه'];
+'مقاطع ساخنه','فيديو ساخن','عاريات','نيك','شرموطه','قحبه',
+'فضيحه جنسيه','تسريب جنسي','مقطع مخل','فيديو مخل','محتوى مخل',
+'رقص عاري','تعري','اغتصاب','تحرش جنسي','علاقه جنسيه'];
 var MEDIUM=['nude','naked','erotic','adult','sex','fetish','bdsm',
 'عاري','عاريه','جنسي','للبالغين','ساخن','+18','18+'];
 function norm(s){return String(s||'').toLowerCase()
@@ -73,6 +75,12 @@ try{var im=document.querySelectorAll('img[alt],img[title]');
 for(var n=0;n<im.length&&n<40;n++)
 parts.push((im[n].getAttribute('alt')||'')+' '+
 (im[n].getAttribute('title')||''));}catch(e){}
+try{if(document.body)parts.push(
+(document.body.innerText||'').slice(0,6000));}catch(e){}
+try{var as=document.querySelectorAll('a[title],a[href]');
+for(var q=0;q<as.length&&q<60;q++)
+parts.push((as[q].getAttribute('title')||'')+' '+
+(as[q].textContent||'').slice(0,120));}catch(e){}
 var text=norm(parts.join(' ')),i,medium=0;
 for(i=0;i<STRONG.length;i++)
 if(text.indexOf(norm(STRONG[i]))>=0)return true;
@@ -99,9 +107,13 @@ d.innerHTML='<h2>تم حجب هذا المحتوى</h2>'+
 'You can change this in Settings.</p>';
 (document.body||document.documentElement).appendChild(d);
 try{document.documentElement.style.overflow='hidden';}catch(e){}}
+var cleanChecks=0;
+function reblur(){passed=false;cleanChecks=0;
+try{(document.head||document.documentElement).appendChild(style);}
+catch(e){}}
 function check(){try{if(signals()){block();return true;}
-if(!passed&&(document.readyState==='interactive'||
-document.readyState==='complete')){passed=true;unblur();}
+if(!passed&&document.readyState==='complete'&&++cleanChecks>=2){
+passed=true;unblur();}
 return false;}catch(e){return false;}}
 check();
 document.addEventListener('DOMContentLoaded',check);
@@ -112,10 +124,21 @@ addEventListener('pageshow',function(e){
 if(e.persisted){beacon('bfcacheRecheck');
 try{document.documentElement.style.visibility='hidden';}catch(err){}
 location.reload();return;}
-check();});
-addEventListener('popstate',function(){passed=false;check();});
+reblur();check();setTimeout(check,800);});
+addEventListener('popstate',function(){reblur();
+setTimeout(check,300);setTimeout(check,1200);});
+try{['pushState','replaceState'].forEach(function(k){
+var orig=history[k];history[k]=function(){
+var r=orig.apply(this,arguments);reblur();
+setTimeout(check,300);setTimeout(check,1200);return r;};});}catch(e){}
+try{new MutationObserver(function(){if(!done)check();})
+.observe(document.querySelector('title')||document.documentElement,
+{childList:true,subtree:true,characterData:true});}catch(e){}
+document.addEventListener('visibilitychange',function(){
+if(!document.hidden&&!done){reblur();check();
+setTimeout(check,800);}});
 var tries=0,iv=setInterval(function(){check();
-if(done||++tries>=8)clearInterval(iv);},1500);
+if(done||++tries>=16)clearInterval(iv);},1500);
 }catch(e){}})();</script>
 """.trim()
 }

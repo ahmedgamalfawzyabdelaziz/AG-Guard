@@ -87,6 +87,7 @@ class MitmEngine(
     private val onInjected: (scriptlet: Boolean, cosmetic: Boolean, guard: Boolean) -> Unit =
         { _, _, _ -> },
     private val onDocumentSeen: (isFrame: Boolean) -> Unit = {},
+    private val onAdultGuardInjected: () -> Unit = {},
     private val onPopupBlocked: (mechanism: String, host: String?) -> Unit = { _, _ -> },
     private val onBlocked: (String) -> Unit = {},
     private val onAllowed: (inspected: Boolean) -> Unit = {},
@@ -516,7 +517,10 @@ class MitmEngine(
                 } finally {
                     injectPermits.release()
                 }
-                if (ok) onInjected(scriptlets.isNotEmpty(), cosmetic.isNotEmpty(), popupGuard)
+                if (ok) {
+                        onInjected(scriptlets.isNotEmpty(), cosmetic.isNotEmpty(), popupGuard)
+                        if (adultGuard) onAdultGuardInjected()
+                    }
                 ok
             } else {
                 clientOutput.write(HtmlInject.stripAltSvc(finalResponse.raw))

@@ -35,5 +35,16 @@ class AdultPageGuardTest {
         assertTrue(js.contains("bfcacheRecheck"))
         assertTrue(js.contains("e.persisted"))
         assertTrue(js.contains("popstate"))
+        // v3 (v0.8.0): on device adultPage stayed 0 with the
+        // toggle on — signals were read too early (unblur at
+        // interactive) and only from head metadata. Now body/link
+        // text is scanned, unblur needs load + two clean checks,
+        // and SPA/back/visibility returns re-blur and recheck.
+        assertTrue(AdultPageGuard.VERSION >= 3)
+        assertTrue(js.contains("document.body.innerText"))
+        assertTrue(js.contains("cleanChecks>=2"))
+        assertTrue(js.contains("pushState"))
+        assertTrue(js.contains("visibilitychange"))
+        assertTrue(js.contains("MutationObserver"))
     }
 }

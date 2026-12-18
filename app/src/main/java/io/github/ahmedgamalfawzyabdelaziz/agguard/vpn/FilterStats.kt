@@ -73,6 +73,8 @@ object FilterStats {
         val handlerDropped: Long = 0,
         /** Adult pages covered by the page-level guard (v0.7.9). */
         val adultPage: Long = 0,
+        /** Adult-guard injections into documents (v0.8.0). */
+        val adultGuardInjections: Long = 0,
         /** bfcache restores forced to reload for recheck (v0.7.9). */
         val bfcacheRecheck: Long = 0,
         /** play() retries after rejection/not-ready (v0.7.9). */
@@ -268,6 +270,12 @@ object FilterStats {
 
     fun guardInjected() {
         _state.update { it.copy(guardInjections = it.guardInjections + 1) }
+    }
+
+    fun adultGuardInjected() {
+        _state.update {
+            it.copy(adultGuardInjections = it.adultGuardInjections + 1)
+        }
     }
 
     fun documentSeen(isFrame: Boolean = false) {
