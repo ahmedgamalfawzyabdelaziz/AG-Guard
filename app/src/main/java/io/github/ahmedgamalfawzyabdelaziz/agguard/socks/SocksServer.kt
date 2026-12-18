@@ -231,6 +231,7 @@ class SocksServer(
             if (guard) FilterStats.guardInjected()
         },
         onDocumentSeen = { isFrame -> FilterStats.documentSeen(isFrame) },
+        onAdultGuardInjected = { FilterStats.adultGuardInjected() },
         onPopupBlocked = { mechanism, host ->
             FilterStats.popupBlocked(mechanism, host)
         },
