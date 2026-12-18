@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ahmedgamalfawzyabdelaziz.agguard.R
@@ -38,6 +41,7 @@ fun DashboardScreen(
 
     Column(
         modifier = Modifier
+            .screenContent()
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp),
@@ -47,6 +51,18 @@ fun DashboardScreen(
             text = stringResource(R.string.nav_dashboard),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.dash_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        StatusRow(
+            text = stringResource(
+                if (stats.running) R.string.status_running else R.string.status_stopped,
+            ),
+            ok = stats.running,
         )
 
         SectionCard(title = stringResource(R.string.dash_blocked_ratio)) {
@@ -58,6 +74,10 @@ fun DashboardScreen(
                 RatioRing(
                     fraction = blockedFraction,
                     centerText = formatPercent(blockedFraction),
+                    contentDescription = stringResource(
+                        R.string.dash_ring_description,
+                        formatPercent(blockedFraction),
+                    ),
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -94,28 +114,20 @@ fun DashboardScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = { FilterStats.resetSavedBytes() }) {
+            TextButton(
+                onClick = { FilterStats.resetSavedBytes() },
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(text = stringResource(R.string.dash_data_saved_reset))
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            StatTile(
-                label = stringResource(R.string.dash_dns_section),
-                value = formatCount(stats.blockedDns + stats.allowedDns),
-                modifier = Modifier.weight(1f),
+        SectionCard(title = stringResource(R.string.dash_traffic_section)) {
+            Text(
+                text = stringResource(R.string.dash_dns_section),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
             )
-            StatTile(
-                label = stringResource(R.string.dash_tcp_section),
-                value = formatCount(stats.blockedTcp + stats.allowedTcp),
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        SectionCard(title = stringResource(R.string.dash_dns_section)) {
             ValueRow(
                 label = stringResource(R.string.label_blocked),
                 value = formatCount(stats.blockedDns),
@@ -124,9 +136,12 @@ fun DashboardScreen(
                 label = stringResource(R.string.label_allowed),
                 value = formatCount(stats.allowedDns),
             )
-        }
-
-        SectionCard(title = stringResource(R.string.dash_tcp_section)) {
+            HorizontalDivider()
+            Text(
+                text = stringResource(R.string.dash_tcp_section),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
             ValueRow(
                 label = stringResource(R.string.label_blocked),
                 value = formatCount(stats.blockedTcp),

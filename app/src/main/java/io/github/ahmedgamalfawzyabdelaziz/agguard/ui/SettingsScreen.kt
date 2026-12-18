@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -34,6 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -89,6 +94,7 @@ fun SettingsScreen(
 
     Column(
         modifier = Modifier
+            .screenContent()
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 20.dp),
@@ -98,91 +104,223 @@ fun SettingsScreen(
             text = stringResource(R.string.nav_settings),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.settings_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        // ------------------------------------------------------ appearance
-        SectionCard(title = stringResource(R.string.settings_appearance_section)) {
-            Text(
-                text = stringResource(R.string.settings_language),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = settings.language == AppLanguage.ARABIC,
-                    onClick = {
-                        onSettingsChange(settings.copy(language = AppLanguage.ARABIC))
-                    },
-                    label = { Text(stringResource(R.string.language_arabic)) },
-                )
-                FilterChip(
-                    selected = settings.language == AppLanguage.ENGLISH,
-                    onClick = {
-                        onSettingsChange(settings.copy(language = AppLanguage.ENGLISH))
-                    },
-                    label = { Text(stringResource(R.string.language_english)) },
-                )
-            }
-
-            Text(
-                text = stringResource(R.string.settings_theme),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val themeOptions = listOf(
-                    ThemeMode.SYSTEM to R.string.theme_system,
-                    ThemeMode.LIGHT to R.string.theme_light,
-                    ThemeMode.DARK to R.string.theme_dark,
-                    ThemeMode.AMOLED to R.string.theme_amoled,
-                )
-                themeOptions.forEach { (mode, labelRes) ->
-                    FilterChip(
-                        selected = settings.themeMode == mode,
-                        onClick = { onSettingsChange(settings.copy(themeMode = mode)) },
-                        label = { Text(stringResource(labelRes)) },
-                    )
-                }
-            }
-
+        // -------------------------------------------------- filter lists
+        SectionCard(
+            title = stringResource(R.string.settings_lists_section),
+            subtitle = stringResource(R.string.settings_protection_sub),
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .semantics(mergeDescendants = true) {}
+                    .toggleable(
+                        value = settings.blockPopups,
+                        role = Role.Switch,
+                        onValueChange = {
+                            onSettingsChange(settings.copy(blockPopups = it))
+                        },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.settings_dynamic_color),
+                        text = stringResource(R.string.settings_popups_title),
                         style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = stringResource(
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                R.string.settings_dynamic_color_sub
-                            } else {
-                                R.string.settings_dynamic_unavailable
-                            },
-                        ),
+                        text = stringResource(R.string.settings_popups_sub),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(
-                    checked = settings.dynamicColor,
-                    onCheckedChange = { enabled ->
-                        onSettingsChange(settings.copy(dynamicColor = enabled))
-                    },
-                    enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                Switch(checked = settings.blockPopups, onCheckedChange = null)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .semantics(mergeDescendants = true) {}
+                    .toggleable(
+                        value = settings.blockQuic,
+                        role = Role.Switch,
+                        onValueChange = {
+                            onSettingsChange(settings.copy(blockQuic = it))
+                        },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_quic_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_quic_sub),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = settings.blockQuic, onCheckedChange = null)
+            }
+            val categories = listOf(
+                R.string.settings_cat_ads to setOf(
+                    FilterListId.ADGUARD_BASE, FilterListId.LISTE_AR,
+                    FilterListId.HAGEZI_POPUPADS,
+                ),
+                R.string.settings_cat_annoyances to setOf(
+                    FilterListId.ADGUARD_POPUPS, FilterListId.ADGUARD_COOKIE,
+                    FilterListId.ADGUARD_MOBILE_BANNERS,
+                    FilterListId.ADGUARD_WIDGETS,
+                    FilterListId.ADGUARD_OTHER_ANNOYANCES,
+                    FilterListId.ADGUARD_SOCIAL,
+                ),
+                R.string.settings_cat_tracking to setOf(
+                    FilterListId.ADGUARD_TRACKING,
+                ),
+                R.string.settings_cat_dns to setOf(
+                    FilterListId.ADGUARD_DNS, FilterListId.STEVENBLACK,
+                ),
+                R.string.settings_cat_security to setOf(
+                    FilterListId.BROWSING_SECURITY,
+                ),
+            )
+            categories.forEach { (titleRes, ids) ->
+                Text(
+                    text = stringResource(titleRes),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                 )
+                if (titleRes == R.string.settings_cat_dns) {
+                    Text(
+                        text = stringResource(R.string.settings_dns_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                filterLists.filter { it.id in ids }.forEach { status ->
+                    FilterListRow(status = status, onToggle = onListToggle)
+                }
+            }
+            Button(
+                onClick = onUpdateLists,
+                enabled = !listsUpdating,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) {
+                if (listsUpdating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Text(
+                        text = "  " + stringResource(R.string.settings_lists_updating),
+                    )
+                } else {
+                    Text(stringResource(R.string.settings_lists_update_now))
+                }
+            }
+            if (listsUpdating) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Text(
+                    text = stringResource(R.string.settings_lists_updating_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_allowlist_title),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.settings_allowlist_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            var allowlistInput by remember { mutableStateOf("") }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = allowlistInput,
+                    onValueChange = { allowlistInput = it },
+                    label = { Text(stringResource(R.string.settings_allowlist_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    modifier = Modifier.heightIn(min = 52.dp),
+                    onClick = {
+                        if (allowlistInput.isNotBlank()) {
+                            onAddAllowlist(allowlistInput)
+                            allowlistInput = ""
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_allowlist_add))
+                }
+            }
+            userAllowlist.forEach { domain ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = ltr(domain),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = { onRemoveAllowlist(domain) },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(stringResource(R.string.settings_allowlist_remove))
+                    }
+                }
             }
         }
 
+
+        // ---------------------------------------------------- family safety
+        SectionCard(
+            title = stringResource(R.string.settings_cat_family),
+            subtitle = stringResource(R.string.settings_family_sub),
+        ) {
+            filterLists.filter { it.id == FilterListId.HAGEZI_NSFW }
+                .forEach { status ->
+                    FilterListRow(status = status, onToggle = onListToggle)
+                }
+        }
+
         // ------------------------------------------------- HTTPS inspection
-        SectionCard(title = stringResource(R.string.settings_https_section)) {
+        SectionCard(
+            title = stringResource(R.string.settings_https_section),
+            subtitle = stringResource(R.string.settings_https_section_sub),
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .semantics(mergeDescendants = true) {}
+                    .toggleable(
+                        value = caStatus?.inspectionEnabled ?: true,
+                        role = Role.Switch,
+                        onValueChange = onInspectionToggle,
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -198,7 +336,7 @@ fun SettingsScreen(
                 }
                 Switch(
                     checked = caStatus?.inspectionEnabled ?: true,
-                    onCheckedChange = onInspectionToggle,
+                    onCheckedChange = null,
                 )
             }
             Text(
@@ -209,7 +347,7 @@ fun SettingsScreen(
             if (caStatus?.inspectionEnabled == true) {
                 OutlinedButton(
                     onClick = { onInspectionToggle(false) },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
                     Text(stringResource(R.string.settings_disable_inspection_now))
                 }
@@ -217,7 +355,10 @@ fun SettingsScreen(
         }
 
         // ------------------------------------------------------------ CA
-        SectionCard(title = stringResource(R.string.ca_section)) {
+        SectionCard(
+            title = stringResource(R.string.ca_section),
+            subtitle = stringResource(R.string.ca_section_sub),
+        ) {
             if (caStatus == null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -303,7 +444,7 @@ fun SettingsScreen(
                     Button(
                         onClick = onGenerateCa,
                         enabled = !caBusy,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
                         Text(stringResource(R.string.ca_generate))
                     }
@@ -311,20 +452,20 @@ fun SettingsScreen(
                     Button(
                         onClick = onInstallCa,
                         enabled = !caBusy,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
                         Text(stringResource(R.string.ca_install))
                     }
                     OutlinedButton(
                         onClick = onExportPem,
                         enabled = !caBusy,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
                         Text(stringResource(R.string.ca_export_pem))
                     }
                     OutlinedButton(
                         onClick = onOpenSecuritySettings,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
                         Text(stringResource(R.string.ca_open_security_settings))
                     }
@@ -335,14 +476,14 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = { showRegenerateDialog = true },
                             enabled = !caBusy,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                         ) {
                             Text(stringResource(R.string.ca_regenerate))
                         }
                         OutlinedButton(
                             onClick = { showDeleteDialog = true },
                             enabled = !caBusy,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).heightIn(min = 52.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.ca_delete),
@@ -354,228 +495,12 @@ fun SettingsScreen(
                 OutlinedButton(
                     onClick = onRefreshCa,
                     enabled = !caBusy,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
                     Text(stringResource(R.string.ca_refresh_status))
                 }
             }
         }
-
-        // -------------------------------------------------- filter lists
-        SectionCard(title = stringResource(R.string.settings_lists_section)) {
-            Text(
-                text = stringResource(R.string.settings_lists_sub),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_popups_title),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_popups_sub),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = settings.blockPopups,
-                    onCheckedChange = {
-                        onSettingsChange(settings.copy(blockPopups = it))
-                    },
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_quic_title),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_quic_sub),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = settings.blockQuic,
-                    onCheckedChange = {
-                        onSettingsChange(settings.copy(blockQuic = it))
-                    },
-                )
-            }
-            val categories = listOf(
-                R.string.settings_cat_ads to setOf(
-                    FilterListId.ADGUARD_BASE, FilterListId.LISTE_AR,
-                    FilterListId.HAGEZI_POPUPADS,
-                ),
-                R.string.settings_cat_annoyances to setOf(
-                    FilterListId.ADGUARD_POPUPS, FilterListId.ADGUARD_COOKIE,
-                    FilterListId.ADGUARD_MOBILE_BANNERS,
-                    FilterListId.ADGUARD_WIDGETS,
-                    FilterListId.ADGUARD_OTHER_ANNOYANCES,
-                    FilterListId.ADGUARD_SOCIAL,
-                ),
-                R.string.settings_cat_tracking to setOf(
-                    FilterListId.ADGUARD_TRACKING,
-                ),
-                R.string.settings_cat_dns to setOf(
-                    FilterListId.ADGUARD_DNS, FilterListId.STEVENBLACK,
-                ),
-                R.string.settings_cat_security to setOf(
-                    FilterListId.BROWSING_SECURITY,
-                ),
-                R.string.settings_cat_family to setOf(
-                    FilterListId.HAGEZI_NSFW,
-                ),
-            )
-            categories.forEach { (titleRes, ids) ->
-                Text(
-                    text = stringResource(titleRes),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (titleRes == R.string.settings_cat_dns) {
-                    Text(
-                        text = stringResource(R.string.settings_dns_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                filterLists.filter { it.id in ids }.forEach { status ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (status.id == FilterListId.HAGEZI_NSFW) {
-                                stringResource(R.string.settings_adult_title)
-                            } else {
-                                ltr(status.id.displayName)
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = if (status.downloaded) {
-                                stringResource(
-                                    R.string.settings_list_status,
-                                    ltr(status.ruleCount.toString()),
-                                    ltr(
-                                        DateFormat.getDateTimeInstance(
-                                            DateFormat.MEDIUM,
-                                            DateFormat.SHORT,
-                                        ).format(Date(status.lastUpdatedEpochMs)),
-                                    ),
-                                )
-                            } else {
-                                stringResource(R.string.settings_list_not_downloaded)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (status.id.key in FilterLists.degradedLists) {
-                            Text(
-                                text = stringResource(R.string.settings_list_degraded),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                    Switch(
-                        checked = status.enabled,
-                        onCheckedChange = { onListToggle(status.id, it) },
-                    )
-                }
-                }
-            }
-            Button(
-                onClick = onUpdateLists,
-                enabled = !listsUpdating,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (listsUpdating) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Text(
-                        text = "  " + stringResource(R.string.settings_lists_updating),
-                    )
-                } else {
-                    Text(stringResource(R.string.settings_lists_update_now))
-                }
-            }
-            if (listsUpdating) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Text(
-                    text = stringResource(R.string.settings_lists_updating_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                text = stringResource(R.string.settings_allowlist_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = stringResource(R.string.settings_allowlist_sub),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            var allowlistInput by remember { mutableStateOf("") }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = allowlistInput,
-                    onValueChange = { allowlistInput = it },
-                    label = { Text(stringResource(R.string.settings_allowlist_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                )
-                Button(
-                    onClick = {
-                        if (allowlistInput.isNotBlank()) {
-                            onAddAllowlist(allowlistInput)
-                            allowlistInput = ""
-                        }
-                    },
-                ) {
-                    Text(stringResource(R.string.settings_allowlist_add))
-                }
-            }
-            userAllowlist.forEach { domain ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = ltr(domain),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = { onRemoveAllowlist(domain) }) {
-                        Text(stringResource(R.string.settings_allowlist_remove))
-                    }
-                }
-            }
-        }
-
 
         // --------------------------------------- split tunneling (Phase 4)
         SectionCard(title = stringResource(R.string.settings_bypass_section)) {
@@ -635,8 +560,18 @@ fun SettingsScreen(
                 // Bounded rendering: the full launcher list can be long;
                 // excluded apps sort first and search narrows the rest.
                 filtered.take(MAX_BYPASS_ROWS).forEach { app ->
+                    val excluded = app.packageName in excludedPackages
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 60.dp)
+                            .semantics(mergeDescendants = true) {}
+                            .toggleable(
+                                value = excluded,
+                                role = Role.Switch,
+                                onValueChange = { onBypassToggle(app.packageName, it) },
+                            )
+                            .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -651,11 +586,24 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            Text(
+                                text = stringResource(
+                                    if (excluded) {
+                                        R.string.settings_excluded_on
+                                    } else {
+                                        R.string.settings_excluded_off
+                                    },
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (excluded) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
                         }
-                        Switch(
-                            checked = app.packageName in excludedPackages,
-                            onCheckedChange = { onBypassToggle(app.packageName, it) },
-                        )
+                        Switch(checked = excluded, onCheckedChange = null)
                     }
                 }
                 if (filtered.size > MAX_BYPASS_ROWS) {
@@ -672,9 +620,22 @@ fun SettingsScreen(
         }
 
         // ------------------------------------------------- start on boot
-        SectionCard(title = stringResource(R.string.settings_boot_section)) {
+        SectionCard(
+            title = stringResource(R.string.settings_boot_section),
+            subtitle = stringResource(R.string.settings_boot_sub),
+        ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .semantics(mergeDescendants = true) {}
+                    .toggleable(
+                        value = settings.startOnBoot,
+                        role = Role.Switch,
+                        onValueChange = {
+                            onSettingsChange(settings.copy(startOnBoot = it))
+                        },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -689,10 +650,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(
-                    checked = settings.startOnBoot,
-                    onCheckedChange = { onSettingsChange(settings.copy(startOnBoot = it)) },
-                )
+                Switch(checked = settings.startOnBoot, onCheckedChange = null)
             }
             Text(
                 text = stringResource(R.string.settings_always_on_title),
@@ -706,7 +664,7 @@ fun SettingsScreen(
             )
             OutlinedButton(
                 onClick = onOpenVpnSettings,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) {
                 Text(stringResource(R.string.settings_open_vpn_settings))
             }
@@ -722,14 +680,109 @@ fun SettingsScreen(
             )
             OutlinedButton(
                 onClick = onOpenAppSettings,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) {
                 Text(stringResource(R.string.settings_open_app_settings))
             }
         }
 
+        // ------------------------------------------------------ appearance
+        SectionCard(
+            title = stringResource(R.string.settings_appearance_section),
+            subtitle = stringResource(R.string.settings_appearance_sub),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_language),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    selected = settings.language == AppLanguage.ARABIC,
+                    onClick = {
+                        onSettingsChange(settings.copy(language = AppLanguage.ARABIC))
+                    },
+                    label = { Text(stringResource(R.string.language_arabic)) },
+                )
+                FilterChip(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    selected = settings.language == AppLanguage.ENGLISH,
+                    onClick = {
+                        onSettingsChange(settings.copy(language = AppLanguage.ENGLISH))
+                    },
+                    label = { Text(stringResource(R.string.language_english)) },
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.settings_theme),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val themeOptions = listOf(
+                    ThemeMode.SYSTEM to R.string.theme_system,
+                    ThemeMode.LIGHT to R.string.theme_light,
+                    ThemeMode.DARK to R.string.theme_dark,
+                    ThemeMode.AMOLED to R.string.theme_amoled,
+                )
+                themeOptions.forEach { (mode, labelRes) ->
+                    FilterChip(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                        selected = settings.themeMode == mode,
+                        onClick = { onSettingsChange(settings.copy(themeMode = mode)) },
+                        label = { Text(stringResource(labelRes)) },
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .semantics(mergeDescendants = true) {}
+                    .toggleable(
+                        value = settings.dynamicColor,
+                        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                        role = Role.Switch,
+                        onValueChange = { enabled ->
+                            onSettingsChange(settings.copy(dynamicColor = enabled))
+                        },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_dynamic_color),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                R.string.settings_dynamic_color_sub
+                            } else {
+                                R.string.settings_dynamic_unavailable
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.dynamicColor,
+                    onCheckedChange = null,
+                    enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                )
+            }
+        }
+
         // ------------------------------------------------------- app update
-        SectionCard(title = stringResource(R.string.settings_update_section)) {
+        SectionCard(
+            title = stringResource(R.string.settings_update_section),
+            subtitle = stringResource(R.string.settings_update_sub),
+        ) {
             val ctx = LocalContext.current
             val scope = rememberCoroutineScope()
             var status by remember { mutableStateOf<String?>(null) }
@@ -740,6 +793,14 @@ fun SettingsScreen(
                 runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
                     .getOrNull() ?: "0"
             }
+            Text(
+                text = stringResource(
+                    R.string.settings_current_version,
+                    ltr(currentVersion),
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
             val checking = stringResource(R.string.settings_update_checking)
             val latest = stringResource(R.string.settings_update_latest)
             val failed = stringResource(R.string.settings_update_failed)
@@ -765,7 +826,20 @@ fun SettingsScreen(
                     }
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .semantics(mergeDescendants = true) {}
+                    .toggleable(
+                        value = settings.autoUpdateCheck,
+                        role = Role.Switch,
+                        onValueChange = {
+                            onSettingsChange(settings.copy(autoUpdateCheck = it))
+                        },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.settings_update_auto),
                         style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
@@ -773,15 +847,14 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(checked = settings.autoUpdateCheck,
-                    onCheckedChange = { onSettingsChange(settings.copy(autoUpdateCheck = it)) })
+                Switch(checked = settings.autoUpdateCheck, onCheckedChange = null)
             }
             if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             available?.let { info ->
                 Text(stringResource(R.string.settings_update_available, ltr(info.version)),
                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                Button(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), onClick = {
                     if (!AppUpdater.canInstall(ctx)) { needPermission = true; return@Button }
                     busy = true; status = downloading
                     scope.launch {
@@ -795,11 +868,11 @@ fun SettingsScreen(
             if (needPermission) {
                 Text(stringResource(R.string.settings_update_unknown_sources),
                     style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                OutlinedButton(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), onClick = {
                     runCatching { ctx.startActivity(AppUpdater.unknownSourcesIntent(ctx)) }
                 }) { Text(stringResource(R.string.settings_update_open_settings)) }
             }
-            OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(),
+            OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 onClick = { check() }) {
                 Text(stringResource(R.string.settings_update_check))
             }
@@ -815,9 +888,14 @@ fun SettingsScreen(
                 }.getOrNull() ?: "?"
             }
             Text(
-                text = stringResource(R.string.settings_version, ltr(version)),
+                text = stringResource(R.string.settings_current_version, ltr(version)),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.settings_about_privacy),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = stringResource(R.string.settings_about_text),
@@ -875,6 +953,47 @@ fun SettingsScreen(
             },
         )
     }
+}
+
+/** One filter-list toggle row (protection categories + family safety). */
+@Composable
+private fun FilterListRow(
+    status: FilterListStatus,
+    onToggle: (FilterListId, Boolean) -> Unit,
+) {
+    val title = if (status.id == FilterListId.HAGEZI_NSFW) {
+        stringResource(R.string.settings_adult_title)
+    } else {
+        ltr(status.id.displayName)
+    }
+    val subtitle = buildString {
+        append(
+            if (status.downloaded) {
+                stringResource(
+                    R.string.settings_list_status,
+                    ltr(status.ruleCount.toString()),
+                    ltr(
+                        DateFormat.getDateTimeInstance(
+                            DateFormat.MEDIUM,
+                            DateFormat.SHORT,
+                        ).format(Date(status.lastUpdatedEpochMs)),
+                    ),
+                )
+            } else {
+                stringResource(R.string.settings_list_not_downloaded)
+            },
+        )
+        if (status.id.key in FilterLists.degradedLists) {
+            append("\n")
+            append(stringResource(R.string.settings_list_degraded))
+        }
+    }
+    SettingSwitchRow(
+        title = title,
+        subtitle = subtitle,
+        checked = status.enabled,
+        onCheckedChange = { onToggle(status.id, it) },
+    )
 }
 
 private const val MAX_BYPASS_ROWS = 60

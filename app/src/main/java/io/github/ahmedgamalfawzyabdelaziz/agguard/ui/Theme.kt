@@ -2,7 +2,10 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.ui
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -10,6 +13,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 // Fallback palette (used below Android 12, or when dynamic color is off):
 // a calm teal/green identity that matches the shield launcher icon family.
@@ -35,6 +42,12 @@ private val LightColors = lightColorScheme(
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
     outline = Color(0xFF6F7B76),
+    outlineVariant = Color(0xFFB9C6C0),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF0F5F2),
+    surfaceContainer = Color(0xFFE8F0EC),
+    surfaceContainerHigh = Color(0xFFE0EAE5),
+    surfaceContainerHighest = Color(0xFFD8E4DE),
 )
 
 private val DarkColors = darkColorScheme(
@@ -59,6 +72,12 @@ private val DarkColors = darkColorScheme(
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
     outline = Color(0xFF8A968F),
+    outlineVariant = Color(0xFF3E4A45),
+    surfaceContainerLowest = Color(0xFF090F0D),
+    surfaceContainerLow = Color(0xFF131B18),
+    surfaceContainer = Color(0xFF18211D),
+    surfaceContainerHigh = Color(0xFF1F2A25),
+    surfaceContainerHighest = Color(0xFF27332D),
 )
 
 /**
@@ -105,5 +124,46 @@ fun AgGuardTheme(settings: UiSettings, content: @Composable () -> Unit) {
             outlineVariant = Color(0xFF2E2E2E),
         )
     }
-    MaterialTheme(colorScheme = colors, content = content)
+    MaterialTheme(
+        colorScheme = colors,
+        shapes = AgGuardShapes,
+        typography = AgGuardTypography,
+        content = content,
+    )
 }
+
+// Soft, consistent corners across cards, buttons and fields.
+private val AgGuardShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
+
+// Slightly roomier line heights: Arabic text and plain-language
+// explanations stay readable at large system font scales.
+private val AgGuardTypography = Typography(
+    headlineMedium = TextStyle(
+        fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold,
+    ),
+    headlineSmall = TextStyle(
+        fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold,
+    ),
+    titleLarge = TextStyle(
+        fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold,
+    ),
+    titleMedium = TextStyle(
+        fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
+    ),
+    titleSmall = TextStyle(
+        fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
+    ),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 19.sp),
+    labelLarge = TextStyle(
+        fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
+    ),
+    labelMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+)

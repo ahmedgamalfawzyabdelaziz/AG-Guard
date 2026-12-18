@@ -2,16 +2,20 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,6 +25,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
@@ -43,10 +52,66 @@ fun formatCount(value: Int): String = formatCount(value.toLong())
 fun formatPercent(fraction: Float): String =
     ltr("${(fraction.coerceIn(0f, 1f) * 100).roundToInt()}%")
 
+/** Cap content width on tablets/foldables; phones are unaffected. */
+fun Modifier.screenContent(): Modifier = this.widthIn(max = 680.dp)
+
+/**
+ * One settings toggle as a full-width row: the whole row (not just the
+ * switch) is the touch target and a single switch node for screen
+ * readers, so title + explanation + state are read together.
+ */
+@Composable
+fun SettingSwitchRow(
+    title: String,
+    subtitle: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .semantics(mergeDescendants = true) {}
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            )
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        // The row owns the toggle semantics; the switch is visual only.
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
 @Composable
 fun SectionCard(
     title: String,
     modifier: Modifier = Modifier,
+    subtitle: String? = null,
     content: @Composable () -> Unit,
 ) {
     Card(
@@ -57,14 +122,22 @@ fun SectionCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
             )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             content()
         }
     }
@@ -73,7 +146,9 @@ fun SectionCard(
 @Composable
 fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
     Card(
-        modifier = modifier,
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = "$label: $value"
+        },
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
@@ -82,9 +157,10 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 76.dp)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 text = value,
@@ -104,11 +180,18 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
 @Composable
 fun ValueRow(label: String, value: String) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 36.dp)
+            .clearAndSetSemantics { contentDescription = "$label: $value" },
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
@@ -121,8 +204,11 @@ fun ValueRow(label: String, value: String) {
 @Composable
 fun StatusRow(text: String, ok: Boolean) {
     Row(
+        modifier = Modifier
+            .heightIn(min = 32.dp)
+            .clearAndSetSemantics { contentDescription = text },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         val dotColor = if (ok) {
             MaterialTheme.colorScheme.primary
@@ -141,10 +227,28 @@ fun StatusRow(text: String, ok: Boolean) {
  * keeping the APK and runtime footprint minimal.
  */
 @Composable
-fun RatioRing(fraction: Float, centerText: String, modifier: Modifier = Modifier) {
+fun RatioRing(
+    fraction: Float,
+    centerText: String,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val arcColor = MaterialTheme.colorScheme.primary
-    Box(modifier = modifier.size(132.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier
+            .size(132.dp)
+            .then(
+                if (contentDescription != null) {
+                    Modifier.clearAndSetSemantics {
+                        this.contentDescription = contentDescription
+                    }
+                } else {
+                    Modifier
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
         Canvas(modifier = Modifier.size(132.dp)) {
             val stroke = 14.dp.toPx()
             val inset = stroke / 2f
