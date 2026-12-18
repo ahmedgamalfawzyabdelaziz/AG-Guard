@@ -1,0 +1,1 @@
+Lighter, clearer Settings: the main page is now a short list of sections (Protection and App), filters have their own page with instant search, and every section opens on its own page with a clear back button. Arabic/English with correct RTL/LTR, AMOLED and Material You unchanged. Organization only — blocking, filters, and the certificate did not change.
