@@ -26,7 +26,7 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
  * allowlist wins: the guard is never injected there.
  */
 object AdultPageGuard {
-    const val VERSION = 7
+    const val VERSION = 8
 
     val JS: String = """
 <script>(function(){try{
@@ -63,7 +63,7 @@ function unblur(){try{style.remove();}catch(e){}}
 function signals(){
 var rating=(meta('rating')+' '+meta('RATING')).toLowerCase();
 if(rating.indexOf('adult')>=0||rating.indexOf('rta-5042')>=0||
-rating.indexOf('restricted to adults')>=0)return true;
+rating.indexOf('restricted to adults')>=0)return 2;
 var parts=[document.title,meta('og:title'),meta('twitter:title'),
 meta('description'),meta('og:description'),meta('twitter:description'),
 meta('keywords'),meta('og:image:alt'),meta('twitter:image:alt')];
@@ -87,10 +87,10 @@ parts.push((as[q].getAttribute('title')||'')+' '+
 (as[q].textContent||'').slice(0,120));}catch(e){}
 var text=norm(parts.join(' ')),i,medium=0;
 for(i=0;i<STRONG.length;i++)
-if(text.indexOf(norm(STRONG[i]))>=0)return true;
+if(text.indexOf(norm(STRONG[i]))>=0)return 2;
 for(i=0;i<MEDIUM.length;i++)
 if(text.indexOf(norm(MEDIUM[i]))>=0)medium++;
-return medium>=2;}
+return medium>=2?2:(medium>=1?1:0);}
 var done=false,passed=false;
 function block(){
 if(done)return;done=true;
@@ -112,13 +112,14 @@ d.innerHTML='<h2>\u062a\u0645 \u062d\u062c\u0628 \u0647\u0630\u0627 \u0627\u0644
 (document.body||document.documentElement).appendChild(d);
 try{document.documentElement.style.overflow='hidden';}catch(e){}}
 var cleanChecks=0,btnHost=null;
-// v7: button in every frame showed twice on device \u2014 once over
-// the embedded player, once below it. Classification/blur/block
-// still run in every frame, but the report button renders only
-// in the top frame, bottom corner, clear of player controls.
-var rendered=false,topFrame=false;
+// v7: button top frame only (it showed twice, over the player
+// and below it). v8: button on EVERY page was unacceptable on
+// device, so it now renders only on a weak/ambiguous signal
+// (score 1: one medium keyword, not enough to block). Clean
+// pages never see it; strong pages are blocked outright.
+var rendered=false,topFrame=false,weak=false;
 try{topFrame=(window.top===window.self);}catch(e){}
-function reportBtn(){if(done||!topFrame)return;try{
+function reportBtn(){if(done||!topFrame||!weak)return;try{
 if(btnHost&&btnHost.isConnected)return;
 btnHost=document.createElement('button');
 btnHost.textContent='\u062d\u062c\u0628 \u0647\u0630\u0647 \u0627\u0644\u0635\u0641\u062d\u0629';
@@ -127,9 +128,9 @@ btnHost.style.cssText='position:fixed!important;bottom:16px!important;'+
 'left:16px!important;z-index:2147483647!important;display:block!important;'+
 'visibility:visible!important;opacity:1!important;pointer-events:auto!important;'+
 'background:#111!important;color:#fff!important;border:2px solid #fff!important;'+
-'border-radius:999px!important;padding:10px 16px!important;margin:0!important;'+
-'font-size:14px!important;line-height:1.4!important;font-family:sans-serif!important;'+
-'width:auto!important;height:auto!important;min-width:120px!important;max-width:45vw!important;'+
+'border-radius:999px!important;padding:6px 12px!important;margin:0!important;opacity:.85!important;'+
+'font-size:12px!important;line-height:1.4!important;font-family:sans-serif!important;'+
+'width:auto!important;height:auto!important;max-width:45vw!important;'+
 'box-shadow:0 2px 12px rgba(0,0,0,.5)!important';
 btnHost.onclick=function(ev){try{ev.preventDefault();ev.stopPropagation();}catch(e){}
 try{var i=new Image();
@@ -144,12 +145,15 @@ if(r.width>0&&r.height>0){rendered=true;beacon('buttonRendered');}}
 function reblur(){passed=false;cleanChecks=0;
 try{(document.head||document.documentElement).appendChild(style);}
 catch(e){}}
-function check(){try{if(signals()){block();return true;}
+function check(){try{var sc=signals();
+if(sc>=2){block();return true;}
+weak=(sc===1);if(weak)reportBtn();
+else if(btnHost){try{btnHost.remove();}catch(e){}btnHost=null;}
 if(!passed&&document.readyState==='complete'&&++cleanChecks>=2){
 passed=true;unblur();}
 return false;}catch(e){return false;}}
-reportBtn();check();
-document.addEventListener('DOMContentLoaded',function(){reportBtn();check();});
+check();
+document.addEventListener('DOMContentLoaded',function(){check();});
 addEventListener('load',check);
 // bfcache restore makes no network request: cover at once and
 // reload so the fresh request is re-checked end to end.
@@ -159,7 +163,7 @@ addEventListener('pageshow',function(e){
 if(e.persisted||backNav()){beacon('bfcacheRecheck');
 try{document.documentElement.style.visibility='hidden';}catch(err){}
 location.reload();return;}
-reportBtn();reblur();check();setTimeout(check,800);});
+reblur();check();setTimeout(check,800);});
 addEventListener('popstate',function(){beacon('bfcacheRecheck');
 try{document.documentElement.style.visibility='hidden';}catch(err){}
 setTimeout(function(){location.reload();},50);});
@@ -176,7 +180,7 @@ if(!done&&(!btnHost||!btnHost.isConnected))reportBtn();})
 document.addEventListener('visibilitychange',function(){
 if(!document.hidden&&!done){reblur();check();
 setTimeout(check,800);}});
-var tries=0,iv=setInterval(function(){reportBtn();check();
+var tries=0,iv=setInterval(function(){check();
 if(done||++tries>=16)clearInterval(iv);},1500);
 }catch(e){}})();</script>
 """.trim()

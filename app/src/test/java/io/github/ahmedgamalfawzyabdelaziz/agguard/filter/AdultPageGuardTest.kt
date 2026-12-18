@@ -72,7 +72,7 @@ class AdultPageGuardTest {
         assertTrue(js.contains("beacon('adultGuardRan')"))
         assertTrue(js.contains("beacon('buttonRendered')"))
         assertTrue(js.contains("getBoundingClientRect"))
-        assertTrue(js.contains("reportBtn();check();"))
+        assertFalse(js.contains("reportBtn();check();"))
         assertFalse(js.contains("window.top!==window"))
         assertTrue(js.contains("back_forward"))
         assertTrue(js.contains("2147483647!important"))
@@ -85,6 +85,13 @@ class AdultPageGuardTest {
         assertTrue(js.contains("if(done||!topFrame)return"))
         assertTrue(js.contains("bottom:16px!important"))
         assertTrue(js.contains("left:16px!important"))
+        // v8 (v0.8.8): button on every page was unacceptable.
+        // It renders only on a weak/ambiguous signal (score 1);
+        // clean pages never see it, strong pages block outright.
+        assertTrue(AdultPageGuard.VERSION >= 8)
+        assertTrue(js.contains("medium>=2?2:(medium>=1?1:0)"))
+        assertTrue(js.contains("if(done||!topFrame||!weak)return"))
+        assertTrue(js.contains("weak=(sc===1);if(weak)reportBtn()"))
     }
 
     @Test
