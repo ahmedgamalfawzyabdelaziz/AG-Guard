@@ -297,7 +297,7 @@ class VpnSmokeTest {
     private fun clickText(text: String, timeoutMs: Long) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            val button = device.findObject(By.text(text))
+            val button = device.findObject(By.text(text)) ?: device.findObject(By.textContains(text))
             if (button != null) {
                 try {
                     button.click()
