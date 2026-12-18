@@ -327,7 +327,7 @@ jobs:
           ls -lh dist | tee -a release.log
 
       - name: Upload APK as workflow artifact (backup)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: AG-Guard-${{ steps.version.outputs.version }}
           path: dist/*
