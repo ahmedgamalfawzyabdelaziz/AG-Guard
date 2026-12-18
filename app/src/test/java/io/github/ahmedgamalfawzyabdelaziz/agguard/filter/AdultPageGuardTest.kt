@@ -16,12 +16,12 @@ class AdultPageGuardTest {
         // Title / og:title / URL keywords, Arabic and English.
         assertTrue(js.contains("og:title"))
         assertTrue(js.contains("decodeURIComponent(location.pathname"))
-        assertTrue(js.contains("اباحي")) // normalized form
+        assertTrue(js.contains("\\u0627\\u0628\\u0627\\u062d\\u064a")) // normalized, ASCII-escaped
         // A match stops media and shows the calm message; the
         // mechanism is counted without recording the page URL.
         assertTrue(js.contains("querySelectorAll('video,audio')"))
         assertTrue(js.contains("beacon('adultPage')"))
-        assertTrue(js.contains("مصنّفة كمحتوى للبالغين"))
+        assertTrue(js.contains("\\u0645\\u0635\\u0646")) // calm message, escaped
         assertTrue(AdultPageGuard.VERSION >= 1)
         // v2 (v0.7.9): thumbnail still showed and back-navigation
         // reopened a blocked page on device. Media is blurred
@@ -52,15 +52,26 @@ class AdultPageGuardTest {
         // Broader keywords plus a user report button that stores
         // this page pattern locally and blocks it from then on.
         assertTrue(AdultPageGuard.VERSION >= 4)
-        assertTrue(js.contains("حجب هذه الصفحة"))
+        assertTrue(js.contains("\\u062d\\u062c\\u0628")) // report button label, escaped
         assertTrue(js.contains("m=adultReport"))
-        assertTrue(js.contains("اباحيه"))
+        assertTrue(js.contains("\\u0627\\u0628\\u0627\\u062d\\u064a\\u0647"))
         // v5 (v0.8.5): the button never appeared on device — it
         // waited for classification to pass and top frame only.
         // Now immediate, every frame, shadow DOM, re-appended,
         // and back/forward reloads for a fresh check.
         assertTrue(AdultPageGuard.VERSION >= 5)
-        assertTrue(js.contains("attachShadow"))
+        // v6 (v0.8.6): button still invisible and adultPage=0.
+        // Root cause: HtmlInject round-trips body as ISO-8859-1,
+        // so raw Arabic in the script became '?' bytes — Arabic
+        // keywords never matched. JS is now pure ASCII (\uXXXX
+        // escapes), button is a plain fixed element (no shadow
+        // DOM), and beacons prove execution + rendering.
+        assertTrue(AdultPageGuard.VERSION >= 6)
+        assertTrue(js.all { it.code < 128 })
+        assertFalse(js.contains("attachShadow"))
+        assertTrue(js.contains("beacon('adultGuardRan')"))
+        assertTrue(js.contains("beacon('buttonRendered')"))
+        assertTrue(js.contains("getBoundingClientRect"))
         assertTrue(js.contains("reportBtn();check();"))
         assertFalse(js.contains("window.top!==window"))
         assertTrue(js.contains("back_forward"))
