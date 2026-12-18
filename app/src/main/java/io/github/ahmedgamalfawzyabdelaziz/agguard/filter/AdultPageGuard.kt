@@ -26,7 +26,7 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
  * allowlist wins: the guard is never injected there.
  */
 object AdultPageGuard {
-    const val VERSION = 4
+    const val VERSION = 5
 
     val JS: String = """
 <script>(function(){try{
@@ -110,44 +110,64 @@ d.innerHTML='<h2>تم حجب هذا المحتوى</h2>'+
 'You can change this in Settings.</p>';
 (document.body||document.documentElement).appendChild(d);
 try{document.documentElement.style.overflow='hidden';}catch(e){}}
-var cleanChecks=0,btnShown=false;
-// A page can declare no signal at all; let the user report it
-// once and this exact page is blocked from then on (stored
-// locally in the app, never sent anywhere else).
-function reportBtn(){if(btnShown||done||window.top!==window)return;
-btnShown=true;try{
+var cleanChecks=0,btnHost=null;
+// v5: on device the report button never appeared — it waited for
+// the page to pass classification and only ran in the top frame,
+// so an embedded player page never showed it. Now it shows at
+// once in every frame, inside a shadow root the page CSS cannot
+// reach, pinned to documentElement with !important styles, and
+// re-appended if the page removes it.
+function reportBtn(){if(done)return;try{
+if(btnHost&&btnHost.isConnected)return;
+btnHost=document.createElement('div');
+btnHost.style.cssText='all:initial!important;position:fixed!important;'+
+'bottom:14px!important;inset-inline-end:14px!important;'+
+'z-index:2147483647!important;display:block!important;'+
+'visibility:visible!important;opacity:1!important;'+
+'pointer-events:auto!important;margin:0!important;padding:0!important';
+var root=btnHost.attachShadow?btnHost.attachShadow({mode:'open'}):btnHost;
 var b=document.createElement('button');
 b.textContent='حجب هذه الصفحة';
-b.style.cssText='position:fixed;bottom:14px;inset-inline-end:14px;'+
-'z-index:2147483646;background:rgba(20,20,20,.75);color:#fff;'+
-'border:0;border-radius:999px;padding:8px 14px;font-size:13px;'+
-'font-family:sans-serif;opacity:.85';
-b.onclick=function(){try{var i=new Image();
+b.setAttribute('dir','rtl');
+b.style.cssText='all:initial!important;display:block!important;'+
+'position:static!important;visibility:visible!important;opacity:1!important;'+
+'background:rgba(20,20,20,.85)!important;color:#fff!important;'+
+'border:1px solid rgba(255,255,255,.4)!important;'+
+'border-radius:999px!important;padding:10px 16px!important;'+
+'font-size:14px!important;line-height:1.4!important;'+
+'font-family:sans-serif!important;cursor:pointer!important;'+
+'pointer-events:auto!important;box-shadow:0 2px 10px rgba(0,0,0,.4)!important';
+b.onclick=function(ev){try{ev.preventDefault();ev.stopPropagation();}catch(e){}
+try{var i=new Image();
 i.src='/.ag-guard/popup?m=adultReport&h='+
 encodeURIComponent(location.hostname)+'&p='+
 encodeURIComponent(location.pathname);}catch(e){}
 b.textContent='تم الحجب';setTimeout(block,400);};
-(document.body||document.documentElement).appendChild(b);
+root.appendChild(b);
+document.documentElement.appendChild(btnHost);
 }catch(e){}}
 function reblur(){passed=false;cleanChecks=0;
 try{(document.head||document.documentElement).appendChild(style);}
 catch(e){}}
 function check(){try{if(signals()){block();return true;}
 if(!passed&&document.readyState==='complete'&&++cleanChecks>=2){
-passed=true;unblur();reportBtn();}
+passed=true;unblur();}
 return false;}catch(e){return false;}}
-check();
-document.addEventListener('DOMContentLoaded',check);
+reportBtn();check();
+document.addEventListener('DOMContentLoaded',function(){reportBtn();check();});
 addEventListener('load',check);
 // bfcache restore makes no network request: cover at once and
 // reload so the fresh request is re-checked end to end.
+function backNav(){try{var n=performance.getEntriesByType('navigation')[0];
+return n&&n.type==='back_forward';}catch(e){return false;}}
 addEventListener('pageshow',function(e){
-if(e.persisted){beacon('bfcacheRecheck');
+if(e.persisted||backNav()){beacon('bfcacheRecheck');
 try{document.documentElement.style.visibility='hidden';}catch(err){}
 location.reload();return;}
-reblur();check();setTimeout(check,800);});
-addEventListener('popstate',function(){reblur();
-setTimeout(check,300);setTimeout(check,1200);});
+reportBtn();reblur();check();setTimeout(check,800);});
+addEventListener('popstate',function(){beacon('bfcacheRecheck');
+try{document.documentElement.style.visibility='hidden';}catch(err){}
+setTimeout(function(){location.reload();},50);});
 try{['pushState','replaceState'].forEach(function(k){
 var orig=history[k];history[k]=function(){
 var r=orig.apply(this,arguments);reblur();
@@ -155,10 +175,13 @@ setTimeout(check,300);setTimeout(check,1200);return r;};});}catch(e){}
 try{new MutationObserver(function(){if(!done)check();})
 .observe(document.querySelector('title')||document.documentElement,
 {childList:true,subtree:true,characterData:true});}catch(e){}
+try{new MutationObserver(function(){
+if(!done&&(!btnHost||!btnHost.isConnected))reportBtn();})
+.observe(document.documentElement,{childList:true});}catch(e){}
 document.addEventListener('visibilitychange',function(){
 if(!document.hidden&&!done){reblur();check();
 setTimeout(check,800);}});
-var tries=0,iv=setInterval(function(){check();
+var tries=0,iv=setInterval(function(){reportBtn();check();
 if(done||++tries>=16)clearInterval(iv);},1500);
 }catch(e){}})();</script>
 """.trim()

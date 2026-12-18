@@ -55,6 +55,16 @@ class AdultPageGuardTest {
         assertTrue(js.contains("حجب هذه الصفحة"))
         assertTrue(js.contains("m=adultReport"))
         assertTrue(js.contains("اباحيه"))
+        // v5 (v0.8.5): the button never appeared on device — it
+        // waited for classification to pass and top frame only.
+        // Now immediate, every frame, shadow DOM, re-appended,
+        // and back/forward reloads for a fresh check.
+        assertTrue(AdultPageGuard.VERSION >= 5)
+        assertTrue(js.contains("attachShadow"))
+        assertTrue(js.contains("reportBtn();check();"))
+        assertFalse(js.contains("window.top!==window"))
+        assertTrue(js.contains("back_forward"))
+        assertTrue(js.contains("2147483647!important"))
     }
 
     @Test
