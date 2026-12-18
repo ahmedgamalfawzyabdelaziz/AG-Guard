@@ -108,12 +108,17 @@ object CaInstallSettings {
     }
 
     private fun tryLaunch(context: Context, intent: Intent, label: String): Boolean {
-        val info = intent.resolveActivity(context.packageManager)
-        val resolved = info != null
-        val detail = info?.let {
-            "resolved=true exported=${it.activityInfo.exported} " +
-                "enabled=${it.activityInfo.enabled}"
-        } ?: "resolved=false"
+        val component = intent.resolveActivity(context.packageManager)
+        val info = component?.let {
+            runCatching {
+                context.packageManager.getActivityInfo(it, 0)
+            }.getOrNull()
+        }
+        val detail = if (component == null) {
+            "resolved=false"
+        } else {
+            "resolved=true exported=${info?.exported} enabled=${info?.enabled}"
+        }
         return try {
             context.startActivity(intent)
             AppLog.log("CaInstall", "Opened settings via $label ($detail)")
