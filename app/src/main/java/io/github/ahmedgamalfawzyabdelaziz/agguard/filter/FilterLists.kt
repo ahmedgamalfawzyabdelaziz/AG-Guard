@@ -125,10 +125,22 @@ enum class FilterListId(
         defaultEnabled = false,
         kind = FilterListKind.CONTENT,
     ),
-    ADGUARD_TRACKING(
+    // Tracking protection (v0.9.1): EasyPrivacy replaces the
+    // AdGuard Tracking Protection filter, whose 19MB / 552k-rule
+    // file always exceeded the content-list cap and was skipped
+    // on device — enabling it did nothing but waste a download.
+    // EasyPrivacy measured 2026-12-18: 1.46MB / ~54.8k rules from
+    // the official Adblock Plus downloads mirror, dual-licensed
+    // GPL-3.0+ / CC BY-SA 3.0+, downloaded on device, never
+    // bundled. The storage key stays "adguard_tracking" so an
+    // existing enabled toggle (and its downloaded file slot)
+    // carries over; the oversized old file is skipped by the cap
+    // until the next update replaces it, and the truncated-list
+    // guard already exempts oversized previous files.
+    TRACKING_PROTECTION(
         key = "adguard_tracking",
-        displayName = "AdGuard Tracking Protection filter",
-        url = "https://filters.adtidy.org/extension/chromium/filters/3.txt",
+        displayName = "Tracking protection (EasyPrivacy)",
+        url = "https://easylist-downloads.adblockplus.org/easyprivacy.txt",
         defaultEnabled = false,
         kind = FilterListKind.CONTENT,
     ),
@@ -186,9 +198,9 @@ object FilterLists {
     private const val STARTER_ASSET = "starter-blocklist.txt"
     private const val MAX_LIST_BYTES = 24 * 1024 * 1024
     // Content lists feed URL/cosmetic/scriptlet builders; an oversized
-    // one (AdGuard Tracking filter 3.txt: 19MB / 548k rules on device)
-    // evicts core rules at the caps and wastes parse time/memory.
-    // Base is ~7.3MB, so 10MB leaves headroom and rejects Tracking.
+    // one evicts core rules at the caps and wastes parse time/memory
+    // (the old 19MB tracking list was replaced for exactly this in
+    // v0.9.1). Base is ~7.3MB, so 10MB leaves headroom.
     private const val MAX_CONTENT_LIST_BYTES = 10 * 1024 * 1024
     private const val MIN_VALID_RULES = 1_000
     internal const val MAX_LINE_LENGTH = 16_384
@@ -335,8 +347,15 @@ object FilterLists {
     fun scriptletsFor(host: String): List<Scriptlet> =
         if (isUserAllowed(host)) emptyList() else scriptletHolder.forHost(host)
 
-    fun cosmeticFor(host: String): List<String> =
-        if (isUserAllowed(host)) emptyList() else cosmeticHolder.selectorsFor(host)
+    fun cosmeticFor(
+        host: String,
+        includeGeneric: Boolean = true,
+    ): List<String> =
+        if (isUserAllowed(host)) {
+            emptyList()
+        } else {
+            cosmeticHolder.selectorsFor(host, includeGeneric)
+        }
 
     private val updateExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "agguard-list-update").apply { isDaemon = true }
@@ -562,7 +581,7 @@ object FilterLists {
             .filter { it.kind == FilterListKind.CONTENT && isEnabled(context, it) }
             .filter { includeOptional || it.defaultEnabled }
             // Core first, optional last: caps drop optional rules,
-            // never Base (v0.6.3 Tracking alone dropped 468k over cap).
+            // never Base.
             .sortedBy {
                 when {
                     it == FilterListId.ADGUARD_BASE -> 0
@@ -651,7 +670,8 @@ object FilterLists {
                         "${urlRules.unsupportedCount} unsupported " +
                         "(cosmetic/regex/behaviour), " +
                         "scriptlets: ${scriptlets.supportedCount}, " +
-                        "cosmetic: ${cosmetic.supportedCount}" +
+                        "cosmetic: ${cosmetic.supportedCount} " +
+                        "(generic ${cosmetic.genericCount})" +
                         if (dropped > 0) ", dropped over cap: $dropped" else "",
                 )
             }

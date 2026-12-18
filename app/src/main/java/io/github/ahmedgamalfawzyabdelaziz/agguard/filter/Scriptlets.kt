@@ -3,53 +3,85 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Minimal scriptlet stage (v0.5.1): the part of AdGuard Base that
- * actually kills video-host-style popunders is `#%#//scriptlet(...)`
- * rules that neutralise the page's own popup script. Only a small,
- * well-understood subset is implemented, with our own JS:
- *  - prevent-window-open
- *  - prevent-addEventListener(type, handlerPattern)
- *  - prevent-setTimeout(callbackPattern)
- *  - abort-on-property-read / abort-on-property-write(prop)
- *  - abort-current-inline-script(api, pattern)
- *  - prevent-element-src-loading(tag, pattern)
- * Everything else stays unsupported and counted, never half-applied.
+ * Scriptlet stage: `#%#//scriptlet(...)` rules from the content
+ * lists, reimplemented with our own JS. Only a well-understood
+ * subset is supported; everything else stays unsupported and
+ * counted, never half-applied.
  *
- * Storage: supported lines are kept as (domain list, name, args);
- * in the real Base filter that is ~1.6k lines / ~210KB. Lookup scans
- * them per document request only (not per subresource), matching the
- * host against each rule's domain list.
+ * v0.5.1 set: prevent-window-open, prevent-addEventListener,
+ * prevent-setTimeout, abort-on-property-read/write,
+ * abort-current-inline-script, prevent-element-src-loading.
+ *
+ * v0.9.1 adds the most frequent missing types, measured
+ * 2026-12-18 across every downloaded content list (10,926
+ * scriptlet rules; the old set covered 3,066): set-constant
+ * (1,312), set-cookie + trusted-set-cookie (1,671),
+ * trusted-click-element (1,003), set-local/session-storage-item
+ * + trusted variants (1,051), prevent-fetch (452), remove-class
+ * (287), remove-attr (220), adjust-setInterval/setTimeout (519),
+ * prevent-xhr (93), prevent-setInterval (62), remove-cookie
+ * (16). Together ~9.7k of 10.9k rules. Still unsupported on
+ * purpose: json-prune and trusted-replace-* (rewriting page
+ * data/responses is a bigger breakage surface), set-attr,
+ * shadow-DOM helpers, and the long tail. The new types run
+ * through one shared JS runtime ([RUNTIME_JS]) fed with
+ * validated (name, args) data, instead of generating bespoke
+ * code per rule; every argument is validated in the builder
+ * (identifier chains, cookie names, class/attr names, selector
+ * and length caps) so a list line cannot inject arbitrary JS.
+ *
+ * Storage/lookup (v0.9.1): rules are indexed by positive domain
+ * (plus a first-label index for `name.*` wildcards), so a
+ * document lookup walks the host's suffixes instead of scanning
+ * every rule's domain list — at all-lists scale that scan was
+ * ~9.6k rules / ~32k domain entries per document. Caps:
+ * [MAX_TOTAL] rules and [MAX_DOMAIN_ENTRIES] index entries;
+ * past either, rules drop and count instead of growing to OOM.
  */
 data class Scriptlet(val name: String, val args: List<String>)
 
 class ScriptletSet private constructor(
-    private val rules: List<Pair<List<String>, Scriptlet>>,
+    private val byDomain: Map<String, List<Entry>>,
+    private val byWildcardLabel: Map<String, List<Entry>>,
     val supportedCount: Int,
     val droppedCount: Int = 0,
 ) {
+    internal class Entry(
+        val id: Int,
+        val scriptlet: Scriptlet,
+        val exclusions: List<String>,
+    )
+
     fun forHost(host: String): List<Scriptlet> {
-        if (rules.isEmpty()) return emptyList()
+        if (supportedCount == 0) return emptyList()
+        val cleanHost = host.lowercase().removeSuffix(".")
         val result = ArrayList<Scriptlet>()
-        for ((domains, scriptlet) in rules) {
-            var matched = false
-            var excluded = false
-            for (domain in domains) {
-                if (domain.startsWith("~")) {
-                    if (domainMatches(host, domain.removePrefix("~"))) excluded = true
-                } else if (domainMatches(host, domain)) {
-                    matched = true
+        val seen = HashSet<Int>()
+        fun consider(entries: List<Entry>?) {
+            if (entries == null) return
+            for (entry in entries) {
+                if (!seen.add(entry.id)) continue
+                val excluded = entry.exclusions.any {
+                    UrlRuleSet.hostMatches(cleanHost, it)
                 }
+                if (!excluded) result += entry.scriptlet
             }
-            if (matched && !excluded) result += scriptlet
         }
-        return result
+        var current = cleanHost
+        while (true) {
+            consider(byDomain[current])
+            val dot = current.indexOf('.')
+            if (dot < 0) break
+            current = current.substring(dot + 1)
+        }
+        // `name.*` rules match only when name is the first label
+        // (hostMatches semantics), so one map probe covers them.
+        consider(byWildcardLabel[cleanHost.substringBefore('.')])
+        return result.distinct()
     }
 
-    private fun domainMatches(host: String, domain: String): Boolean =
-        UrlRuleSet.hostMatches(host, domain)
-
     companion object {
-        val EMPTY = ScriptletSet(emptyList(), 0)
+        val EMPTY = ScriptletSet(emptyMap(), emptyMap(), 0)
 
         val SUPPORTED = setOf(
             "prevent-window-open",
@@ -59,19 +91,70 @@ class ScriptletSet private constructor(
             "abort-on-property-write",
             "abort-current-inline-script",
             "prevent-element-src-loading",
+            // v0.9.1, by measured frequency in the downloaded lists.
+            "set-constant",
+            "set-cookie",
+            "trusted-set-cookie",
+            "trusted-click-element",
+            "set-local-storage-item",
+            "trusted-set-local-storage-item",
+            "set-session-storage-item",
+            "trusted-set-session-storage-item",
+            "prevent-fetch",
+            "remove-class",
+            "remove-attr",
+            "adjust-setInterval",
+            "adjust-setTimeout",
+            "prevent-xhr",
+            "prevent-setInterval",
+            "remove-cookie",
+        )
+
+        /** Names served by the shared runtime instead of jsFor. */
+        private val RUNTIME_NAMES = setOf(
+            "set-constant",
+            "set-cookie",
+            "trusted-set-cookie",
+            "trusted-click-element",
+            "set-local-storage-item",
+            "trusted-set-local-storage-item",
+            "set-session-storage-item",
+            "trusted-set-session-storage-item",
+            "prevent-fetch",
+            "remove-class",
+            "remove-attr",
+            "adjust-setInterval",
+            "adjust-setTimeout",
+            "prevent-xhr",
+            "prevent-setInterval",
+            "remove-cookie",
         )
 
         private val CALL = Regex(
             """^(.+)#%#//scriptlet\(\s*(['"])([a-zA-Z-]+)\2\s*(?:,(.*))?\)\s*$""",
         )
         private val ARG = Regex("""'([^']*)'|"([^"]*)\"""")
+        private val IDENT_CHAIN =
+            Regex("""[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*""")
+        private val COOKIE_NAME = Regex("""[A-Za-z0-9_.\-]+""")
+        private val CLASS_NAMES =
+            Regex("""[A-Za-z0-9_-]+(\|[A-Za-z0-9_-]+)*""")
+        private val ATTR_NAME = Regex("""[A-Za-z][A-Za-z0-9_-]*""")
+        private val SAFE_SELECTOR_ARG =
+            Regex("""^[A-Za-z0-9\s\-_.,#\[\]=~^$*|:'">+()]+$""")
 
-        /** All-lists scale on device was ~3k; cap leaves headroom. */
-        const val MAX_TOTAL = 8_000
+        /** All-lists scale measured 2026-12-18: ~9.7k; cap leaves headroom. */
+        const val MAX_TOTAL = 12_000
 
-        /** Streaming builder (v0.6.3); past the cap, drop and count. */
+        /** Domain index entries at that scale: ~32k; cap leaves headroom. */
+        const val MAX_DOMAIN_ENTRIES = 64_000
+
+        /** Streaming builder; past the caps, drop and count. */
         class Builder {
-            private val rules = ArrayList<Pair<List<String>, Scriptlet>>()
+            private val byDomain = HashMap<String, ArrayList<Entry>>()
+            private val byWildcardLabel = HashMap<String, ArrayList<Entry>>()
+            private var ruleCount = 0
+            private var domainEntries = 0
             var droppedCount = 0
                 private set
 
@@ -82,21 +165,85 @@ class ScriptletSet private constructor(
                 val match = CALL.matchEntire(line) ?: return
                 val name = match.groupValues[3]
                 if (name !in SUPPORTED) return
-                if (rules.size >= MAX_TOTAL) {
-                    droppedCount++
-                    return
-                }
-                val domains = match.groupValues[1]
-                    .split(',').map { it.trim().lowercase() }
-                    .filter { it.isNotEmpty() }
-                if (domains.isEmpty()) return
                 val args = ARG.findAll(match.groupValues[4])
                     .map { it.groupValues[1].ifEmpty { it.groupValues[2] } }
                     .toList()
-                rules += domains to Scriptlet(name, args)
+                if (!validArgs(name, args)) return
+                val domains = match.groupValues[1]
+                    .split(',').map { it.trim().lowercase() }
+                    .filter { it.isNotEmpty() }
+                val positive = domains.filter { !it.startsWith("~") }
+                if (positive.isEmpty()) return
+                if (ruleCount >= MAX_TOTAL ||
+                    domainEntries + positive.size > MAX_DOMAIN_ENTRIES
+                ) {
+                    droppedCount++
+                    return
+                }
+                val entry = Entry(
+                    id = ruleCount,
+                    scriptlet = Scriptlet(name, args),
+                    exclusions = domains
+                        .filter { it.startsWith("~") }
+                        .map { it.removePrefix("~") },
+                )
+                ruleCount++
+                domainEntries += positive.size
+                for (domain in positive) {
+                    if (domain.endsWith(".*")) {
+                        byWildcardLabel
+                            .getOrPut(domain.removeSuffix(".*")) { ArrayList(2) }
+                            .add(entry)
+                    } else {
+                        byDomain.getOrPut(domain) { ArrayList(2) }.add(entry)
+                    }
+                }
             }
 
-            fun build(): ScriptletSet = ScriptletSet(rules, rules.size, droppedCount)
+            fun build(): ScriptletSet = ScriptletSet(
+                byDomain,
+                byWildcardLabel,
+                ruleCount,
+                droppedCount,
+            )
+        }
+
+        /**
+         * Argument validation at the trust boundary: list lines are
+         * data, and only shapes the runtime understands may pass.
+         * Invalid rules are unsupported, not half-applied.
+         */
+        private fun validArgs(name: String, args: List<String>): Boolean {
+            if (args.size > 5 || args.any { it.length > 500 }) return false
+            return when (name) {
+                "set-constant" ->
+                    args.size >= 2 && IDENT_CHAIN.matches(args[0])
+                "set-cookie", "trusted-set-cookie", "remove-cookie" ->
+                    args.isNotEmpty() && COOKIE_NAME.matches(args[0]) &&
+                        (args.size < 2 ||
+                            args[1].none { it == ';' || it == '\n' || it == '\r' })
+                "set-local-storage-item", "trusted-set-local-storage-item",
+                "set-session-storage-item", "trusted-set-session-storage-item" ->
+                    args.size >= 2 && args[0].isNotEmpty() &&
+                        args[0].length <= 200
+                "trusted-click-element" ->
+                    args.isNotEmpty() && args[0].length <= 300 &&
+                        SAFE_SELECTOR_ARG.matches(args[0]) &&
+                        (args.size < 2 || args[1].isEmpty() ||
+                            (args[1].length <= 300 &&
+                                SAFE_SELECTOR_ARG.matches(args[1])))
+                "remove-class" ->
+                    args.isNotEmpty() && CLASS_NAMES.matches(args[0]) &&
+                        (args.size < 2 || args[1].isEmpty() ||
+                            (args[1].length <= 300 &&
+                                SAFE_SELECTOR_ARG.matches(args[1])))
+                "remove-attr" ->
+                    args.isNotEmpty() && ATTR_NAME.matches(args[0]) &&
+                        (args.size < 2 || args[1].isEmpty() ||
+                            (args[1].length <= 300 &&
+                                SAFE_SELECTOR_ARG.matches(args[1])))
+                else -> true
+            }
         }
 
         fun builder(): Builder = Builder()
@@ -115,8 +262,26 @@ class ScriptletSet private constructor(
         fun toJs(scriptlets: List<Scriptlet>): String {
             if (scriptlets.isEmpty()) return ""
             val out = StringBuilder("<script>(function(){")
+            val runtime = ArrayList<Scriptlet>()
             for (scriptlet in scriptlets) {
-                out.append("try{(function(){").append(jsFor(scriptlet)).append("})();}catch(e){}")
+                if (scriptlet.name in RUNTIME_NAMES) {
+                    runtime += scriptlet
+                } else {
+                    out.append("try{(function(){")
+                        .append(jsFor(scriptlet)).append("})();}catch(e){}")
+                }
+            }
+            if (runtime.isNotEmpty()) {
+                out.append("try{").append(RUNTIME_JS).append("([")
+                runtime.forEachIndexed { index, scriptlet ->
+                    if (index > 0) out.append(',')
+                    out.append('[').append(quoted(scriptlet.name))
+                    for (arg in scriptlet.args) {
+                        out.append(',').append(quoted(arg))
+                    }
+                    out.append(']')
+                }
+                out.append("]);}catch(e){}")
             }
             out.append("})();</script>")
             return out.toString()
@@ -124,7 +289,176 @@ class ScriptletSet private constructor(
 
         private fun quoted(value: String): String =
             "'" + value.replace("\\", "\\\\").replace("'", "\\'")
-                .replace("<", "\\u003c") + "'"
+                .replace("<", "\\u003c")
+                .replace("\n", "\\n").replace("\r", "\\r") + "'"
+
+        /**
+         * Shared runtime for the v0.9.1 scriptlet types. Pure
+         * ASCII (HtmlInject passes bodies as ISO-8859-1), no
+         * template literals, every rule isolated in try/catch,
+         * observers/pollers bounded so a page pays nothing after
+         * ~15s. Kept as one string so it can be executed verbatim
+         * in a Node DOM harness before release.
+         */
+        // AG_RUNTIME_BEGIN
+        private val RUNTIME_JS: String = """
+(function(rules){
+var matchPat=function(pat,str){
+if(!pat)return true;
+str=String(str==null?'':str);
+if(pat.length>2&&pat.charAt(0)==='/'&&pat.charAt(pat.length-1)==='/'){
+try{return new RegExp(pat.slice(1,-1)).test(str);}catch(e){return false;}}
+return str.indexOf(pat)!==-1;};
+var matchReq=function(pat,url,method){
+if(!pat)return true;
+if(pat.indexOf('method:')===0)
+return String(method||'GET').toUpperCase()===pat.slice(7).toUpperCase();
+return matchPat(pat,url);};
+var valOf=function(v){
+switch(v){
+case 'undefined':return undefined;
+case 'null':return null;
+case 'true':return true;
+case 'false':return false;
+case 'emptyObj':return {};
+case 'emptyArr':return [];
+case 'noopFunc':return function(){};
+case 'trueFunc':return function(){return true;};
+case 'falseFunc':return function(){return false;};
+case '':return '';
+default:
+if(/^-?\d+(\.\d+)?$/.test(v))return parseFloat(v);
+return v;}};
+var storeVal=function(v){
+if(v==='emptyObj')return '{}';
+if(v==='emptyArr')return '[]';
+return v;};
+var observe=function(fn){
+try{fn();}catch(e){}
+var done=false;
+var stop=function(){if(done)return;done=true;
+try{mo.disconnect();}catch(e){}};
+var mo=null;
+try{mo=new MutationObserver(function(){try{fn();}catch(e){}});
+mo.observe(document.documentElement,{childList:true,subtree:true,
+attributes:true,attributeFilter:['class','style']});}catch(e){}
+document.addEventListener('DOMContentLoaded',function(){
+try{fn();}catch(e){}});
+setTimeout(stop,15000);};
+var apply=function(r){
+var name=r[0],a=r.slice(1);
+switch(name){
+case 'set-constant':{
+var parts=a[0].split('.'),obj=window;
+for(var i=0;i<parts.length-1;i++){
+if(obj[parts[i]]==null||typeof obj[parts[i]]!=='object'){
+try{Object.defineProperty(obj,parts[i],
+{value:{},writable:true,configurable:true});}
+catch(e){obj[parts[i]]={};}}
+obj=obj[parts[i]];}
+var last=parts[parts.length-1],value=valOf(a[1]);
+try{Object.defineProperty(obj,last,{get:function(){return value;},
+set:function(){},configurable:true});}
+catch(e){try{obj[last]=value;}catch(e2){}}
+break;}
+case 'set-cookie':case 'trusted-set-cookie':
+document.cookie=a[0]+'='+a[1]+'; path=/; max-age=15552000';
+break;
+case 'remove-cookie':
+document.cookie=a[0]+'=; path=/; max-age=0';
+break;
+case 'set-local-storage-item':case 'trusted-set-local-storage-item':
+case 'set-session-storage-item':
+case 'trusted-set-session-storage-item':{
+var store=name.indexOf('session')!==-1?
+window.sessionStorage:window.localStorage;
+if(a[1]==='\x24remove\x24')store.removeItem(a[0]);
+else store.setItem(a[0],storeVal(a[1]));
+break;}
+case 'prevent-fetch':{
+var of=window.fetch;
+if(typeof of==='function'){window.fetch=function(input,init){
+var url=typeof input==='string'?input:(input&&input.url)||'';
+var method=(init&&init.method)||
+(input&&input.method)||'GET';
+if(matchReq(a[0],url,method))
+return Promise.reject(new TypeError('blocked'));
+return of.apply(window,arguments);};}
+break;}
+case 'prevent-xhr':{
+var X=window.XMLHttpRequest;
+if(X&&X.prototype){var oo=X.prototype.open,os=X.prototype.send;
+X.prototype.open=function(method,url){
+this.__agMethod=method;this.__agUrl=url;
+return oo.apply(this,arguments);};
+X.prototype.send=function(){
+if(matchReq(a[0],this.__agUrl||'',this.__agMethod)){
+var self=this;
+setTimeout(function(){try{
+self.dispatchEvent(new Event('error'));}catch(e){}},0);
+return;}
+return os.apply(this,arguments);};}
+break;}
+case 'prevent-setInterval':{
+var oi=window.setInterval;
+window.setInterval=function(f,d){
+if(f&&matchPat(a[0],String(f)))return 0;
+return oi.apply(window,arguments);};
+break;}
+case 'adjust-setTimeout':case 'adjust-setInterval':{
+var isInterval=name==='adjust-setInterval';
+var orig=isInterval?window.setInterval:window.setTimeout;
+var factor=parseFloat(a[2]);
+if(!(factor>0)||factor>1)factor=1;
+var wrapped=function(f,d){
+var args=Array.prototype.slice.call(arguments);
+if(f&&matchPat(a[0],String(f))&&
+(!a[1]||a[1]==='*'||String(d)===a[1]))
+args[1]=Math.max(0,(d||0)*factor);
+return orig.apply(window,args);};
+if(isInterval)window.setInterval=wrapped;
+else window.setTimeout=wrapped;
+break;}
+case 'remove-class':{
+var classes=a[0].split('|'),sel=a[1]||'body';
+observe(function(){
+var els=document.querySelectorAll(sel);
+for(var i=0;i<els.length;i++)
+for(var j=0;j<classes.length;j++)
+els[i].classList.remove(classes[j]);});
+break;}
+case 'remove-attr':{
+var attr=a[0],sel2=a[1]||('['+attr+']');
+observe(function(){
+var els=document.querySelectorAll(sel2);
+for(var i=0;i<els.length;i++)els[i].removeAttribute(attr);});
+break;}
+case 'trusted-click-element':{
+var sel3=a[0],extra=a[1]||'';
+var delay=Math.min(10000,Math.max(0,parseInt(a[2],10)||0));
+var tries=0;
+var attempt=function(){
+tries++;
+var el=null;
+try{el=document.querySelector(sel3);}catch(e){}
+var extraOk=!extra;
+if(extra){try{extraOk=!!document.querySelector(extra);}
+catch(e){extraOk=false;}}
+if(el&&extraOk){
+var tag=el.tagName;
+var ok=tag==='BUTTON'||tag==='A'||tag==='INPUT'||
+(el.getAttribute&&el.getAttribute('role')==='button');
+if(ok&&!el.disabled){el.click();return;}
+return;}
+if(tries<40)setTimeout(attempt,250);};
+setTimeout(attempt,delay);
+break;}
+}};
+for(var k=0;k<rules.length;k++){
+try{apply(rules[k]);}catch(e){}}
+})
+"""
+        // AG_RUNTIME_END
 
         private fun jsFor(scriptlet: Scriptlet): String = when (scriptlet.name) {
             "prevent-window-open" ->

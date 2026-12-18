@@ -82,8 +82,13 @@ class MitmEngine(
     private val isUrlBlocked: (UrlRequest) -> Boolean = { false },
     /** Scriptlets for a document host, injected into HTML (v0.5.1). */
     private val scriptletsFor: (String) -> List<Scriptlet> = { emptyList() },
-    /** Cosmetic selectors for a document host (v0.6.0). */
-    private val cosmeticFor: (String) -> List<String> = { emptyList() },
+    /**
+     * Cosmetic selectors for a document host (v0.6.0); the Boolean
+     * is includeGeneric — generic ## rules go into top-level
+     * documents only (v0.9.1), domain rules into frames too.
+     */
+    private val cosmeticFor: (String, Boolean) -> List<String> =
+        { _, _ -> emptyList() },
     /** Generic popup guard for this document host (v0.6.8). */
     private val popupGuardFor: (String) -> Boolean = { false },
     private val onInjectSkipped: (String) -> Unit = {},
@@ -469,7 +474,12 @@ class MitmEngine(
                 emptyList()
             }
             val cosmetic = if (isDocument) {
-                runCatching { cosmeticFor(requestHost) }
+                runCatching {
+                    cosmeticFor(
+                        requestHost,
+                        current.resourceType == "document",
+                    )
+                }
                     .getOrDefault(emptyList())
             } else {
                 emptyList()

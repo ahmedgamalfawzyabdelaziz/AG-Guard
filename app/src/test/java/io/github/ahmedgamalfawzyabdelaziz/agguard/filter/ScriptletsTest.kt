@@ -138,4 +138,64 @@ class ScriptletsTest {
         assertTrue(js.contains("playRetry"))
         assertTrue(js.contains("playStarted"))
     }
+
+    @Test
+    fun `v0_9 scriptlet types parse validate and index`() {
+        // Top missing types by frequency in the downloaded lists
+        // (measured 2026-12-18). Invalid argument shapes are
+        // unsupported, never half-applied.
+        val set = ScriptletSet.parse(
+            listOf(
+                "news.example#%#//scriptlet('set-constant', 'adConfig.enabled', 'false')",
+                "news.example#%#//scriptlet('set-cookie', 'cookie_consent', 'false')",
+                "news.example#%#//scriptlet('trusted-click-element', 'button.reject', '', '0')",
+                "news.example#%#//scriptlet('set-local-storage-item', 'show_consent_modal', '0')",
+                "news.example#%#//scriptlet('prevent-fetch', 'analytics.example')",
+                "news.example#%#//scriptlet('remove-class', 'consent-open|modal-open', 'body')",
+                "news.example#%#//scriptlet('adjust-setInterval', 'countdown', '*', '0.01')",
+                "news.example#%#//scriptlet('set-constant', 'bad chain!', 'true')",
+                "news.example#%#//scriptlet('set-cookie', 'bad;name', 'x')",
+                "news.example#%#//scriptlet('json-prune', 'ads')",
+                "embed-host.*#%#//scriptlet('prevent-xhr', 'tracker.example')",
+                "~news.example,other.example#%#//scriptlet('prevent-fetch', 'x.example')",
+            ),
+        )
+        val forHost = set.forHost("www.news.example")
+        assertEquals(
+            listOf(
+                "set-constant", "set-cookie", "trusted-click-element",
+                "set-local-storage-item", "prevent-fetch", "remove-class",
+                "adjust-setInterval",
+            ),
+            forHost.map { it.name },
+        )
+        // Wildcard domain matches first label only.
+        assertEquals(1, set.forHost("embed-host.example").size)
+        assertTrue(set.forHost("www.embed-host.example").isEmpty())
+        // Negated domain excluded, sibling included.
+        assertEquals(1, set.forHost("other.example").size)
+        assertTrue(set.forHost("unrelated.example").isEmpty())
+    }
+
+    @Test
+    fun `runtime js is ascii and carries validated data only`() {
+        // Behaviour verified by executing the extracted runtime in
+        // a Node DOM harness before release: set-constant sticks,
+        // cookies/storage set, fetch/xhr blocked by pattern and
+        // allowed otherwise, timers prevented/adjusted, class and
+        // attribute removed, trusted click fires once.
+        val js = ScriptletSet.toJs(
+            listOf(
+                Scriptlet("set-constant", listOf("adConfig.enabled", "false")),
+                Scriptlet("prevent-fetch", listOf("a'</script>")),
+                Scriptlet("prevent-window-open", emptyList()),
+            ),
+        )
+        assertTrue(js.all { it.code < 128 })
+        assertTrue(js.contains("['set-constant','adConfig.enabled','false']"))
+        assertFalse(js.contains("a'</script>"))
+        assertTrue(js.contains("window.open=function()"))
+        assertTrue(js.contains("trusted-click-element"))
+        assertTrue(js.contains("MutationObserver"))
+    }
 }

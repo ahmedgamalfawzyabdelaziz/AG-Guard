@@ -227,7 +227,9 @@ class SocksServer(
         },
         isUrlBlocked = { request -> FilterLists.isUrlBlocked(request) },
         scriptletsFor = { host -> FilterLists.scriptletsFor(host) },
-        cosmeticFor = { host -> FilterLists.cosmeticFor(host) },
+        cosmeticFor = { host, generic ->
+            FilterLists.cosmeticFor(host, generic)
+        },
         popupGuardFor = { host ->
             blockPopups() && !FilterLists.isUserAllowed(host)
         },

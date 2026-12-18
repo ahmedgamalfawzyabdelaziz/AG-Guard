@@ -38,9 +38,13 @@ Filter lists downloaded on-device at runtime (never bundled):
   https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/popupads.txt
   https://raw.githubusercontent.com/hagezi/dns-blocklists/main/adblock/nsfw.txt
 - AdGuard Base / Popups / Cookie Notices / Mobile App Banners /
-  Widgets / Other Annoyances / Social Media / Tracking Protection
-  filters and Liste AR (AdguardTeam/FiltersRegistry, easylist/listear),
-  GPL-3.0, downloaded on device, never bundled.
+  Widgets / Other Annoyances / Social Media filters and Liste AR
+  (AdguardTeam/FiltersRegistry, easylist/listear), GPL-3.0,
+  downloaded on device, never bundled.
+- EasyPrivacy (tracking protection), dual-licensed GPL-3.0+ /
+  CC BY-SA 3.0+ by the EasyList authors, downloaded on device
+  from the official Adblock Plus downloads mirror, never bundled:
+  https://easylist-downloads.adblockplus.org/easyprivacy.txt
 - URLhaus malware hosts via malware-filter mirror (abuse.ch data),
   downloaded on device, never bundled.
 - AdGuard Base filter (AdguardTeam/AdGuardFilters), GPL-3.0,

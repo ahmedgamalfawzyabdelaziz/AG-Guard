@@ -206,4 +206,17 @@ class FilterListsTest {
         assertFalse(FilterLists.isAdultReportedPage("cap0.example.com", "/p"))
         assertTrue(FilterLists.isAdultReportedPage("cap204.example.com", "/p"))
     }
+
+    @Test
+    fun `tracking protection is the light easyprivacy list`() {
+        // v0.9.1: the 19MB tracking list always exceeded the
+        // content cap and was skipped; EasyPrivacy (~1.46MB)
+        // replaces it, keeping the storage key so an enabled
+        // toggle carries over. Still opt-in, still on-device.
+        val tracking = FilterListId.TRACKING_PROTECTION
+        assertFalse(tracking.defaultEnabled)
+        assertEquals("adguard_tracking", tracking.key)
+        assertTrue(tracking.url.contains("easyprivacy"))
+        assertEquals(FilterListKind.CONTENT, tracking.kind)
+    }
 }

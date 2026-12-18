@@ -252,7 +252,7 @@ fun SettingsScreen(
                     FilterListId.ADGUARD_SOCIAL,
                 ),
                 R.string.settings_cat_tracking to setOf(
-                    FilterListId.ADGUARD_TRACKING,
+                    FilterListId.TRACKING_PROTECTION,
                 ),
                 R.string.settings_cat_dns to setOf(
                     FilterListId.ADGUARD_DNS, FilterListId.STEVENBLACK,

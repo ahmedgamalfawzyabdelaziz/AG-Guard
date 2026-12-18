@@ -89,4 +89,54 @@ class MemoryScaleTest {
         assertTrue(merged.isBlocked("ads42.example.com"))
         assertTrue(!merged.isBlocked("ok.example.com"))
     }
+
+    @Test
+    fun `v0_9_1 all-lists scale with generic cosmetic and new scriptlets`() {
+        // Measured 2026-12-18 with every content list enabled
+        // (EasyPrivacy included): ~141k URL rules, ~133k domain
+        // cosmetic + ~16.9k generic candidates, ~9.7k scriptlets.
+        // Builders must hold that scale with caps intact and
+        // lookups indexed, not scanned.
+        val url = UrlRuleSet.builder()
+        val scriptlets = ScriptletSet.builder()
+        val cosmetic = CosmeticSet.Builder()
+        for (i in 0 until 141_000) {
+            url.add("||tracker$i.example.com^\$third-party")
+        }
+        for (i in 0 until 133_000) {
+            cosmetic.add("site$i.example.com##.cookie-banner")
+        }
+        for (i in 0 until 16_900) {
+            cosmetic.add("##.ad-generic-$i")
+        }
+        for (i in 0 until 9_700) {
+            scriptlets.add(
+                "site$i.example.com#%#//scriptlet('set-constant', 'flag$i', 'false')",
+            )
+        }
+        val urlSet = url.build()
+        val cosmeticSet = cosmetic.build()
+        val scriptletSet = scriptlets.build()
+        assertEquals(141_000, urlSet.supportedCount)
+        assertEquals(9_700, scriptletSet.supportedCount)
+        assertEquals(0, scriptletSet.droppedCount)
+        assertTrue(cosmeticSet.genericCount in 1..CosmeticSet.MAX_GENERIC)
+        // Indexed lookup: exact host hits, unrelated host misses,
+        // generic payload stays within its byte budget.
+        assertEquals(1, scriptletSet.forHost("www.site42.example.com").size)
+        assertTrue(scriptletSet.forHost("unrelated.example").isEmpty())
+        val genericBytes = cosmeticSet.selectorsFor("unrelated.example")
+            .sumOf { it.length + 1 }
+        assertTrue(genericBytes <= CosmeticSet.MAX_GENERIC_BYTES)
+        assertTrue(
+            urlSet.isBlocked(
+                UrlRequest(
+                    "https://tracker42.example.com/pixel",
+                    "tracker42.example.com",
+                    "news.example",
+                    "image",
+                ),
+            ),
+        )
+    }
 }
