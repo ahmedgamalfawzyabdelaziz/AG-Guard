@@ -26,7 +26,7 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
  * allowlist wins: the guard is never injected there.
  */
 object AdultPageGuard {
-    const val VERSION = 6
+    const val VERSION = 7
 
     val JS: String = """
 <script>(function(){try{
@@ -112,14 +112,13 @@ d.innerHTML='<h2>\u062a\u0645 \u062d\u062c\u0628 \u0647\u0630\u0627 \u0627\u0644
 (document.body||document.documentElement).appendChild(d);
 try{document.documentElement.style.overflow='hidden';}catch(e){}}
 var cleanChecks=0,btnHost=null;
-// v5: on device the report button never appeared \u2014 it waited for
-// the page to pass classification and only ran in the top frame,
-// so an embedded player page never showed it. Now it shows at
-// once in every frame, inside a shadow root the page CSS cannot
-// reach, pinned to documentElement with !important styles, and
-// re-appended if the page removes it.
-var rendered=false;
-function reportBtn(){if(done)return;try{
+// v7: button in every frame showed twice on device \u2014 once over
+// the embedded player, once below it. Classification/blur/block
+// still run in every frame, but the report button renders only
+// in the top frame, bottom corner, clear of player controls.
+var rendered=false,topFrame=false;
+try{topFrame=(window.top===window.self);}catch(e){}
+function reportBtn(){if(done||!topFrame)return;try{
 if(btnHost&&btnHost.isConnected)return;
 btnHost=document.createElement('button');
 btnHost.textContent='\u062d\u062c\u0628 \u0647\u0630\u0647 \u0627\u0644\u0635\u0641\u062d\u0629';
@@ -128,9 +127,9 @@ btnHost.style.cssText='position:fixed!important;bottom:16px!important;'+
 'left:16px!important;z-index:2147483647!important;display:block!important;'+
 'visibility:visible!important;opacity:1!important;pointer-events:auto!important;'+
 'background:#111!important;color:#fff!important;border:2px solid #fff!important;'+
-'border-radius:999px!important;padding:12px 20px!important;margin:0!important;'+
-'font-size:16px!important;line-height:1.4!important;font-family:sans-serif!important;'+
-'width:auto!important;height:auto!important;min-width:140px!important;'+
+'border-radius:999px!important;padding:10px 16px!important;margin:0!important;'+
+'font-size:14px!important;line-height:1.4!important;font-family:sans-serif!important;'+
+'width:auto!important;height:auto!important;min-width:120px!important;max-width:45vw!important;'+
 'box-shadow:0 2px 12px rgba(0,0,0,.5)!important';
 btnHost.onclick=function(ev){try{ev.preventDefault();ev.stopPropagation();}catch(e){}
 try{var i=new Image();
