@@ -9,7 +9,7 @@ junit = "4.13.2"
 coroutines = "1.9.0"
 androidxTestExtJunit = "1.2.1"
 androidxTestRunner = "1.6.2"
-uiautomator = "2.3.0"
+uiautomator = "2.4.1"
 # Bouncy Castle (MIT-style Bouncy Castle licence, see NOTICE). The
 # -jdk18on artifacts are the current line (Java 8+ base, multi-release
 # jar); there is no "-api" variant. bcprov alone does not contain the
