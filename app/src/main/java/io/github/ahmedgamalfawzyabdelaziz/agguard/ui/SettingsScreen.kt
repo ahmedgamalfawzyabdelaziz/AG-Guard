@@ -2,6 +2,8 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.ui
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,6 +35,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
@@ -49,7 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.viewinterop.AndroidView
 import android.widget.ImageView
+import io.github.ahmedgamalfawzyabdelaziz.agguard.backup.SettingsBackup
+import io.github.ahmedgamalfawzyabdelaziz.agguard.backup.SettingsBackupData
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AppBypass
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterSchedule
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.ScheduleConfig
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.BypassApp
 import io.github.ahmedgamalfawzyabdelaziz.agguard.R
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaStatus
@@ -62,15 +72,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.Date
 
-private enum class SettingsPage { HOME, FILTERS, FAMILY, HTTPS, BYPASS, BOOT, APPEARANCE, UPDATE, ABOUT }
+private enum class SettingsPage { HOME, FILTERS, FAMILY, HTTPS, BYPASS, SCHEDULE, BOOT, APPEARANCE, BACKUP, UPDATE, ABOUT }
 
 /** Filter search: blank matches all, otherwise case-insensitive substring. */
 internal fun matchesFilterQuery(name: String, query: String): Boolean =
     query.isBlank() || name.contains(query.trim(), ignoreCase = true)
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: UiSettings,
@@ -98,6 +110,8 @@ fun SettingsScreen(
     excludedPackages: Set<String>,
     lockdownEnabled: Boolean = false,
     onBypassToggle: (String, Boolean) -> Unit,
+    exactAlarmsAllowed: Boolean = true,
+    onBackupImported: () -> Unit = {},
 ) {
     var page by remember { mutableStateOf(SettingsPage.HOME) }
     val scrollState = rememberScrollState()
@@ -105,6 +119,71 @@ fun SettingsScreen(
     BackHandler(enabled = page != SettingsPage.HOME) { page = SettingsPage.HOME }
     var showRegenerateDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+
+    // Backup export/import via the system file picker (SAF): no storage
+    // permission. Registered unconditionally; used from the backup page.
+    val backupContext = LocalContext.current
+    val backupScope = rememberCoroutineScope()
+    var backupBusy by remember { mutableStateOf(false) }
+    var backupStatus by remember { mutableStateOf<String?>(null) }
+    var pendingImport by remember { mutableStateOf<SettingsBackupData?>(null) }
+    val backupExported = stringResource(R.string.settings_backup_exported)
+    val backupExportFailed = stringResource(R.string.settings_backup_export_failed)
+    val backupFailed = stringResource(R.string.settings_backup_failed)
+    val backupImported = stringResource(R.string.settings_backup_imported)
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        backupBusy = true
+        backupScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = SettingsBackup.encode(
+                        SettingsBackup.collect(backupContext),
+                    )
+                    backupContext.contentResolver.openOutputStream(uri)
+                        ?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                        ?: error("no output stream")
+                }.isSuccess
+            }
+            backupBusy = false
+            backupStatus = if (ok) backupExported else backupExportFailed
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        backupBusy = true
+        backupScope.launch {
+            val data = withContext(Dispatchers.IO) {
+                runCatching {
+                    // Bounded read (readNBytes is API 33+; minSdk is 26).
+                    val bytes = backupContext.contentResolver
+                        .openInputStream(uri)?.use { input ->
+                            val buffer = ByteArray(SettingsBackup.MAX_BYTES + 1)
+                            var total = 0
+                            while (total < buffer.size) {
+                                val read = input.read(
+                                    buffer, total, buffer.size - total,
+                                )
+                                if (read < 0) break
+                                total += read
+                            }
+                            buffer.copyOf(total)
+                        } ?: error("no input stream")
+                    if (bytes.size > SettingsBackup.MAX_BYTES) {
+                        null
+                    } else {
+                        SettingsBackup.decode(String(bytes, Charsets.UTF_8))
+                    }
+                }.getOrNull()
+            }
+            backupBusy = false
+            if (data == null) backupStatus = backupFailed else pendingImport = data
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -143,6 +222,10 @@ fun SettingsScreen(
                 stringResource(R.string.settings_bypass_section),
                 stringResource(R.string.settings_bypass_count, ltr(excludedPackages.size.toString())),
             ) { page = SettingsPage.BYPASS }
+            SettingsEntry(
+                stringResource(R.string.settings_schedule_section),
+                stringResource(R.string.settings_schedule_entry_sub),
+            ) { page = SettingsPage.SCHEDULE }
             SettingsGroupTitle(stringResource(R.string.settings_group_app))
             SettingsEntry(
                 stringResource(R.string.settings_boot_section),
@@ -152,6 +235,10 @@ fun SettingsScreen(
                 stringResource(R.string.settings_appearance_section),
                 stringResource(R.string.settings_appearance_sub),
             ) { page = SettingsPage.APPEARANCE }
+            SettingsEntry(
+                stringResource(R.string.settings_backup_section),
+                stringResource(R.string.settings_backup_entry_sub),
+            ) { page = SettingsPage.BACKUP }
             SettingsEntry(
                 stringResource(R.string.settings_update_section),
                 stringResource(R.string.settings_update_sub),
@@ -975,6 +1062,212 @@ fun SettingsScreen(
         }
 
         }
+        if (page == SettingsPage.SCHEDULE) {
+        // ------------------------------------------------- scheduled filtering
+        SectionCard(
+            title = stringResource(R.string.settings_schedule_section),
+            subtitle = stringResource(R.string.settings_schedule_sub),
+        ) {
+            val ctx = LocalContext.current
+            var schedule by remember { mutableStateOf(FilterSchedule.load(ctx)) }
+            var pickingStart by remember { mutableStateOf<Boolean?>(null) }
+            fun updateSchedule(new: ScheduleConfig) {
+                schedule = new
+                // Applies immediately: arms the boundary alarm and
+                // starts/stops filtering to match the window now.
+                FilterSchedule.save(ctx, new)
+            }
+            SettingSwitchRow(
+                title = stringResource(R.string.settings_schedule_toggle),
+                subtitle = stringResource(R.string.settings_schedule_toggle_sub),
+                checked = schedule.enabled,
+                onCheckedChange = { updateSchedule(schedule.copy(enabled = it)) },
+            )
+            if (schedule.enabled) {
+                val now = LocalDateTime.now()
+                Text(
+                    text = stringResource(
+                        if (FilterSchedule.isActiveAt(schedule, now)) {
+                            R.string.settings_schedule_active_now
+                        } else {
+                            R.string.settings_schedule_inactive_now
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                FilterSchedule.nextTransitionAfter(schedule, now)?.let { next ->
+                    val formatted = DateFormat.getDateTimeInstance(
+                        DateFormat.MEDIUM, DateFormat.SHORT,
+                    ).format(Date.from(next.atZone(ZoneId.systemDefault()).toInstant()))
+                    Text(
+                        text = stringResource(
+                            R.string.settings_schedule_next, ltr(formatted),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (!exactAlarmsAllowed) {
+                    Text(
+                        text = stringResource(R.string.settings_schedule_exact_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_schedule_exact_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                ctx.startActivity(
+                                    FilterSchedule.exactAlarmSettingsIntent(ctx),
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    ) {
+                        Text(stringResource(R.string.settings_schedule_exact_button))
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { pickingStart = true },
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.settings_schedule_start) + "  " +
+                            ltr(formatMinute(schedule.startMinute)),
+                    )
+                }
+                OutlinedButton(
+                    onClick = { pickingStart = false },
+                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.settings_schedule_end) + "  " +
+                            ltr(formatMinute(schedule.endMinute)),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.settings_schedule_days),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            val dayLabels = listOf(
+                R.string.day_mon, R.string.day_tue, R.string.day_wed,
+                R.string.day_thu, R.string.day_fri, R.string.day_sat,
+                R.string.day_sun,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                dayLabels.forEachIndexed { index, labelRes ->
+                    val selected = schedule.daysMask and (1 shl index) != 0
+                    FilterChip(
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        selected = selected,
+                        onClick = {
+                            val newMask = schedule.daysMask xor (1 shl index)
+                            // At least one day must stay selected.
+                            if (newMask != 0) {
+                                updateSchedule(schedule.copy(daysMask = newMask))
+                            }
+                        },
+                        label = { Text(stringResource(labelRes)) },
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.settings_schedule_overnight),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            pickingStart?.let { isStart ->
+                val initial = if (isStart) schedule.startMinute else schedule.endMinute
+                key(isStart, initial) {
+                    val pickerState = rememberTimePickerState(
+                        initialHour = initial / 60,
+                        initialMinute = initial % 60,
+                        is24Hour = true,
+                    )
+                    AlertDialog(
+                        onDismissRequest = { pickingStart = null },
+                        title = {
+                            Text(
+                                stringResource(
+                                    if (isStart) {
+                                        R.string.settings_schedule_start
+                                    } else {
+                                        R.string.settings_schedule_end
+                                    },
+                                ),
+                            )
+                        },
+                        text = { TimePicker(state = pickerState) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val minute = pickerState.hour * 60 + pickerState.minute
+                                updateSchedule(
+                                    if (isStart) {
+                                        schedule.copy(startMinute = minute)
+                                    } else {
+                                        schedule.copy(endMinute = minute)
+                                    },
+                                )
+                                pickingStart = null
+                            }) { Text(stringResource(R.string.action_ok)) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { pickingStart = null }) {
+                                Text(stringResource(R.string.action_cancel))
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        }
+        if (page == SettingsPage.BACKUP) {
+        // ------------------------------------------------- backup / restore
+        SectionCard(
+            title = stringResource(R.string.settings_backup_section),
+            subtitle = stringResource(R.string.settings_backup_sub),
+        ) {
+            if (backupBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            backupStatus?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall)
+            }
+            Button(
+                onClick = { exportLauncher.launch("ag-guard-settings.json") },
+                enabled = !backupBusy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) {
+                Text(stringResource(R.string.settings_backup_export))
+            }
+            OutlinedButton(
+                onClick = {
+                    importLauncher.launch(
+                        arrayOf(
+                            "application/json", "text/plain",
+                            "application/octet-stream",
+                        ),
+                    )
+                },
+                enabled = !backupBusy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+            ) {
+                Text(stringResource(R.string.settings_backup_import))
+            }
+        }
+
+        }
         if (page == SettingsPage.ABOUT) {
         // ---------------------------------------------------------- about
         SectionCard(title = stringResource(R.string.settings_about_section)) {
@@ -1021,6 +1314,40 @@ fun SettingsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showRegenerateDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    pendingImport?.let { data ->
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text(stringResource(R.string.settings_backup_confirm_title)) },
+            text = { Text(stringResource(R.string.settings_backup_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    enabled = !backupBusy,
+                    onClick = {
+                        pendingImport = null
+                        backupBusy = true
+                        backupScope.launch {
+                            val ok = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    SettingsBackup.apply(backupContext, data)
+                                }.isSuccess
+                            }
+                            backupBusy = false
+                            backupStatus = if (ok) backupImported else backupFailed
+                            if (ok) onBackupImported()
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_backup_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingImport = null }) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -1160,3 +1487,7 @@ private fun AppIcon(packageName: String) {
         modifier = Modifier.size(36.dp),
     )
 }
+
+/** Minutes after midnight as HH:MM (24h, locale-independent digits). */
+private fun formatMinute(minute: Int): String =
+    "%02d:%02d".format(minute / 60, minute % 60)

@@ -14,7 +14,10 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
 import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AdBlockVpnService
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AppBypass
+import io.github.ahmedgamalfawzyabdelaziz.agguard.backup.SettingsBackup
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterSchedule
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.ScheduleConfig
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -215,6 +218,49 @@ class VpnSmokeTest {
             "Merged blocklist should load at least the starter rules",
             FilterLists.reload(context).blockedCount >= 58,
         )
+
+        // Weekly stats: 7 daily buckets, today counted the traffic above
+        // (persisted on stop). Dashboard card renders from the same data.
+        val weekly = FilterStats.state.value.weekly
+        assertTrue("Weekly stats should hold 7 days: $weekly", weekly.size == 7)
+        assertTrue(
+            "Today's bucket should count allowed traffic: ${weekly.last()}",
+            weekly.last().allowed > 0,
+        )
+
+        // Settings backup round-trip on device: collect -> encode ->
+        // decode -> apply must preserve settings and never carry secrets.
+        val collected = SettingsBackup.collect(context)
+        val encoded = SettingsBackup.encode(collected)
+        assertTrue(
+            "Backup must not contain key material",
+            !encoded.lowercase().contains("private"),
+        )
+        val decoded = SettingsBackup.decode(encoded)
+        assertTrue("Backup should decode", decoded != null)
+        SettingsBackup.apply(context, decoded!!)
+        assertTrue(
+            "Backup apply should preserve UI settings",
+            SettingsBackup.collect(context).ui == collected.ui,
+        )
+
+        // Scheduled filtering: an all-day schedule applied now starts
+        // filtering; disabling it and stopping returns to stopped.
+        FilterSchedule.save(
+            context,
+            ScheduleConfig(
+                enabled = true, startMinute = 0, endMinute = 0,
+                daysMask = 0b1111111,
+            ),
+        )
+        waitUntil("schedule starts filtering", 30_000) {
+            FilterStats.state.value.running
+        }
+        FilterSchedule.save(context, ScheduleConfig(enabled = false))
+        AdBlockVpnService.stop(context)
+        waitUntil("filtering stopped after schedule test", 15_000) {
+            !FilterStats.state.value.running
+        }
 
         clickText("الرئيسية", 10_000)
         assertTrue(

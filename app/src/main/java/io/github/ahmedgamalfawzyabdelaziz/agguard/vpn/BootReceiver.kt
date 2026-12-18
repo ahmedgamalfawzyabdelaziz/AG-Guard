@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.VpnService
 import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppSettings
+import java.time.LocalDateTime
 
 /**
  * Auto-start filtering after reboot.
@@ -32,8 +33,40 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppSettings
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
-        if (action != Intent.ACTION_BOOT_COMPLETED) return
         AppLog.init(context)
+        // Clock/timezone changed: the armed boundary is stale; re-apply
+        // the schedule (which re-arms) instead of trusting the old alarm.
+        if (action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED
+        ) {
+            if (FilterSchedule.load(context).enabled) {
+                AppLog.log(TAG, "Clock changed ($action): re-applying schedule")
+                FilterSchedule.apply(context)
+            }
+            return
+        }
+        if (action != Intent.ACTION_BOOT_COMPLETED) return
+        // An enabled schedule overrides start-on-boot: filtering starts
+        // only inside the window, and the next boundary is armed either
+        // way (alarms do not survive reboot).
+        val schedule = FilterSchedule.load(context)
+        if (schedule.enabled) {
+            val desired = FilterSchedule.isActiveAt(schedule, LocalDateTime.now())
+            FilterSchedule.arm(context)
+            if (!desired) {
+                AppSettings.setFilteringWasOn(context, false)
+                AppLog.log(TAG, "Boot: schedule window inactive, not starting")
+                return
+            }
+            if (VpnService.prepare(context) != null) {
+                AppLog.log(TAG, "Boot: schedule active but VPN consent missing")
+                return
+            }
+            AppLog.log(TAG, "Boot: schedule window active, starting filtering")
+            if (tryStart(context)) return
+            retryOnce(context)
+            return
+        }
         val toggleOn = AppSettings.isStartOnBootEnabled(context)
         val consentGranted = VpnService.prepare(context) == null
         if (!shouldStartOnBoot(toggleOn, consentGranted)) {
@@ -46,6 +79,10 @@ class BootReceiver : BroadcastReceiver() {
         }
         AppLog.log(TAG, "Boot ($action): auto-starting filtering (always-on-boot)")
         if (tryStart(context)) return
+        retryOnce(context)
+    }
+
+    private fun retryOnce(context: Context) {
         // One bounded retry: goAsync keeps the process alive briefly.
         val pending = goAsync()
         Thread {

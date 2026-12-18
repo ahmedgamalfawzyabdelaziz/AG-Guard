@@ -120,6 +120,11 @@ class AdBlockVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             AppSettings.setFilteringWasOn(this, false)
+            // stop() uses startForegroundService so the schedule alarm
+            // can stop filtering from the background (plain startService
+            // is refused there); satisfy the FGS contract, then tear
+            // down — stopFiltering removes the notification again.
+            runCatching { startForegroundWithNotification() }
             control {
                 stopFiltering()
                 stopSelf()
@@ -570,7 +575,9 @@ class AdBlockVpnService : VpnService() {
 
         fun stop(context: Context) {
             val intent = Intent(context, AdBlockVpnService::class.java).setAction(ACTION_STOP)
-            context.startService(intent)
+            // Foreground-service start: allowed from the background
+            // (schedule alarm) where startService would throw.
+            context.startForegroundService(intent)
         }
 
         /**

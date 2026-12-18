@@ -16,6 +16,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Auto-start filtering after reboot if it was on (BootReceiver). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Scheduled filtering: one exact alarm per window boundary (opt-in;
+         user grants it in system settings, inexact fallback otherwise). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- In-app updater: install the verified update APK the user asked for. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -82,8 +85,16 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <!-- Re-arm the filtering schedule after clock changes. -->
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!-- One alarm per schedule boundary; only our PendingIntent fires it. -->
+        <receiver
+            android:name=".vpn.ScheduleReceiver"
+            android:exported="false" />
 
         <service
             android:name=".vpn.AdBlockVpnService"

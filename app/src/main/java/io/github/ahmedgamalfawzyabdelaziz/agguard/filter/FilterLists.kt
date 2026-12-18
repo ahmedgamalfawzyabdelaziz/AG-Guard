@@ -533,6 +533,29 @@ object FilterLists {
         return domain
     }
 
+    /**
+     * Backup restore: applies list toggles + allowlist in one write and
+     * one coalesced reload (instead of a reload per toggle). Unknown
+     * keys are ignored here too — SettingsBackup already validated.
+     * Newly enabled lists download via the usual staleness path.
+     */
+    fun applyBackup(
+        context: Context,
+        enabledByKey: Map<String, Boolean>,
+        allowlist: List<String>,
+    ) {
+        val editor = prefs(context).edit()
+        for (id in FilterListId.entries) {
+            val enabled = enabledByKey[id.key] ?: continue
+            if (id == FilterListId.STEVENBLACK_ADULT) continue
+            editor.putBoolean("enabled_${id.key}", enabled)
+        }
+        editor.putStringSet("user_allowlist", allowlist.toSet())
+        editor.apply()
+        reloadAsync(context)
+        updateIfStale(context)
+    }
+
     fun removeFromAllowlist(context: Context, domain: String) {
         val current = userAllowlist(context).toMutableSet()
         current -= domain

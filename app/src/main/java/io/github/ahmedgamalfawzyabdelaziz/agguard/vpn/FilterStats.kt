@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Counters + bounded recently-blocked list. No URLs, paths, or browsing
@@ -94,10 +97,24 @@ object FilterStats {
         /** Forwarded-DNS latency totals for diagnostics average (v0.6.7). */
         val dnsLatencyTotalMs: Long = 0,
         val dnsLatencyCount: Long = 0,
+        /**
+         * Last 7 days (oldest first, today last) from persisted daily
+         * buckets. Refreshed on the throttled persist, so it can lag
+         * live counters by up to the persist throttle (30s).
+         */
+        val weekly: List<DayStat> = emptyList(),
     ) {
         val totalBlocked: Long get() = blockedTcp + blockedDns
         val totalAllowed: Long get() = allowedTcp + allowedDns
     }
+
+    /** One day's totals for the weekly dashboard card. */
+    data class DayStat(
+        val epochDay: Long,
+        val blocked: Long,
+        val allowed: Long,
+        val savedBytes: Long,
+    )
 
     /** One blocked domain with how many times it was blocked this session. */
     data class BlockedDomain(val domain: String, val count: Long)
@@ -114,6 +131,96 @@ object FilterStats {
     @Volatile
     private var lastPersistMs = 0L
 
+    // Daily buckets for weekly stats. Today's counts live in atomics
+    // (hot path: three adds, no prefs write per event) and are flushed
+    // by the same 30s throttled persist as the totals. Only 7 days are
+    // kept; older buckets are pruned. No timer: rollover is noticed by
+    // the first counter event (or persist) of the new day.
+    @Volatile
+    private var dailyDay: Long = -1
+    @Volatile
+    private var dailyDayEndMs: Long = 0
+    private val dailyBlocked = AtomicLong(0)
+    private val dailyAllowed = AtomicLong(0)
+    private val dailySaved = AtomicLong(0)
+    private val dailyLock = Any()
+
+    private fun todayEpochDay(): Long {
+        val now = System.currentTimeMillis()
+        if (dailyDay >= 0 && now < dailyDayEndMs) return dailyDay
+        val today = LocalDate.now()
+        dailyDayEndMs = today.plusDays(1)
+            .atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return today.toEpochDay()
+    }
+
+    /** Loads/prunes daily buckets; call with [dailyLock] held. */
+    private fun rolloverLocked(today: Long) {
+        val p = prefs ?: return
+        if (dailyDay >= 0 && dailyDay != today) writeDailyBucket(p, dailyDay)
+        dailyDay = today
+        dailyBlocked.set(p.getLong("day_${today}_blocked", 0))
+        dailyAllowed.set(p.getLong("day_${today}_allowed", 0))
+        dailySaved.set(p.getLong("day_${today}_saved", 0))
+        val editor = p.edit()
+        var pruned = false
+        for (key in p.all.keys) {
+            if (!key.startsWith("day_")) continue
+            val day = key.removePrefix("day_").substringBefore('_')
+                .toLongOrNull() ?: continue
+            if (day < today - 6) {
+                editor.remove(key)
+                pruned = true
+            }
+        }
+        if (pruned) editor.apply()
+    }
+
+    private fun writeDailyBucket(p: SharedPreferences, day: Long) {
+        p.edit()
+            .putLong("day_${day}_blocked", dailyBlocked.get())
+            .putLong("day_${day}_allowed", dailyAllowed.get())
+            .putLong("day_${day}_saved", dailySaved.get())
+            .apply()
+    }
+
+    private fun dailyAdd(blocked: Long, allowed: Long, saved: Long) {
+        if (prefs == null) return
+        val today = todayEpochDay()
+        if (today != dailyDay) {
+            synchronized(dailyLock) {
+                if (today != dailyDay) rolloverLocked(today)
+            }
+        }
+        if (blocked != 0L) dailyBlocked.addAndGet(blocked)
+        if (allowed != 0L) dailyAllowed.addAndGet(allowed)
+        if (saved != 0L) dailySaved.addAndGet(saved)
+    }
+
+    /** Last 7 days oldest-first; today from the live atomics. */
+    private fun weeklyList(): List<DayStat> {
+        val p = prefs ?: return emptyList()
+        val today = todayEpochDay()
+        if (today != dailyDay) {
+            synchronized(dailyLock) {
+                if (today != dailyDay) rolloverLocked(today)
+            }
+        }
+        return (6 downTo 0).map { back ->
+            val day = today - back
+            if (back == 0) {
+                DayStat(day, dailyBlocked.get(), dailyAllowed.get(), dailySaved.get())
+            } else {
+                DayStat(
+                    day,
+                    p.getLong("day_${day}_blocked", 0),
+                    p.getLong("day_${day}_allowed", 0),
+                    p.getLong("day_${day}_saved", 0),
+                )
+            }
+        }
+    }
+
     /** Loads persisted totals once at process start. */
     fun init(context: Context) {
         val p = context.applicationContext
@@ -129,8 +236,10 @@ object FilterStats {
         } else {
             DataSaved.estimateBytes(blockedDns, blockedTcp - blockedHttps, blockedHttps)
         }
+        synchronized(dailyLock) { rolloverLocked(todayEpochDay()) }
         _state.update {
             it.copy(
+                weekly = weeklyList(),
                 blockedTcp = blockedTcp,
                 allowedTcp = p.getLong("allowed_tcp", 0),
                 blockedDns = blockedDns,
@@ -163,6 +272,11 @@ object FilterStats {
             .putLong("saved_bytes_total", s.savedBytesTotal)
             .putLong("heartbeat_ms", now)
             .apply()
+        if (dailyDay >= 0) writeDailyBucket(p, dailyDay)
+        val weekly = weeklyList()
+        if (_state.value.weekly != weekly) {
+            _state.update { it.copy(weekly = weekly) }
+        }
     }
 
     fun onStarted(
@@ -223,11 +337,13 @@ object FilterStats {
                 recentBlocked = prepend(it.recentBlocked, domain),
             )
         }
+        dailyAdd(1, 0, DataSaved.BYTES_PER_TCP_BLOCK)
         persistThrottled()
     }
 
     fun tcpAllowed() {
         _state.update { it.copy(allowedTcp = it.allowedTcp + 1) }
+        dailyAdd(0, 1, 0)
         persistThrottled()
     }
 
@@ -247,6 +363,7 @@ object FilterStats {
                 recentBlocked = prepend(it.recentBlocked, domain),
             )
         }
+        dailyAdd(1, 0, DataSaved.BYTES_PER_HTTPS_BLOCK)
         persistThrottled()
     }
 
@@ -259,6 +376,7 @@ object FilterStats {
                 recentBlocked = prepend(it.recentBlocked, domain),
             )
         }
+        dailyAdd(1, 0, DataSaved.BYTES_PER_DNS_BLOCK)
         persistThrottled()
     }
 
@@ -362,12 +480,16 @@ object FilterStats {
 
     fun dnsAllowed() {
         _state.update { it.copy(allowedDns = it.allowedDns + 1) }
+        dailyAdd(0, 1, 0)
         persistThrottled()
     }
 
     /** User reset of the data-saved estimate (cumulative + session). */
     fun resetSavedBytes() {
         _state.update { it.copy(savedBytesTotal = 0, savedBytesSession = 0) }
+        // Today's weekly saved estimate resets too; past days stay as
+        // history (they are not part of the cumulative total anymore).
+        dailySaved.set(0)
         persistThrottled(force = true)
     }
 

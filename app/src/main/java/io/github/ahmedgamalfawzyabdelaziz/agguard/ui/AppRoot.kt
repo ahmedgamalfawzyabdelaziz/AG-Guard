@@ -39,6 +39,7 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AdBlockVpnService
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AppBypass
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.BypassApp
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterSchedule
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -68,6 +69,11 @@ fun AgGuardRoot(
 
     val appSettings = remember(context) { AppSettings(context) }
     var settings by remember { mutableStateOf(appSettings.load()) }
+    // Re-read on every resume: returning from the exact-alarm system
+    // setting must refresh the schedule page warning.
+    val exactAlarmsAllowed = remember(resumeTick) {
+        FilterSchedule.canUseExactAlarms(context)
+    }
     var tab by remember { mutableStateOf(AppTab.HOME) }
 
     // FilterStats updates on EVERY DNS/TCP event; collecting it raw at
@@ -602,6 +608,25 @@ fun AgGuardRoot(
                                         ).show()
                                     }
                                 }
+                            },
+                            exactAlarmsAllowed = exactAlarmsAllowed,
+                            onBackupImported = {
+                                val imported = appSettings.load()
+                                val languageChanged =
+                                    imported.language != settings.language
+                                settings = imported
+                                refreshFilterState()
+                                excludedPackages = AppBypass.loadExcluded(context)
+                                bypassApps = null
+                                scope.launch { refreshCaStatus(false) }
+                                // Exclusions only take effect on a tunnel
+                                // rebuild; schedule apply already ran.
+                                if (FilterStats.state.value.running) {
+                                    runCatching {
+                                        AdBlockVpnService.restart(context)
+                                    }
+                                }
+                                if (languageChanged) onLanguageChanged()
                             },
                         )
                     }

@@ -24,7 +24,10 @@ import androidx.compose.ui.unit.dp
 import io.github.ahmedgamalfawzyabdelaziz.agguard.R
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.DataSaved
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats
+import androidx.compose.ui.platform.LocalConfiguration
 import java.text.DateFormat
+import java.time.LocalDate
+import java.time.format.TextStyle
 import java.util.Date
 
 @Composable
@@ -119,6 +122,45 @@ fun DashboardScreen(
                 modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text(text = stringResource(R.string.dash_data_saved_reset))
+            }
+        }
+
+        if (stats.weekly.isNotEmpty()) {
+            SectionCard(title = stringResource(R.string.dash_weekly_section)) {
+                val locale = LocalConfiguration.current.locales[0]
+                stats.weekly.forEachIndexed { index, day ->
+                    val date = LocalDate.ofEpochDay(day.epochDay)
+                    val label = if (index == stats.weekly.lastIndex) {
+                        stringResource(R.string.dash_weekly_today)
+                    } else {
+                        date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) +
+                            " " + date.dayOfMonth
+                    }
+                    ValueRow(
+                        label = label,
+                        value = stringResource(
+                            R.string.dash_weekly_row,
+                            formatCount(day.blocked),
+                            formatCount(day.allowed),
+                            ltr(DataSaved.format(day.savedBytes)),
+                        ),
+                    )
+                }
+                HorizontalDivider()
+                ValueRow(
+                    label = stringResource(R.string.dash_weekly_total),
+                    value = stringResource(
+                        R.string.dash_weekly_row,
+                        formatCount(stats.weekly.sumOf { it.blocked }),
+                        formatCount(stats.weekly.sumOf { it.allowed }),
+                        ltr(DataSaved.format(stats.weekly.sumOf { it.savedBytes })),
+                    ),
+                )
+                Text(
+                    text = stringResource(R.string.dash_weekly_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
 
