@@ -178,24 +178,30 @@ class VpnSmokeTest {
         )
 
         clickText("الإعدادات", 10_000)
+        // Settings home is a light section list; filters have their own page.
         assertTrue(
-            "Settings should show the HTTPS inspection section",
-            scrollUntilText("فحص HTTPS", 20_000) != null,
+            "Settings home should show the filters entry",
+            waitForText("الفلاتر", 10_000) != null,
+        )
+        clickText("الفلاتر", 10_000)
+        assertTrue(
+            "Filters page should show filter search",
+            waitForText("ابحث في الفلاتر", 10_000) != null,
         )
         assertTrue(
-            "Settings should show the local CA section",
+            "Filters page should show a filter category",
+            scrollUntilText("حجب الإعلانات", 20_000) != null,
+        )
+        clickText("رجوع للإعدادات", 10_000)
+        clickText("فحص HTTPS", 10_000)
+        assertTrue(
+            "HTTPS page should show the local CA section",
             scrollUntilText("الشهادة المحلية (CA)", 20_000) != null,
         )
-        // Phase 3 filter-lists section renders in Settings.
+        clickText("رجوع للإعدادات", 10_000)
         assertTrue(
-            "Settings should show the protection section",
-            scrollUntilText("الحماية", 45_000) != null,
-        )
-
-        // Phase 4 split-tunneling section renders in Settings.
-        assertTrue(
-            "Settings should show the app exclusion section",
-            scrollUntilText("استثناء تطبيقات", 45_000) != null,
+            "Settings home should show the app exclusion entry",
+            scrollUntilText("استثناء تطبيقات", 20_000) != null,
         )
 
         // Diagnostics share as a .txt file + merged rules load.
