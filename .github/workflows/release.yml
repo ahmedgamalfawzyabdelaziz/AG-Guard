@@ -11,8 +11,8 @@
 # development (run `gradle wrapper --gradle-version 8.9` once locally if
 # gradle/wrapper/gradle-wrapper.jar is missing from your checkout).
 #
-# Signing: if the four AG_GUARD_* secrets are configured, a signed release
-# APK is built; otherwise the debug-signed APK is shipped for testing.
+# Signing: the four AG_GUARD_* secrets are required; CI refuses to
+# publish without them or if the signer fingerprint differs.
 # See the "Releases" section in README.md.
 
 name: Release
@@ -256,8 +256,8 @@ jobs:
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "Release signing secrets found: building signed release APK."
           else
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            echo "No complete signing secret set: building debug-signed test APK."
+            echo "::error::Release signing secrets missing; refusing to publish an unsigned or test-signed APK."
+            exit 1
           fi
 
       - name: Run unit tests
@@ -292,15 +292,13 @@ jobs:
             "$AAPT" dump badging "$SRC" | head -1 | tee -a release.log
             APK_FP="$("$APKSIGNER" verify --print-certs "$SRC" | grep -i 'SHA-256 digest' | head -1 | sed 's/.*: //' | tr -d ': ' | tr 'A-F' 'a-f')"
             echo "APK signer SHA-256 ($SRC): $APK_FP" | tee -a release.log
-            if [ "${{ steps.signing.outputs.signed }}" != "true" ]; then
-              KS_FP="$(keytool -list -v -keystore app/debug.keystore -storepass android -alias androiddebugkey | grep -i 'SHA256:' | head -1 | sed 's/.*SHA256: //' | tr -d ': ' | tr 'A-F' 'a-f')"
-              if [ -z "$APK_FP" ] || [ "$APK_FP" != "$KS_FP" ]; then
-                echo "::error::APK signer does not match committed debug keystore; update would not install over previous version."
-                exit 1
-              fi
+            EXPECTED_FP="39cbb4948390311e9e63d46a2cfb42c03c6d806108f732fcae6e968d74631bb5"
+            if [ -z "$APK_FP" ] || [ "$APK_FP" != "$EXPECTED_FP" ]; then
+              echo "::error::APK signer does not match pinned release certificate."
+              exit 1
             fi
           done
-          echo "Signer matches fixed debug key: installs over previous versions." | tee -a release.log
+          echo "Signer matches pinned private release certificate." | tee -a release.log
           mkdir -p dist
           V="${{ steps.version.outputs.version }}"
           cp "$ARM" "dist/AG-Guard-$V-arm64-v8a.apk"

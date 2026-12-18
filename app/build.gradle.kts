@@ -23,11 +23,11 @@ android {
         applicationId = "io.github.ahmedgamalfawzyabdelaziz.agguard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 46
+        versionCode = 47
         // Single source of truth for the release version: CI tags the
         // GitHub Release v<versionName> and names the APK
         // AG-Guard-<versionName>.apk. Bump both fields for every release.
-        versionName = "0.8.1"
+        versionName = "0.8.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
@@ -53,19 +53,10 @@ android {
     ).all { !it.isNullOrBlank() }
 
     signingConfigs {
-        // TEST-ONLY persistent debug key, committed to the repo on purpose:
-        // CI runners otherwise generate a fresh debug key per build, so
-        // every APK had a different signature and Android refused to
-        // install it as an update (user had to uninstall first, losing
-        // CA/settings). This key is PUBLIC — anyone could sign a fake
-        // update with it — so it must be replaced by a private release
-        // keystore via GitHub secrets before any public release.
-        getByName("debug") {
-            storeFile = file("debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
+        // Private release key only, supplied via CI secrets. The former
+        // public test key was removed when the repo went public; no
+        // keystore is committed. Without secrets the release build is
+        // unsigned and CI refuses to publish it.
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = file(releaseKeystorePath!!)
@@ -86,13 +77,10 @@ android {
     val minify = providers.gradleProperty("agguard.minify").map { it.toBoolean() }.getOrElse(true)
     buildTypes {
         release {
-            signingConfig = if (hasReleaseSigning) {
-                signingConfigs.getByName("release")
-            } else {
-                // Test releases: fixed debug key so updates install over
-                // previous versions. Replace before public release.
-                signingConfigs.getByName("debug")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
             }
+            isDebuggable = false
             isMinifyEnabled = minify
             isShrinkResources = minify
             proguardFiles(
