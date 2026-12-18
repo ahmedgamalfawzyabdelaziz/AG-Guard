@@ -30,11 +30,11 @@ class AppUpdaterTest {
     @Test fun parseRejectsBadVersionMissingShaAndForeignUrls() {
         fun json(tag: String, apk: String, sha: String?): String {
             val shaAsset = if (sha == null) "" else
-                ",{"name":"AG-Guard-x-arm64-v8a.apk.sha256"," +
-                    ""browser_download_url":"$sha"}"
-            return "{"tag_name":"$tag","assets":[" +
-                "{"name":"AG-Guard-x-arm64-v8a.apk"," +
-                ""browser_download_url":"$apk"}$shaAsset]}"
+                ",{\"name\":\"AG-Guard-x-arm64-v8a.apk.sha256\"," +
+                    "\"browser_download_url\":\"$sha\"}"
+            return "{\"tag_name\":\"$tag\",\"assets\":[" +
+                "{\"name\":\"AG-Guard-x-arm64-v8a.apk\"," +
+                "\"browser_download_url\":\"$apk\"}$shaAsset]}"
         }
         // Version must be plain x.y.z (also keeps the file name safe).
         assertNull(AppUpdater.parseRelease(
