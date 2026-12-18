@@ -26,7 +26,7 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
  * allowlist wins: the guard is never injected there.
  */
 object AdultPageGuard {
-    const val VERSION = 5
+    const val VERSION = 6
 
     val JS: String = """
 <script>(function(){try{
@@ -34,18 +34,18 @@ if(window.__agAdultGuard)return;window.__agAdultGuard=1;
 var STRONG=['porn','xxx','hentai','onlyfans','pornstar','blowjob',
 'creampie','camgirl','sex video','adult video','adult movie',
 'nude video','naked video','erotic video','hardcore','milf',
-'اباحي','بورن','سكس','فيديو جنسي','مقطع جنسي','فيلم جنسي',
-'مقاطع ساخنه','فيديو ساخن','عاريات','نيك','شرموطه','قحبه',
-'فضيحه جنسيه','تسريب جنسي','مقطع مخل','فيديو مخل','محتوى مخل',
-'رقص عاري','تعري','اغتصاب','تحرش جنسي','علاقه جنسيه','اباحيه',
-'فيديوهات اباحيه','مقاطع اباحيه','افلام اباحيه','صور اباحيه',
-'للكبار فقط','محتوى للكبار','sex tape','leaked video','nudes'];
+'\u0627\u0628\u0627\u062d\u064a','\u0628\u0648\u0631\u0646','\u0633\u0643\u0633','\u0641\u064a\u062f\u064a\u0648 \u062c\u0646\u0633\u064a','\u0645\u0642\u0637\u0639 \u062c\u0646\u0633\u064a','\u0641\u064a\u0644\u0645 \u062c\u0646\u0633\u064a',
+'\u0645\u0642\u0627\u0637\u0639 \u0633\u0627\u062e\u0646\u0647','\u0641\u064a\u062f\u064a\u0648 \u0633\u0627\u062e\u0646','\u0639\u0627\u0631\u064a\u0627\u062a','\u0646\u064a\u0643','\u0634\u0631\u0645\u0648\u0637\u0647','\u0642\u062d\u0628\u0647',
+'\u0641\u0636\u064a\u062d\u0647 \u062c\u0646\u0633\u064a\u0647','\u062a\u0633\u0631\u064a\u0628 \u062c\u0646\u0633\u064a','\u0645\u0642\u0637\u0639 \u0645\u062e\u0644','\u0641\u064a\u062f\u064a\u0648 \u0645\u062e\u0644','\u0645\u062d\u062a\u0648\u0649 \u0645\u062e\u0644',
+'\u0631\u0642\u0635 \u0639\u0627\u0631\u064a','\u062a\u0639\u0631\u064a','\u0627\u063a\u062a\u0635\u0627\u0628','\u062a\u062d\u0631\u0634 \u062c\u0646\u0633\u064a','\u0639\u0644\u0627\u0642\u0647 \u062c\u0646\u0633\u064a\u0647','\u0627\u0628\u0627\u062d\u064a\u0647',
+'\u0641\u064a\u062f\u064a\u0648\u0647\u0627\u062a \u0627\u0628\u0627\u062d\u064a\u0647','\u0645\u0642\u0627\u0637\u0639 \u0627\u0628\u0627\u062d\u064a\u0647','\u0627\u0641\u0644\u0627\u0645 \u0627\u0628\u0627\u062d\u064a\u0647','\u0635\u0648\u0631 \u0627\u0628\u0627\u062d\u064a\u0647',
+'\u0644\u0644\u0643\u0628\u0627\u0631 \u0641\u0642\u0637','\u0645\u062d\u062a\u0648\u0649 \u0644\u0644\u0643\u0628\u0627\u0631','sex tape','leaked video','nudes'];
 var MEDIUM=['nude','naked','erotic','adult','sex','fetish','bdsm',
-'عاري','عاريه','جنسي','جنسيه','للبالغين','ساخن','شهواني','مثيره',
+'\u0639\u0627\u0631\u064a','\u0639\u0627\u0631\u064a\u0647','\u062c\u0646\u0633\u064a','\u062c\u0646\u0633\u064a\u0647','\u0644\u0644\u0628\u0627\u0644\u063a\u064a\u0646','\u0633\u0627\u062e\u0646','\u0634\u0647\u0648\u0627\u0646\u064a','\u0645\u062b\u064a\u0631\u0647',
 '+18','18+'];
 function norm(s){return String(s||'').toLowerCase()
 .replace(/[\u064B-\u0652\u0640]/g,'')
-.replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي')
+.replace(/[\u0625\u0623\u0622]/g,'\u0627').replace(/\u0629/g,'\u0647').replace(/\u0649/g,'\u064a')
 .replace(/[-_+./]/g,' ');}
 function meta(n){var m=document.querySelector(
 'meta[name="'+n+'"],meta[property="'+n+'"]');
@@ -53,6 +53,7 @@ return m?(m.getAttribute('content')||''):'';}
 function beacon(m){try{var i=new Image();
 i.src='/.ag-guard/popup?m='+m+'&h='+
 encodeURIComponent(location.hostname);}catch(e){}}
+beacon('adultGuardRan');
 // Blur media before first paint until the page passes, so the
 // poster/thumbnail of a page that will be blocked never shows.
 var style=document.createElement('style');
@@ -103,48 +104,43 @@ d.setAttribute('dir','rtl');
 d.style.cssText='position:fixed;inset:0;z-index:2147483647;'+
 'background:#fff;color:#222;font-family:sans-serif;'+
 'text-align:center;padding:48px 24px;box-sizing:border-box';
-d.innerHTML='<h2>تم حجب هذا المحتوى</h2>'+
-'<p>هذه الصفحة مصنّفة كمحتوى للبالغين، وحجب المحتوى الإباحي '+
-'مفعّل في AG-Guard. يمكنك تغيير ذلك من الإعدادات في أي وقت.</p>'+
+d.innerHTML='<h2>\u062a\u0645 \u062d\u062c\u0628 \u0647\u0630\u0627 \u0627\u0644\u0645\u062d\u062a\u0648\u0649</h2>'+
+'<p>\u0647\u0630\u0647 \u0627\u0644\u0635\u0641\u062d\u0629 \u0645\u0635\u0646\u0651\u0641\u0629 \u0643\u0645\u062d\u062a\u0648\u0649 \u0644\u0644\u0628\u0627\u0644\u063a\u064a\u0646\u060c \u0648\u062d\u062c\u0628 \u0627\u0644\u0645\u062d\u062a\u0648\u0649 \u0627\u0644\u0625\u0628\u0627\u062d\u064a '+
+'\u0645\u0641\u0639\u0651\u0644 \u0641\u064a AG-Guard. \u064a\u0645\u0643\u0646\u0643 \u062a\u063a\u064a\u064a\u0631 \u0630\u0644\u0643 \u0645\u0646 \u0627\u0644\u0625\u0639\u062f\u0627\u062f\u0627\u062a \u0641\u064a \u0623\u064a \u0648\u0642\u062a.</p>'+
 '<p dir="ltr">This page is classified as adult content. '+
 'You can change this in Settings.</p>';
 (document.body||document.documentElement).appendChild(d);
 try{document.documentElement.style.overflow='hidden';}catch(e){}}
 var cleanChecks=0,btnHost=null;
-// v5: on device the report button never appeared — it waited for
+// v5: on device the report button never appeared \u2014 it waited for
 // the page to pass classification and only ran in the top frame,
 // so an embedded player page never showed it. Now it shows at
 // once in every frame, inside a shadow root the page CSS cannot
 // reach, pinned to documentElement with !important styles, and
 // re-appended if the page removes it.
+var rendered=false;
 function reportBtn(){if(done)return;try{
 if(btnHost&&btnHost.isConnected)return;
-btnHost=document.createElement('div');
-btnHost.style.cssText='all:initial!important;position:fixed!important;'+
-'bottom:14px!important;inset-inline-end:14px!important;'+
-'z-index:2147483647!important;display:block!important;'+
-'visibility:visible!important;opacity:1!important;'+
-'pointer-events:auto!important;margin:0!important;padding:0!important';
-var root=btnHost.attachShadow?btnHost.attachShadow({mode:'open'}):btnHost;
-var b=document.createElement('button');
-b.textContent='حجب هذه الصفحة';
-b.setAttribute('dir','rtl');
-b.style.cssText='all:initial!important;display:block!important;'+
-'position:static!important;visibility:visible!important;opacity:1!important;'+
-'background:rgba(20,20,20,.85)!important;color:#fff!important;'+
-'border:1px solid rgba(255,255,255,.4)!important;'+
-'border-radius:999px!important;padding:10px 16px!important;'+
-'font-size:14px!important;line-height:1.4!important;'+
-'font-family:sans-serif!important;cursor:pointer!important;'+
-'pointer-events:auto!important;box-shadow:0 2px 10px rgba(0,0,0,.4)!important';
-b.onclick=function(ev){try{ev.preventDefault();ev.stopPropagation();}catch(e){}
+btnHost=document.createElement('button');
+btnHost.textContent='\u062d\u062c\u0628 \u0647\u0630\u0647 \u0627\u0644\u0635\u0641\u062d\u0629';
+btnHost.setAttribute('dir','rtl');
+btnHost.style.cssText='position:fixed!important;bottom:16px!important;'+
+'left:16px!important;z-index:2147483647!important;display:block!important;'+
+'visibility:visible!important;opacity:1!important;pointer-events:auto!important;'+
+'background:#111!important;color:#fff!important;border:2px solid #fff!important;'+
+'border-radius:999px!important;padding:12px 20px!important;margin:0!important;'+
+'font-size:16px!important;line-height:1.4!important;font-family:sans-serif!important;'+
+'width:auto!important;height:auto!important;min-width:140px!important;'+
+'box-shadow:0 2px 12px rgba(0,0,0,.5)!important';
+btnHost.onclick=function(ev){try{ev.preventDefault();ev.stopPropagation();}catch(e){}
 try{var i=new Image();
 i.src='/.ag-guard/popup?m=adultReport&h='+
 encodeURIComponent(location.hostname)+'&p='+
 encodeURIComponent(location.pathname);}catch(e){}
-b.textContent='تم الحجب';setTimeout(block,400);};
-root.appendChild(b);
-document.documentElement.appendChild(btnHost);
+btnHost.textContent='\u062a\u0645 \u0627\u0644\u062d\u062c\u0628';setTimeout(block,400);};
+(document.body||document.documentElement).appendChild(btnHost);
+if(!rendered){var r=btnHost.getBoundingClientRect();
+if(r.width>0&&r.height>0){rendered=true;beacon('buttonRendered');}}
 }catch(e){}}
 function reblur(){passed=false;cleanChecks=0;
 try{(document.head||document.documentElement).appendChild(style);}
