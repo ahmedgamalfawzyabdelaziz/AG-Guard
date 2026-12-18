@@ -2,7 +2,9 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.dns
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 
@@ -96,5 +98,22 @@ class DnsTest {
         pointer[13] = 0x0C
         assertNull(Dns.parseQuery(pointer))
         assertNull(Dns.buildNxDomain(byteArrayOf(1, 2, 3)))
+    }
+
+    @Test
+    fun `response validation requires qr id and question echo`() {
+        val query = buildQuery("example.com", id = 0x4242)
+        val good = Dns.buildNxDomain(query)!!
+        assertTrue(Dns.isValidResponse(query, good))
+        // A query packet is not a response.
+        assertFalse(Dns.isValidResponse(query, query))
+        // Wrong transaction ID.
+        val wrongId = good.copyOf(); wrongId[1] = 0x43
+        assertFalse(Dns.isValidResponse(query, wrongId))
+        // Question echo for a different name.
+        val other = Dns.buildNxDomain(buildQuery("other.example", id = 0x4242))!!
+        assertFalse(Dns.isValidResponse(query, other))
+        // Truncated / garbage.
+        assertFalse(Dns.isValidResponse(query, byteArrayOf(1, 2, 3)))
     }
 }

@@ -76,6 +76,7 @@ class ScriptletSet private constructor(
                 private set
 
             fun add(raw: String) {
+                if (raw.length > 16_384) return
                 val line = raw.trim()
                 if (!line.contains("#%#")) return
                 val match = CALL.matchEntire(line) ?: return

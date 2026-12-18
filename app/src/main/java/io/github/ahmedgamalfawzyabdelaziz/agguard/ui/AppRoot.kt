@@ -359,9 +359,10 @@ fun AgGuardRoot(
             }
             try {
                 val file = withContext(Dispatchers.IO) {
-                    File(context.cacheDir, "ag-guard-ca.pem").apply {
-                        writeText(pem)
-                    }
+                    File(
+                        File(context.cacheDir, "ca").apply { mkdirs() },
+                        "ag-guard-ca.pem",
+                    ).apply { writeText(pem) }
                 }
                 val uri = FileProvider.getUriForFile(
                     context,

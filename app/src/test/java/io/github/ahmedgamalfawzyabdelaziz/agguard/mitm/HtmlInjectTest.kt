@@ -43,22 +43,58 @@ class HtmlInjectTest {
     }
 
     @Test
-    fun `response head drops csp and framing, sets length`() {
+    fun `response head keeps csp with nonce, drops framing, sets length`() {
         val head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n" +
             "Transfer-Encoding: chunked\r\n" +
-            "Content-Security-Policy: script-src 'self'\r\n" +
+            "Content-Security-Policy: script-src 'self'; object-src 'none'\r\n" +
             "ETag: \"abc\"\r\n\r\n"
         val out = String(
-            HtmlInject.responseHead(head.toByteArray(Charsets.ISO_8859_1), 1234),
+            HtmlInject.responseHead(
+                head.toByteArray(Charsets.ISO_8859_1), 1234, cspNonce = "abc123",
+            ),
             Charsets.ISO_8859_1,
         )
         assertTrue(out.contains("Content-Length: 1234"))
         assertTrue(out.contains("Cache-Control: no-store"))
         assertTrue(out.contains("Content-Type: text/html"))
         assertFalse(out.contains("chunked"))
-        assertFalse(out.contains("Content-Security-Policy"))
+        // CSP preserved, only the nonce added to script/style rules.
+        assertTrue(out.contains(
+            "Content-Security-Policy: script-src 'self' 'nonce-abc123'; " +
+                "object-src 'none'",
+        ))
         assertFalse(out.contains("ETag"))
         assertTrue(out.endsWith("\r\n\r\n"))
-        assertEquals(4, out.split("\r\n").count { it.isNotEmpty() })
+    }
+
+    @Test
+    fun `csp rewrite derives from default-src and respects unsafe-inline`() {
+        // Only default-src: specific directives derived from it.
+        val derived = HtmlInject.rewriteCsp("default-src 'self'", "n1")
+        assertTrue(derived.contains("default-src 'self'"))
+        assertTrue(derived.contains("script-src 'self' 'nonce-n1'"))
+        assertTrue(derived.contains("style-src 'self' 'nonce-n1'"))
+        // 'unsafe-inline' already allows us; adding a nonce would
+        // make browsers ignore it and could break the page.
+        val inline = HtmlInject.rewriteCsp(
+            "script-src 'unsafe-inline'; style-src 'self'", "n1",
+        )
+        assertTrue(inline.contains("script-src 'unsafe-inline'"))
+        assertFalse(inline.contains("script-src 'unsafe-inline' 'nonce"))
+        assertTrue(inline.contains("style-src 'self' 'nonce-n1'"))
+        // No script/style restriction at all: policy untouched.
+        assertEquals(
+            "object-src 'none'",
+            HtmlInject.rewriteCsp("object-src 'none'", "n1"),
+        )
+    }
+
+    @Test
+    fun `injected blocks carry the nonce`() {
+        val tagged = HtmlInject.withNonce(
+            "<script>guard()</script><style>.x{}</style>", "deadbeef",
+        )
+        assertTrue(tagged.contains("<script nonce=\"deadbeef\">guard()"))
+        assertTrue(tagged.contains("<style nonce=\"deadbeef\">.x{}"))
     }
 }

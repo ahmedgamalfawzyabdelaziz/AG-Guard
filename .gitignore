@@ -17,3 +17,6 @@ keystore.properties
 dist/
 
 # Exception: TEST-ONLY persistent debug key (see app/build.gradle.kts)
+*.pem
+*.key
+.env*

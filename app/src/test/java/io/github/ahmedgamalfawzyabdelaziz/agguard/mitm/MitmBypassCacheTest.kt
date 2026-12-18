@@ -44,4 +44,24 @@ class MitmBypassCacheTest {
         assertFalse(cache.shouldBypass("h0.example0.com"))
         assertTrue(cache.shouldBypass("h19.example19.com"))
     }
+
+    @Test
+    fun sharedSuffixNeverEscalatesToSuffixItself() {
+        val cache = MitmBypassCache()
+        // Sibling failures under one registrable domain escalate to
+        // that domain only, never to the shared suffix.
+        cache.recordFailure("a.example.co.uk")
+        cache.recordFailure("b.example.co.uk")
+        cache.recordFailure("c.example.co.uk")
+        assertTrue(cache.shouldBypass("d.example.co.uk"))
+        assertFalse(cache.shouldBypass("other.co.uk"))
+        assertFalse(cache.shouldBypass("x.other.co.uk"))
+        // Hosts directly under a shared suffix have nothing safe
+        // to escalate to.
+        cache.recordFailure("one.github.io")
+        cache.recordFailure("two.github.io")
+        cache.recordFailure("three.github.io")
+        assertTrue(cache.shouldBypass("one.github.io"))
+        assertFalse(cache.shouldBypass("four.github.io"))
+    }
 }

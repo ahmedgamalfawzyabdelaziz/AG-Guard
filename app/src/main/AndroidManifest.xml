@@ -45,6 +45,8 @@
     <application
         android:name=".AgGuardApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="false"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -61,8 +63,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Shares only the exported local-CA PEM file from cacheDir
-             (see res/xml/file_paths.xml) for manual certificate install. -->
+        <!-- Shares only files from the dedicated ca/diagnostics/updates
+             cache subdirs (see res/xml/file_paths.xml). -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

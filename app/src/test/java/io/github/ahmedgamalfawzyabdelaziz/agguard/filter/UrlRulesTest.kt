@@ -206,4 +206,19 @@ class UrlRulesTest {
         assertFalse(rules.isBlocked(request("https://ads.example/script.js", type = null)))
         assertTrue(rules.isBlocked(request("https://ads.example/page", type = null)))
     }
+
+    @Test
+    fun `oversized patterns and lines are rejected`() {
+        val longPattern = "||example.com/" + "a".repeat(3_000) + "^"
+        val manyStars = "||example.com/" + "*a".repeat(20)
+        val longLine = "||example.com/" + "a".repeat(20_000)
+        val set = UrlRuleSet.parse(listOf(longPattern, manyStars, longLine))
+        assertEquals(0, set.supportedCount)
+        assertEquals(3, set.unsupportedCount)
+        // A normal rule still parses.
+        assertEquals(
+            1,
+            UrlRuleSet.parse(listOf("||ads.example.com^")).supportedCount,
+        )
+    }
 }

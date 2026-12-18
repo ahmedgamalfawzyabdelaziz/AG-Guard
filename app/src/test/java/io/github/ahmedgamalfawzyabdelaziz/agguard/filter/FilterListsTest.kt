@@ -2,6 +2,7 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.filter
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -150,5 +151,59 @@ class FilterListsTest {
         assertTrue(PushAllowlist.isNeverInspectHost("speech.googleapis.com"))
         assertFalse(PushAllowlist.isNeverInspectHost("video-host.example"))
         assertFalse(PushAllowlist.isNeverInspectHost("www.google.com"))
+    }
+
+    @Test
+    fun `download redirect stays https on the list host`() {
+        val from = "https://filters.example.org/list.txt"
+        assertEquals(
+            "https://filters.example.org/new.txt",
+            FilterLists.allowedRedirect(from, "/new.txt"),
+        )
+        assertEquals(
+            "https://filters.example.org/a.txt",
+            FilterLists.allowedRedirect(from, "https://filters.example.org/a.txt"),
+        )
+        assertNull(FilterLists.allowedRedirect(from, "https://evil.example/a.txt"))
+        assertNull(FilterLists.allowedRedirect(from, "http://filters.example.org/a.txt"))
+        assertNull(FilterLists.allowedRedirect(from, null))
+    }
+
+    @Test
+    fun `rule counting rejects html error pages and count collapse`() {
+        val html = listOf(
+            "<!doctype html>", "<html><body>Not found</body></html>",
+        ).asSequence()
+        assertEquals(0, FilterLists.countRuleLines(html))
+        val rules = listOf(
+            "! comment", "||ads.example.com^", "0.0.0.0 tracker.example.com",
+            "", "[Adblock Plus]",
+        ).asSequence()
+        assertEquals(2, FilterLists.countRuleLines(rules))
+        assertTrue(FilterLists.isAcceptableRuleCount(5_000, 6_000, 1_000))
+        assertFalse(FilterLists.isAcceptableRuleCount(2_000, 6_000, 1_000))
+        assertFalse(FilterLists.isAcceptableRuleCount(10, 0, 1_000))
+        assertTrue(FilterLists.isAcceptableRuleCount(5_000, 0, 1_000))
+    }
+
+    @Test
+    fun `adult report validates host and matches segment boundary`() {
+        FilterLists.reportAdultPage("bad host!", "/watch/1")
+        assertFalse(FilterLists.isAdultReportedPage("bad host!", "/watch/1"))
+        FilterLists.reportAdultPage("mixed.example.com", "/watch")
+        assertTrue(FilterLists.isAdultReportedPage("mixed.example.com", "/watch"))
+        assertTrue(FilterLists.isAdultReportedPage("mixed.example.com", "/watch/2"))
+        assertFalse(FilterLists.isAdultReportedPage("mixed.example.com", "/watchtower"))
+        assertFalse(FilterLists.isAdultReportedPage("other.example.com", "/watch"))
+    }
+
+    @Test
+    fun `adult report store is fifo capped`() {
+        repeat(205) { i ->
+            FilterLists.reportAdultPage("cap$i.example.com", "/p")
+        }
+        // Oldest reports fell off; the newest remain.
+        assertFalse(FilterLists.isAdultReportedPage("cap0.example.com", "/p"))
+        assertTrue(FilterLists.isAdultReportedPage("cap204.example.com", "/p"))
     }
 }

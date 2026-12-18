@@ -31,7 +31,7 @@ class MitmBypassCache(
         val normalized = normalize(host)
         val now = clock()
         if (isLive(normalized, now)) return true
-        val parent = parentOf(normalized)
+        val parent = registrableOf(normalized)
         return parent != null && parent != normalized && isLive(parent, now)
     }
 
@@ -40,7 +40,7 @@ class MitmBypassCache(
         val normalized = normalize(host)
         val now = clock()
         put(normalized, now + ttlMs)
-        val parent = parentOf(normalized) ?: return
+        val parent = registrableOf(normalized) ?: return
         if (parent == normalized) return
         val siblings = failedSubhosts.getOrPut(parent) { mutableSetOf() }
         siblings += normalized
@@ -93,5 +93,42 @@ class MitmBypassCache(
             if (labels.size < 2) return null
             return labels.takeLast(2).joinToString(".")
         }
+
+        /**
+         * Registrable domain used for escalation: normally the last
+         * two labels, but when those form a shared public suffix
+         * (co.uk, github.io, ...) the registrable domain is three
+         * labels — escalating to the suffix itself would bypass MITM
+         * for every unrelated site under it. Null when the host is
+         * itself at/below a shared suffix (nothing safe to escalate to).
+         */
+        fun registrableOf(host: String): String? {
+            val labels = host.split('.').filter { it.isNotEmpty() }
+            if (labels.size < 2) return null
+            val lastTwo = labels.takeLast(2).joinToString(".")
+            if (lastTwo !in SHARED_SUFFIXES) return lastTwo
+            return if (labels.size >= 3) labels.takeLast(3).joinToString(".")
+            else null
+        }
+
+        // Common multi-label public suffixes (conservative subset;
+        // missing one only means escalation stays exact-host there
+        // after the threshold, never a wider bypass than intended
+        // for suffixes listed here).
+        private val SHARED_SUFFIXES = setOf(
+            "co.uk", "org.uk", "ac.uk", "gov.uk", "me.uk",
+            "com.au", "net.au", "org.au", "co.nz", "org.nz",
+            "com.br", "com.eg", "com.sa", "com.ae", "com.qa",
+            "co.jp", "or.jp", "ne.jp", "co.kr", "com.cn", "com.tw",
+            "com.hk", "com.sg", "com.my", "com.mx", "com.ar",
+            "com.co", "com.pe", "com.ve", "co.in", "com.tr",
+            "com.ua", "co.za", "com.ng", "com.pk", "com.bd",
+            "com.np", "com.vn", "com.ph", "com.id", "co.il",
+            "github.io", "gitlab.io", "appspot.com", "herokuapp.com",
+            "netlify.app", "vercel.app", "blogspot.com",
+            "wordpress.com", "firebaseapp.com", "web.app",
+            "pages.dev", "workers.dev", "r2.dev", "azurewebsites.net",
+            "cloudfront.net", "s3.amazonaws.com",
+        )
     }
 }
