@@ -76,6 +76,15 @@ class AdultPageGuardTest {
         assertFalse(js.contains("window.top!==window"))
         assertTrue(js.contains("back_forward"))
         assertTrue(js.contains("2147483647!important"))
+        // v7 (v0.8.7): button in every frame showed twice on
+        // device — over the embedded player and below it. Now
+        // top frame only, bottom corner; classification still
+        // runs in every frame.
+        assertTrue(AdultPageGuard.VERSION >= 7)
+        assertTrue(js.contains("window.top===window.self"))
+        assertTrue(js.contains("if(done||!topFrame)return"))
+        assertTrue(js.contains("bottom:16px!important"))
+        assertTrue(js.contains("left:16px!important"))
     }
 
     @Test
