@@ -1,255 +1,156 @@
 job: build-and-release
-status: success
-commit: 205867a67601a9e1a8bbddbc64c54d3f3c45f898
+status: failure
+commit: 491472e7b21a0da321f59af83d1659b3f6f5de08
 ref: refs/heads/main
-version: 0.8.7
-run_id: 50289103173
+version: 0.8.8
+run_id: 50372648997
 run_attempt: 1
-timestamp_utc: 2026-12-18T12:02:08Z
+timestamp_utc: 2026-12-18T19:41:55Z
 
 --- tail of release.log (last 200 lines) ---
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:generateReleaseResValues
+> Task :app:checkReleaseAarMetadata
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:mergeReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:parseReleaseLocalResources
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :app:javaPreCompileRelease
+> Task :app:verifyHevSubmodule
+> Task :app:preReleaseUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileReleaseUnitTest
+> Task :app:processReleaseResources
+
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/AgGuardApp.kt:35:42 'static field TRIM_MEMORY_RUNNING_CRITICAL: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/log/AppLog.kt:202:37 'val allNetworks: (Array<Network!>..Array<out Network!>)' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/vpn/AdBlockVpnService.kt:359:43 'val allNetworks: (Array<Network!>..Array<out Network!>)' is deprecated. Deprecated in Java.
+
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:bundleReleaseClassesToCompileJar
 > Task :app:bundleReleaseClassesToRuntimeJar
 > Task :app:processReleaseJavaRes
-> Task :app:bundleReleaseClassesToCompileJar
 > Task :app:compileReleaseUnitTestKotlin
 > Task :app:compileReleaseUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processReleaseUnitTestJavaRes
-> Task :app:testReleaseUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797595031985.json
 
-BUILD SUCCESSFUL in 1m 1s
+> Task :app:testReleaseUnitTest
+
+AdultPageGuardTest > guard checks rating metadata and title signals FAILED
+    java.lang.AssertionError at AdultPageGuardTest.kt:85
+
+119 tests completed, 1 failed
+
+> Task :app:testReleaseUnitTest FAILED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797622868207.json
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:testReleaseUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/AG-Guard/AG-Guard/app/build/reports/tests/testReleaseUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 50s
 24 actionable tasks: 24 executed
-To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
-Daemon will be stopped at the end of the build 
-> Task :app:cleanTestReleaseUnitTest
-> Task :app:buildKotlinToolingMetadata UP-TO-DATE
-> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :app:preBuild UP-TO-DATE
-> Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:checkReleaseAarMetadata UP-TO-DATE
-> Task :app:generateReleaseResValues UP-TO-DATE
-> Task :app:mapReleaseSourceSetPaths UP-TO-DATE
-> Task :app:generateReleaseResources UP-TO-DATE
-> Task :app:mergeReleaseResources UP-TO-DATE
-> Task :app:packageReleaseResources UP-TO-DATE
-> Task :app:parseReleaseLocalResources UP-TO-DATE
-> Task :app:createReleaseCompatibleScreenManifests UP-TO-DATE
-> Task :app:extractDeepLinksRelease UP-TO-DATE
-> Task :app:processReleaseMainManifest UP-TO-DATE
-> Task :app:processReleaseManifest UP-TO-DATE
-> Task :app:processReleaseManifestForPackage UP-TO-DATE
-> Task :app:processReleaseResources UP-TO-DATE
-> Task :app:compileReleaseKotlin UP-TO-DATE
-> Task :app:javaPreCompileRelease UP-TO-DATE
-> Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:verifyHevSubmodule
-> Task :app:bundleReleaseClassesToRuntimeJar UP-TO-DATE
-> Task :app:bundleReleaseClassesToCompileJar UP-TO-DATE
-> Task :app:compileReleaseUnitTestKotlin UP-TO-DATE
-> Task :app:preReleaseUnitTestBuild UP-TO-DATE
-> Task :app:javaPreCompileReleaseUnitTest UP-TO-DATE
-> Task :app:compileReleaseUnitTestJavaWithJavac NO-SOURCE
-> Task :app:processReleaseJavaRes UP-TO-DATE
-> Task :app:processReleaseUnitTestJavaRes UP-TO-DATE
-> Task :app:testReleaseUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797595094314.json
 
-BUILD SUCCESSFUL in 23s
-25 actionable tasks: 3 executed, 22 up-to-date
-To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
-Daemon will be stopped at the end of the build 
-> Task :app:buildKotlinToolingMetadata UP-TO-DATE
-> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :app:preBuild UP-TO-DATE
-> Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:checkReleaseAarMetadata UP-TO-DATE
-> Task :app:generateReleaseResValues UP-TO-DATE
-> Task :app:mapReleaseSourceSetPaths
-> Task :app:generateReleaseResources UP-TO-DATE
-> Task :app:packageReleaseResources UP-TO-DATE
-> Task :app:parseReleaseLocalResources UP-TO-DATE
-> Task :app:createReleaseCompatibleScreenManifests
-> Task :app:extractDeepLinksRelease UP-TO-DATE
-> Task :app:mergeReleaseResources
-> Task :app:processReleaseMainManifest UP-TO-DATE
-> Task :app:processReleaseManifest
-> Task :app:processReleaseManifestForPackage UP-TO-DATE
-> Task :app:javaPreCompileRelease UP-TO-DATE
-> Task :app:extractProguardFiles
-> Task :app:processReleaseResources
-> Task :app:configureNdkBuildRelease[arm64-v8a]
-> Task :app:compileReleaseKotlin UP-TO-DATE
-> Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:generateReleaseLintVitalReportModel
-> Task :app:buildNdkBuildRelease[arm64-v8a]
-> Task :app:configureNdkBuildRelease[armeabi-v7a]
-> Task :app:buildNdkBuildRelease[armeabi-v7a]
-> Task :app:configureNdkBuildRelease[x86_64]
-> Task :app:lintVitalAnalyzeRelease
-> Task :app:buildNdkBuildRelease[x86_64]
-> Task :app:mergeReleaseJniLibFolders
-> Task :app:lintVitalReportRelease
-> Task :app:lintVitalRelease
-> Task :app:mergeReleaseNativeLibs
-> Task :app:checkReleaseDuplicateClasses
-> Task :app:stripReleaseDebugSymbols
-> Task :app:dexBuilderRelease
-> Task :app:desugarReleaseFileDependencies
-> Task :app:mergeReleaseStartupProfile
-> Task :app:extractReleaseNativeSymbolTables
-> Task :app:mergeReleaseArtProfile
-> Task :app:mergeReleaseNativeDebugMetadata
-> Task :app:mergeReleaseGlobalSynthetics
-> Task :app:mergeReleaseShaders
-> Task :app:compileReleaseShaders NO-SOURCE
-> Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseAssets
-> Task :app:compressReleaseAssets
-> Task :app:extractReleaseVersionControlInfo
-> Task :app:processReleaseJavaRes UP-TO-DATE
-> Task :app:collectReleaseDependencies
-> Task :app:sdkReleaseDependencyData
-> Task :app:validateSigningRelease
-> Task :app:optimizeReleaseResources
-> Task :app:writeReleaseAppMetadata
-> Task :app:writeReleaseSigningConfigVersions
-> Task :app:verifyHevSubmodule
-> Task :app:mergeReleaseJavaResource
-> Task :app:mergeExtDexRelease
-> Task :app:mergeDexRelease
-> Task :app:compileReleaseArtProfile
-> Task :app:packageRelease
-> Task :app:createReleaseApkListingFileRedirect
-> Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1797595117574.json
-
-BUILD SUCCESSFUL in 1m 15s
-56 actionable tasks: 44 executed, 12 up-to-date
-SIZE unminified universal: 11666771 bytes
-To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
-Daemon will be stopped at the end of the build 
-> Task :app:buildKotlinToolingMetadata UP-TO-DATE
-> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :app:preBuild UP-TO-DATE
-> Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:checkReleaseAarMetadata UP-TO-DATE
-> Task :app:generateReleaseResValues UP-TO-DATE
-> Task :app:mapReleaseSourceSetPaths
-> Task :app:generateReleaseResources UP-TO-DATE
-> Task :app:packageReleaseResources UP-TO-DATE
-> Task :app:parseReleaseLocalResources UP-TO-DATE
-> Task :app:createReleaseCompatibleScreenManifests UP-TO-DATE
-> Task :app:extractDeepLinksRelease UP-TO-DATE
-> Task :app:processReleaseMainManifest UP-TO-DATE
-> Task :app:processReleaseManifest UP-TO-DATE
-> Task :app:processReleaseManifestForPackage UP-TO-DATE
-> Task :app:javaPreCompileRelease UP-TO-DATE
-> Task :app:extractProguardFiles UP-TO-DATE
-> Task :app:mergeReleaseResources
-> Task :app:configureNdkBuildRelease[arm64-v8a]
-> Task :app:buildNdkBuildRelease[arm64-v8a]
-> Task :app:configureNdkBuildRelease[armeabi-v7a]
-> Task :app:buildNdkBuildRelease[armeabi-v7a]
-> Task :app:configureNdkBuildRelease[x86_64]
-> Task :app:buildNdkBuildRelease[x86_64]
-> Task :app:processReleaseResources
-> Task :app:mergeReleaseJniLibFolders UP-TO-DATE
-> Task :app:compileReleaseKotlin UP-TO-DATE
-> Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:generateReleaseLintVitalReportModel
-> Task :app:mergeReleaseNativeLibs UP-TO-DATE
-> Task :app:stripReleaseDebugSymbols UP-TO-DATE
-> Task :app:extractReleaseNativeSymbolTables UP-TO-DATE
-> Task :app:mergeReleaseNativeDebugMetadata UP-TO-DATE
-> Task :app:checkReleaseDuplicateClasses UP-TO-DATE
-> Task :app:mergeReleaseArtProfile UP-TO-DATE
-> Task :app:mergeReleaseGeneratedProguardFiles
-> Task :app:processReleaseJavaRes UP-TO-DATE
-> Task :app:mergeReleaseJavaResource UP-TO-DATE
-> Task :app:mergeReleaseStartupProfile UP-TO-DATE
-> Task :app:mergeReleaseShaders UP-TO-DATE
-> Task :app:compileReleaseShaders NO-SOURCE
-> Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseAssets UP-TO-DATE
-> Task :app:compressReleaseAssets UP-TO-DATE
-> Task :app:extractReleaseVersionControlInfo UP-TO-DATE
-> Task :app:collectReleaseDependencies UP-TO-DATE
-> Task :app:sdkReleaseDependencyData UP-TO-DATE
-> Task :app:validateSigningRelease UP-TO-DATE
-> Task :app:writeReleaseAppMetadata UP-TO-DATE
-> Task :app:writeReleaseSigningConfigVersions UP-TO-DATE
-> Task :app:verifyHevSubmodule
-> Task :app:convertLinkedResourcesToProtoRelease
-> Task :app:expandReleaseArtProfileWildcards
-> Task :app:lintVitalAnalyzeRelease
-> Task :app:minifyReleaseWithR8
-> Task :app:lintVitalReportRelease
-> Task :app:lintVitalRelease
-> Task :app:compileReleaseArtProfile
-> Task :app:shrinkReleaseRes
-> Task :app:convertShrunkResourcesToBinaryRelease
-> Task :app:optimizeReleaseResources
-> Task :app:packageRelease
-> Task :app:createReleaseApkListingFileRedirect
-> Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1797595193390.json
-
-BUILD SUCCESSFUL in 2m 12s
-57 actionable tasks: 24 executed, 33 up-to-date
-SIZE minified universal: 4199900 bytes
-SIZE minified arm64-v8a: 3592392 bytes
-package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='52' versionName='0.8.7' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
-APK signer SHA-256 (app/build/outputs/apk/release/app-arm64-v8a-release.apk): 39cbb4948390311e9e63d46a2cfb42c03c6d806108f732fcae6e968d74631bb5
-package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='52' versionName='0.8.7' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
-APK signer SHA-256 (app/build/outputs/apk/release/app-universal-release.apk): 39cbb4948390311e9e63d46a2cfb42c03c6d806108f732fcae6e968d74631bb5
-Signer matches pinned private release certificate.
-total 7.5M
--rw-r--r-- 1 runner runner 3.5M Dec 18 12:02 AG-Guard-0.8.7-arm64-v8a.apk
--rw-r--r-- 1 runner runner   95 Dec 18 12:02 AG-Guard-0.8.7-arm64-v8a.apk.sha256
--rw-r--r-- 1 runner runner 4.1M Dec 18 12:02 AG-Guard-0.8.7-universal.apk
--rw-r--r-- 1 runner runner   95 Dec 18 12:02 AG-Guard-0.8.7-universal.apk.sha256
-
---- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest.xml ---
+--- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.filter.AdultPageGuardTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-18T11:58:26" hostname="runnervmee2he" time="0.01">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.AdultPageGuardTest" tests="2" skipped="0" failures="1" errors="0" timestamp="2026-12-18T19:41:46" hostname="runnervm5g69j" time="0.024">
   <properties/>
-  <testcase name="empty stream yields no head and no raw bytes" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
-  <testcase name="oversized head is bounded and lossless" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.007"/>
-  <testcase name="parses origin-form request with host header" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
-  <testcase name="http2 preface is not treated as http1" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
-  <testcase name="non-HTTP payload is rejected after first line with raw preserved" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
-  <testcase name="block decision uses SNI host and Host header" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.002"/>
-  <testcase name="host header wins over absolute-form authority" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
-  <testcase name="raw bytes are exactly what was consumed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
-  <testcase name="absolute-form target supplies host and path" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
+  <testcase name="guard checks rating metadata and title signals" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.AdultPageGuardTest" time="0.003">
+    <failure message="java.lang.AssertionError" type="java.lang.AssertionError">java.lang.AssertionError
+	at org.junit.Assert.fail(Assert.java:87)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at org.junit.Assert.assertTrue(Assert.java:53)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.filter.AdultPageGuardTest.guard checks rating metadata and title signals(AdultPageGuardTest.kt:85)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.BlockJUnit4ClassRunner$1.evaluate(BlockJUnit4ClassRunner.java:100)
+	at org.junit.runners.ParentRunner.runLeaf(ParentRunner.java:366)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:103)
+	at org.junit.runners.BlockJUnit4ClassRunner.runChild(BlockJUnit4ClassRunner.java:63)
+	at org.junit.runners.ParentRunner$4.run(ParentRunner.java:331)
+	at org.junit.runners.ParentRunner$1.schedule(ParentRunner.java:79)
+	at org.junit.runners.ParentRunner.runChildren(ParentRunner.java:329)
+	at org.junit.runners.ParentRunner.access$100(ParentRunner.java:66)
+	at org.junit.runners.ParentRunner$2.evaluate(ParentRunner.java:293)
+	at org.junit.runners.ParentRunner$3.evaluate(ParentRunner.java:306)
+	at org.junit.runners.ParentRunner.run(ParentRunner.java:413)
+	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.runTestClass(JUnitTestClassExecutor.java:112)
+	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.execute(JUnitTestClassExecutor.java:58)
+	at org.gradle.api.internal.tasks.testing.junit.JUnitTestClassExecutor.execute(JUnitTestClassExecutor.java:40)
+	at org.gradle.api.internal.tasks.testing.junit.AbstractJUnitTestClassProcessor.processTestClass(AbstractJUnitTestClassProcessor.java:54)
+	at org.gradle.api.internal.tasks.testing.SuiteTestClassProcessor.processTestClass(SuiteTestClassProcessor.java:53)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at org.gradle.internal.dispatch.ReflectionDispatch.dispatch(ReflectionDispatch.java:36)
+	at org.gradle.internal.dispatch.ReflectionDispatch.dispatch(ReflectionDispatch.java:24)
+	at org.gradle.internal.dispatch.ContextClassLoaderDispatch.dispatch(ContextClassLoaderDispatch.java:33)
+	at org.gradle.internal.dispatch.ProxyDispatchAdapter$DispatchingInvocationHandler.invoke(ProxyDispatchAdapter.java:92)
+	at jdk.proxy1/jdk.proxy1.$Proxy4.processTestClass(Unknown Source)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker$2.run(TestWorker.java:181)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.executeAndMaintainThreadName(TestWorker.java:130)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.execute(TestWorker.java:101)
+	at org.gradle.api.internal.tasks.testing.worker.TestWorker.execute(TestWorker.java:61)
+	at org.gradle.process.internal.worker.child.ActionExecutionWorker.execute(ActionExecutionWorker.java:56)
+	at org.gradle.process.internal.worker.child.SystemApplicationClassLoaderWorker.call(SystemApplicationClassLoaderWorker.java:122)
+	at org.gradle.process.internal.worker.child.SystemApplicationClassLoaderWorker.call(SystemApplicationClassLoaderWorker.java:69)
+	at worker.org.gradle.process.internal.worker.GradleWorkerMain.run(GradleWorkerMain.java:69)
+	at worker.org.gradle.process.internal.worker.GradleWorkerMain.main(GradleWorkerMain.java:74)
+</failure>
+  </testcase>
+  <testcase name="reported page pattern blocks only that page" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.AdultPageGuardTest" time="0.021"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
 
---- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest.xml ---
+--- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-18T11:58:24" hostname="runnervmee2he" time="0.38">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-18T19:41:46" hostname="runnervm5g69j" time="0.011">
   <properties/>
-  <testcase name="push infrastructure never blocked" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.004"/>
-  <testcase name="next check delay arms for oldest list going stale" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <testcase name="compact domain set handles both lists scale" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.372"/>
-  <testcase name="stevenblack hosts parsing" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
-  <testcase name="hagezi popupads list is default on and parses" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
-  <testcase name="adult list is opt-in and parses" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <testcase name="merge user allowlist always wins" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
-  <testcase name="staleness logic" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <testcase name="adguard dns syntax parsing" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
+  <testcase name="adblock domain rule blocks domain and subdomains" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.002"/>
+  <testcase name="case trailing dot and port are normalized" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.001"/>
+  <testcase name="unsupported rules are counted as ignored not silently applied" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.003"/>
+  <testcase name="exception wins over block including subdomains" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.0"/>
+  <testcase name="look-alike suffix is not blocked" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.001"/>
+  <testcase name="hosts and plain formats are parsed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.0"/>
+  <testcase name="ip literals are never blocked by domain rules" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.0"/>
+  <testcase name="holder swaps snapshots atomically" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistTest" time="0.003"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
 
---- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest.xml ---
+--- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-18T11:58:23" hostname="runnervmee2he" time="0.02">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" tests="4" skipped="0" failures="0" errors="0" timestamp="2026-12-18T19:41:47" hostname="runnervm5g69j" time="0.002">
   <properties/>
-  <testcase name="fragment intents target encryption and credentials" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" time="0.002"/>
-  <testcase name="download file name and mime are picker friendly" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" time="0.0"/>
-  <testcase name="settings candidates are deepest first and well formed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" time="0.017"/>
+  <testcase name="siblingFailuresEscalateToParentDomain" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.001"/>
+  <testcase name="cacheIsBounded" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.0"/>
+  <testcase name="failedHostBypassesAndNormalizes" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.001"/>
+  <testcase name="entriesExpireAfterTtl" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmBypassCacheTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
