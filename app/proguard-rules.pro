@@ -30,3 +30,12 @@
 -keep class io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog$* { *; }
 -keep class io.github.ahmedgamalfawzyabdelaziz.agguard.filter.Blocklist { *; }
 -keep class io.github.ahmedgamalfawzyabdelaziz.agguard.filter.Blocklist$* { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.backup.SettingsBackup { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.backup.SettingsBackup$* { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.backup.SettingsBackupData { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterSchedule { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterSchedule$* { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.ScheduleConfig { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.ui.UiSettings { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppLanguage { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.ui.ThemeMode { *; }
