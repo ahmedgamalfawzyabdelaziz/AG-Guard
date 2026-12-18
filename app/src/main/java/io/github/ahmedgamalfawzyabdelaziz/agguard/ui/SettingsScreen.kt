@@ -24,6 +24,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +47,11 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaStatus
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListId
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListStatus
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
+import io.github.ahmedgamalfawzyabdelaziz.agguard.update.AppUpdater
+import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateInfo
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
@@ -718,6 +725,83 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.settings_open_app_settings))
+            }
+        }
+
+        // ------------------------------------------------------- app update
+        SectionCard(title = stringResource(R.string.settings_update_section)) {
+            val ctx = LocalContext.current
+            val scope = rememberCoroutineScope()
+            var status by remember { mutableStateOf<String?>(null) }
+            var available by remember { mutableStateOf<UpdateInfo?>(null) }
+            var busy by remember { mutableStateOf(false) }
+            var needPermission by remember { mutableStateOf(false) }
+            val currentVersion = remember(ctx) {
+                runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
+                    .getOrNull() ?: "0"
+            }
+            val checking = stringResource(R.string.settings_update_checking)
+            val latest = stringResource(R.string.settings_update_latest)
+            val failed = stringResource(R.string.settings_update_failed)
+            val downloading = stringResource(R.string.settings_update_downloading)
+            val verifyFailed = stringResource(R.string.settings_update_verify_failed)
+            fun check() {
+                if (busy) return
+                busy = true; status = checking
+                scope.launch {
+                    runCatching { withContext(Dispatchers.IO) { AppUpdater.check(currentVersion) } }
+                        .onSuccess { info -> available = info; status = if (info == null) latest else null }
+                        .onFailure { status = failed }
+                    busy = false
+                }
+            }
+            LaunchedEffect(settings.autoUpdateCheck) {
+                if (settings.autoUpdateCheck) {
+                    val prefs = ctx.getSharedPreferences("agguard_update", android.content.Context.MODE_PRIVATE)
+                    val last = prefs.getLong("last_check", 0)
+                    if (System.currentTimeMillis() - last > 24 * 60 * 60 * 1000L) {
+                        prefs.edit().putLong("last_check", System.currentTimeMillis()).apply()
+                        check()
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.settings_update_auto),
+                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.settings_update_auto_sub),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = settings.autoUpdateCheck,
+                    onCheckedChange = { onSettingsChange(settings.copy(autoUpdateCheck = it)) })
+            }
+            if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            available?.let { info ->
+                Text(stringResource(R.string.settings_update_available, ltr(info.version)),
+                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
+                    if (!AppUpdater.canInstall(ctx)) { needPermission = true; return@Button }
+                    busy = true; status = downloading
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { AppUpdater.downloadAndVerify(ctx, info) } }
+                            .onSuccess { apk -> ctx.startActivity(AppUpdater.installIntent(ctx, apk)) }
+                            .onFailure { status = verifyFailed }
+                        busy = false
+                    }
+                }) { Text(stringResource(R.string.settings_update_download_install)) }
+            }
+            if (needPermission) {
+                Text(stringResource(R.string.settings_update_unknown_sources),
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                    runCatching { ctx.startActivity(AppUpdater.unknownSourcesIntent(ctx)) }
+                }) { Text(stringResource(R.string.settings_update_open_settings)) }
+            }
+            OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                onClick = { check() }) {
+                Text(stringResource(R.string.settings_update_check))
             }
         }
 
