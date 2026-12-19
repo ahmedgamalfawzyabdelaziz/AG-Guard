@@ -334,6 +334,7 @@ class VpnSmokeTest {
 
     private fun waitForText(text: String, timeoutMs: Long): UiObject2? =
         device.wait(Until.findObject(By.text(text)), timeoutMs)
+            ?: device.wait(Until.findObject(By.desc(text)), 1_000)
 
     /**
      * Click by text, re-finding on StaleObjectException: Compose
@@ -344,6 +345,7 @@ class VpnSmokeTest {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val button = device.findObject(By.text(text)) ?: device.findObject(By.textContains(text))
+                ?: device.findObject(By.desc(text))
             if (button != null) {
                 try {
                     button.click()

@@ -12,10 +12,10 @@
     <string name="status_running">Running now</string>
     <string name="home_protection_on">PROTECTION ON</string>
     <string name="home_protection_off">PROTECTION OFF</string>
-    <string name="home_tap_toggle">Tap the shield to toggle protection</string>
+    <string name="home_tap_toggle">Tap to toggle protection</string>
     <string name="status_stopped">Stopped</string>
-    <string name="home_status_running_sub">Filtering is on. Ads and trackers are being blocked locally.</string>
-    <string name="home_status_stopped_sub">Filtering is off. Tap the button to start blocking.</string>
+    <string name="home_status_running_sub">All ads and trackers are blocked\nTap to deactivate</string>
+    <string name="home_status_stopped_sub">Protection is off\nTap to activate</string>
     <string name="action_start_blocking">Start blocking</string>
     <string name="action_stop_blocking">Stop blocking</string>
     <string name="label_blocked">Blocked</string>
@@ -33,6 +33,7 @@
     <string name="dash_data_saved_session">This session</string>
     <string name="dash_data_saved_note">Estimate: each blocked DNS lookup counts as 20 KB and each blocked connection/request as 40 KB of ad/tracker traffic that was never downloaded.</string>
     <string name="dash_data_saved_reset">Reset counter</string>
+    <string name="home_secure_pill">Secure &amp; Encrypted</string>
     <string name="home_data_saved">Estimated data saved</string>
     <string name="dash_total_requests">Total requests seen</string>
     <string name="dash_dns_section">DNS queries</string>

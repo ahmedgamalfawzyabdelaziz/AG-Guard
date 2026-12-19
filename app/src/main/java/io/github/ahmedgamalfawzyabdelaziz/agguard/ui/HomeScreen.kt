@@ -34,7 +34,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ripple
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.ahmedgamalfawzyabdelaziz.agguard.R
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaStatus
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.DataSaved
@@ -72,13 +72,21 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Home: neon shield hero (inspired by the user's reference image) over
- * the app's real counters. The ring animation is a single slow Canvas
- * rotation that only runs while this screen is composed and protection
- * is on — no library, no background work, nothing when stopped.
- * Colors come from the theme (Material You / AMOLED / light all work);
- * the teal-blue gradient is primary→secondary, not hard-coded neon.
+ * Home hero uses a FIXED brand palette matching the user's reference
+ * image exactly, independent of Material You / AMOLED (which washed
+ * the neon out). Other screens keep the device theme. Ring animation
+ * only runs while composed and protection is on.
  */
+private val BrandBgTop = Color(0xFF0A2A33)
+private val BrandBgMid = Color(0xFF071826)
+private val BrandBgBottom = Color(0xFF040D16)
+private val BrandCyan = Color(0xFF22C8F5)
+private val BrandGreen = Color(0xFF2EE6A8)
+private val BrandText = Color(0xFFF4FAFF)
+private val BrandMuted = Color(0xFF9FB3C8)
+private val BrandGlass = Color(0xB3122A3D)
+private val BrandBorder = Color(0xFF2A4A5E)
+private val BrandDisc = Color(0xFF0B2233)
 @Composable
 fun HomeScreen(
     stats: FilterStats.Snapshot,
@@ -89,12 +97,21 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
 ) {
     val running = stats.running
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(BrandBgTop, BrandBgMid, BrandBgBottom),
+                ),
+            ),
+    ) {
     Column(
         modifier = Modifier
             .screenContent()
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 20.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -103,21 +120,19 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             ShieldGlyph(
-                color = MaterialTheme.colorScheme.primary,
+                color = BrandCyan,
                 active = running,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(42.dp),
             )
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.semantics { heading() },
-            )
+            Row(modifier = Modifier.semantics { heading() }) {
+                Text("AG-", color = BrandCyan, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text("Guard", color = BrandText, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+            }
         }
         Text(
             text = stringResource(R.string.home_tap_toggle),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = BrandMuted,
             textAlign = TextAlign.Center,
         )
 
@@ -136,13 +151,10 @@ fun HomeScreen(
             text = stringResource(
                 if (running) R.string.home_protection_on else R.string.home_protection_off,
             ),
-            style = MaterialTheme.typography.headlineSmall,
+            fontSize = 28.sp,
+            letterSpacing = 1.sp,
             fontWeight = FontWeight.Bold,
-            color = if (running) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            color = if (running) BrandGreen else BrandMuted,
             textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
@@ -150,20 +162,13 @@ fun HomeScreen(
             text = stringResource(
                 if (running) R.string.home_status_running_sub else R.string.home_status_stopped_sub,
             ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+            color = BrandMuted,
             textAlign = TextAlign.Center,
+            lineHeight = 26.sp,
         )
 
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = stringResource(R.string.home_protection_summary),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { heading() },
-        )
+        Spacer(Modifier.height(6.dp))
         // Real counters only: blocked / allowed / estimated data saved.
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -172,19 +177,19 @@ fun HomeScreen(
             MiniStat(
                 label = stringResource(R.string.label_blocked),
                 value = animatedCount(stats.totalBlocked),
-                accent = MaterialTheme.colorScheme.primary,
+                accent = BrandCyan,
                 modifier = Modifier.weight(1f),
             )
             MiniStat(
                 label = stringResource(R.string.label_allowed),
                 value = animatedCount(stats.totalAllowed),
-                accent = MaterialTheme.colorScheme.secondary,
+                accent = BrandGreen,
                 modifier = Modifier.weight(1f),
             )
             MiniStat(
                 label = stringResource(R.string.home_data_saved),
                 value = ltr(DataSaved.format(stats.savedBytesTotal)),
-                accent = MaterialTheme.colorScheme.tertiary,
+                accent = BrandCyan,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -200,37 +205,25 @@ fun HomeScreen(
         )
         val httpsHint = stringResource(R.string.home_https_hint)
         val httpsActive = caStatus?.inspectionActive == true
-        OutlinedButton(
+        Surface(
             onClick = onOpenSettings,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
+            shape = RoundedCornerShape(999.dp),
+            color = BrandGlass,
+            border = BorderStroke(1.dp, BrandBorder),
+            modifier = Modifier.heightIn(min = 48.dp)
                 .semantics { contentDescription = "$httpsStatus. $httpsHint" },
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (httpsActive) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outline
-                            },
-                        ),
+                Box(Modifier.size(10.dp).clip(CircleShape)
+                    .background(if (httpsActive) BrandGreen else BrandMuted))
+                Text(
+                    text = if (httpsActive) stringResource(R.string.home_secure_pill) else httpsStatus,
+                    color = BrandText, fontWeight = FontWeight.SemiBold,
                 )
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text = httpsStatus, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        text = httpsHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
         val shownRules = stats.blocklistRules
@@ -238,14 +231,14 @@ fun HomeScreen(
             Text(
                 text = stringResource(R.string.home_loaded_rules, formatCount(shownRules)),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = BrandMuted,
                 textAlign = TextAlign.Center,
             )
         }
         Text(
             text = stringResource(R.string.home_tagline),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = BrandMuted,
             textAlign = TextAlign.Center,
         )
         stats.lastError?.let { error ->
@@ -264,6 +257,7 @@ fun HomeScreen(
             }
         }
     }
+    }
 }
 
 /**
@@ -273,10 +267,10 @@ fun HomeScreen(
  */
 @Composable
 private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Unit) {
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
-    val dim = MaterialTheme.colorScheme.outlineVariant
-    val disc = MaterialTheme.colorScheme.surfaceContainerLow
+    val primary = BrandCyan
+    val secondary = BrandGreen
+    val dim = BrandBorder
+    val disc = BrandDisc
     // Idle drain rule: the infinite transition exists only while
     // protection is on and this screen is composed (foreground).
     // Stopped or backgrounded = zero animation work.
@@ -327,12 +321,12 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
     val haptics = LocalHapticFeedback.current
     Box(
         modifier = Modifier
-            .size(224.dp)
+            .size(292.dp)
             .scale(pressScale)
             .clip(CircleShape)
             .clickable(
                 interactionSource = interaction,
-                indication = ripple(bounded = false, radius = 112.dp),
+                indication = ripple(bounded = false, radius = 146.dp),
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
@@ -397,8 +391,16 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
                     style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
+            drawArc(
+                brush = Brush.sweepGradient(listOf(primary, secondary, primary), center = center),
+                startAngle = -rotation, sweepAngle = if (running) 300f else 120f,
+                useCenter = false,
+                topLeft = Offset(center.x - (arcR - 12.dp.toPx()), center.y - (arcR - 12.dp.toPx())),
+                size = Size((arcR - 12.dp.toPx()) * 2, (arcR - 12.dp.toPx()) * 2),
+                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
+            )
             // Inner disc.
-            drawCircle(color = disc, radius = arcR - 14.dp.toPx(), center = center)
+            drawCircle(color = disc, radius = arcR - 24.dp.toPx(), center = center)
             drawCircle(
                 color = accent.copy(alpha = 0.7f),
                 radius = arcR - 14.dp.toPx(),
@@ -406,23 +408,11 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
                 style = Stroke(width = 2.dp.toPx()),
             )
         }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(28.dp),
-        ) {
-            ShieldGlyph(
-                color = if (running) primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                active = running,
-                modifier = Modifier.size(64.dp),
-            )
-            Text(
-                text = buttonLabel,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-        }
+        ShieldGlyph(
+            color = if (running) BrandGreen else BrandMuted,
+            active = false,
+            modifier = Modifier.size(92.dp),
+        )
     }
 }
 
@@ -446,9 +436,9 @@ private fun MiniStat(label: String, value: String, accent: Color, modifier: Modi
         },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = BrandGlass,
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, BrandBorder),
     ) {
         Column(
             modifier = Modifier
@@ -458,25 +448,21 @@ private fun MiniStat(label: String, value: String, accent: Color, modifier: Modi
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(width = 22.dp, height = 3.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(accent),
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = BrandMuted,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
             )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
+                color = BrandText,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
             )
         }
     }

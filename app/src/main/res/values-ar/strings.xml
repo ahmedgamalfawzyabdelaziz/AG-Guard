@@ -14,10 +14,10 @@
     <string name="status_running">يعمل الآن</string>
     <string name="home_protection_on">الحماية مفعّلة</string>
     <string name="home_protection_off">الحماية متوقفة</string>
-    <string name="home_tap_toggle">اضغط الدرع لتشغيل الحماية أو إيقافها</string>
+    <string name="home_tap_toggle">اضغط لتشغيل الحماية أو إيقافها</string>
     <string name="status_stopped">متوقف</string>
-    <string name="home_status_running_sub">الحجب يعمل، ويتم حجب الإعلانات والتتبّع محليًا.</string>
-    <string name="home_status_stopped_sub">الحجب متوقف. اضغط الزر لبدء الحجب.</string>
+    <string name="home_status_running_sub">كل الإعلانات والتتبّع محجوبة\nاضغط للإيقاف</string>
+    <string name="home_status_stopped_sub">الحماية متوقفة\nاضغط للتفعيل</string>
     <string name="action_start_blocking">تشغيل الحجب</string>
     <string name="action_stop_blocking">إيقاف الحجب</string>
     <string name="label_blocked">محجوب</string>
@@ -36,6 +36,7 @@
     <string name="dash_data_saved_session">هذه الجلسة</string>
     <string name="dash_data_saved_note">تقدير: كل استعلام DNS محجوب يُحسب 20 KB وكل اتصال/طلب محجوب 40 KB من ترافيك إعلانات/تتبّع لم يُنزَّل أصلًا.</string>
     <string name="dash_data_saved_reset">تصفير العدّاد</string>
+    <string name="home_secure_pill">آمن ومشفّر</string>
     <string name="home_data_saved">بيانات موفّرة تقديريًا</string>
     <string name="dash_total_requests">إجمالي الطلبات</string>
     <string name="dash_dns_section">استعلامات DNS</string>
