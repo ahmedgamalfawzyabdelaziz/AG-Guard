@@ -1,11 +1,11 @@
 job: emulator-test
 status: success
-commit: d9f83be9249ccac2717f2b32d8b521f1230d516e
+commit: 61e261a42dce372330c50635aa54ea7e744ccac2
 ref: refs/heads/main
-version: 0.9.6
-run_id: 50482149202
+version: 0.9.7
+run_id: 50482370075
 run_attempt: 1
-timestamp_utc: 2026-12-19T11:39:28Z
+timestamp_utc: 2026-12-19T11:51:50Z
 
 --- tail of emulator-test.log (last 200 lines) ---
 === sdkmanager: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager (sdk_root=/usr/local/lib/android/sdk) ===
@@ -92,10 +92,10 @@ Daemon will be stopped at the end of the build
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
-> Task :app:mergeReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
 > Task :app:parseReleaseLocalResources
+> Task :app:mergeReleaseResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
 > Task :app:verifyHevSubmodule
@@ -105,33 +105,29 @@ Daemon will be stopped at the end of the build
 > Task :app:generateReleaseAndroidTestResValues
 > Task :app:mapReleaseAndroidTestSourceSetPaths
 > Task :app:generateReleaseAndroidTestResources
-> Task :app:processReleaseManifestForPackage
 > Task :app:mergeReleaseAndroidTestResources
 > Task :app:processReleaseAndroidTestManifest
+> Task :app:processReleaseManifestForPackage
 > Task :app:javaPreCompileReleaseAndroidTest
+> Task :app:processReleaseAndroidTestResources
 > Task :app:checkReleaseDuplicateClasses
 > Task :app:mergeReleaseArtProfile
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseStartupProfile
 > Task :app:mergeReleaseShaders
-> Task :app:processReleaseAndroidTestResources
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
 > Task :app:mergeReleaseAssets
-> Task :app:extractReleaseVersionControlInfo
 > Task :app:compressReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
 > Task :app:processReleaseResources
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
 > Task :app:configureNdkBuildRelease[arm64-v8a]
-
-> Task :app:compileReleaseKotlin
-e: The daemon has terminated unexpectedly on startup attempt #1 with error code: 0. The daemon process output:
-    1. Kotlin compile daemon is ready
-
+> Task :app:convertLinkedResourcesToProtoRelease
 > Task :app:buildNdkBuildRelease[arm64-v8a]
 > Task :app:configureNdkBuildRelease[armeabi-v7a]
-> Task :app:convertLinkedResourcesToProtoRelease
+> Task :app:compileReleaseKotlin
 > Task :app:buildNdkBuildRelease[armeabi-v7a]
 > Task :app:configureNdkBuildRelease[x86_64]
 
@@ -147,9 +143,8 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:processReleaseJavaRes
 > Task :app:mergeReleaseJniLibFolders
 > Task :app:mergeReleaseNativeLibs
-> Task :app:expandReleaseArtProfileWildcards
-> Task :app:validateSigningRelease
 > Task :app:stripReleaseDebugSymbols
+> Task :app:validateSigningRelease
 > Task :app:writeReleaseAppMetadata
 > Task :app:writeReleaseSigningConfigVersions
 > Task :app:mergeReleaseAndroidTestShaders
@@ -158,14 +153,15 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:mergeReleaseAndroidTestAssets
 > Task :app:compressReleaseAndroidTestAssets
 > Task :app:checkReleaseAndroidTestDuplicateClasses
+> Task :app:expandReleaseArtProfileWildcards
 > Task :app:mergeReleaseAndroidTestJniLibFolders
 > Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
 > Task :app:stripReleaseAndroidTestDebugSymbols NO-SOURCE
 > Task :app:validateSigningReleaseAndroidTest
 > Task :app:writeReleaseAndroidTestSigningConfigVersions
+> Task :app:mergeReleaseJavaResource
 > Task :app:compileReleaseAndroidTestKotlin
 > Task :app:compileReleaseAndroidTestJavaWithJavac NO-SOURCE
-> Task :app:mergeReleaseJavaResource
 > Task :app:processReleaseAndroidTestJavaRes
 > Task :app:mergeReleaseAndroidTestJavaResource
 > Task :app:minifyReleaseWithR8
@@ -185,9 +181,9 @@ Starting 1 tests on emulator-5554 - 16
 
 emulator-5554 - 16 Tests 0/1 completed. (0 skipped) (0 failed)
 Finished 1 tests on emulator-5554 - 16
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1797680094362.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1797680855054.json
 
-BUILD SUCCESSFUL in 4m 40s
+BUILD SUCCESSFUL in 4m 21s
 74 actionable tasks: 74 executed
 
 --- tail of app/build/outputs/androidTest-results/connected/release/TEST-emulator-5554 ---
