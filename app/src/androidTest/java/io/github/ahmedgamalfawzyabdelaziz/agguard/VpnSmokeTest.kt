@@ -94,7 +94,7 @@ class VpnSmokeTest {
         )
         assertTrue(
             "Running status should be visible while running",
-            waitForText("يعمل الآن", 10_000) != null,
+            waitForText("الحماية مفعّلة", 10_000) != null,
         )
 
         // Traffic from the shell uid goes through the VPN (only our own
