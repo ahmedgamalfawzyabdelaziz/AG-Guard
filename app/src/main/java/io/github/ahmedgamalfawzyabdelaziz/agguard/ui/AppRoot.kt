@@ -8,6 +8,7 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -29,6 +30,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
@@ -423,10 +426,27 @@ fun AgGuardRoot(
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
+                    // On Home, match the fixed brand hero palette so the
+                    // bar melts into the home gradient; other tabs keep
+                    // the device theme.
+                    val onHome = tab == AppTab.HOME
+                    Box(
+                        modifier = if (onHome) {
+                            Modifier.background(
+                                Brush.verticalGradient(
+                                    listOf(Color(0xFF071826), Color(0xFF040D16)),
+                                ),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ) {
                     NavigationBar(
-                        // Distinct from the (possibly pure-black AMOLED)
-                        // background so the bar never melts into the page.
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        containerColor = if (onHome) {
+                            Color.Transparent
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainer
+                        },
                     ) {
                         val tabs = listOf(
                             Triple(AppTab.HOME, R.string.nav_home, TabIconKind.HOME),
@@ -457,24 +477,42 @@ fun AgGuardRoot(
                                     ) {
                                     TabIcon(
                                         kind = iconKind,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = when {
+                                            onHome && selected -> Color(0xFF2EE6A8)
+                                            onHome -> Color(0xFF9FB3C8)
+                                            selected ->
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            else ->
+                                                MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                     )
                                     }
                                 },
                                 label = { Text(stringResource(labelRes)) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
+                                colors = if (onHome) {
+                                    NavigationBarItemDefaults.colors(
+                                        selectedIconColor = Color(0xFF2EE6A8),
+                                        selectedTextColor = Color(0xFF22C8F5),
+                                        indicatorColor = Color(0xFF123A4A),
+                                        unselectedIconColor = Color(0xFF9FB3C8),
+                                        unselectedTextColor = Color(0xFF9FB3C8),
+                                    )
+                                } else {
+                                    NavigationBarItemDefaults.colors(
+                                        selectedIconColor =
+                                            MaterialTheme.colorScheme.onPrimaryContainer,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor =
+                                            MaterialTheme.colorScheme.primaryContainer,
+                                        unselectedIconColor =
+                                            MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor =
+                                            MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
                             )
                         }
+                    }
                     }
                 },
             ) { innerPadding ->
