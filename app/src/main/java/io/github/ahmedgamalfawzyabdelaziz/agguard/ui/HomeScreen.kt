@@ -94,9 +94,9 @@ fun HomeScreen(
             .screenContent()
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -327,12 +327,12 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
     val haptics = LocalHapticFeedback.current
     Box(
         modifier = Modifier
-            .size(252.dp)
+            .size(224.dp)
             .scale(pressScale)
             .clip(CircleShape)
             .clickable(
                 interactionSource = interaction,
-                indication = ripple(bounded = false, radius = 126.dp),
+                indication = ripple(bounded = false, radius = 112.dp),
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
