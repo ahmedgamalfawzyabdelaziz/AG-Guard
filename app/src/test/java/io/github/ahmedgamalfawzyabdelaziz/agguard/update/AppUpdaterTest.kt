@@ -79,7 +79,8 @@ class AppUpdaterTest {
         val total = AppUpdater.copyCapped(
             data.inputStream(), 15_000, 10_000,
             { _, _ -> },
-        ) { downloaded, _ -> lastProgress = downloaded }
+            { downloaded, _ -> lastProgress = downloaded },
+        )
         assertEquals(15_000L, total)
         assertEquals(15_000L, lastProgress)
     }
