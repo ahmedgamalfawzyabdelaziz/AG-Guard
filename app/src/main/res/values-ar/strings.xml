@@ -34,7 +34,7 @@
     <string name="dash_data_saved">بيانات موفّرة تقديريًا</string>
     <string name="dash_data_saved_total">الإجمالي</string>
     <string name="dash_data_saved_session">هذه الجلسة</string>
-    <string name="dash_data_saved_note">تقدير: كل استعلام DNS محجوب يُحسب 20 KB وكل اتصال/طلب محجوب 40 KB من ترافيك إعلانات/تتبّع لم يُنزَّل أصلًا.</string>
+    <string name="dash_data_saved_note">تقدير معايَر وليس قياسًا: كل حجب يُحسب حسب نوع الطلب (منارة تتبع/سكريبت/صورة/وسائط) أو نوع المضيف، ممزوجًا بمتوسط حجم ردود مسموحة مشابهة على جهازك. نفس المضيف المحجوب مرتين خلال 10 ثوانٍ يُحسب مرة واحدة.</string>
     <string name="dash_data_saved_reset">تصفير العدّاد</string>
     <string name="home_secure_pill">آمن ومشفّر</string>
     <string name="home_data_saved">بيانات موفّرة تقديريًا</string>
@@ -289,4 +289,9 @@
     <string name="report_note">معرفة التطبيق صاحب كل طلب مش متاحة من غير تتبع، فالتقرير ما بيخمّنش أبدًا.</string>
     <string name="report_share">مشاركة التقرير</string>
     <string name="report_share_week">المحجوب هذا الأسبوع: %1$s، البيانات الموفّرة تقديريًا: %2$s</string>
+    <string name="dash_data_saved_range">النطاق المرجح</string>
+    <string name="dash_data_saved_confidence">ثقة التقدير</string>
+    <string name="confidence_high">عالية</string>
+    <string name="confidence_medium">متوسطة</string>
+    <string name="confidence_low">منخفضة (لسه بيتعاير)</string>
 </resources>

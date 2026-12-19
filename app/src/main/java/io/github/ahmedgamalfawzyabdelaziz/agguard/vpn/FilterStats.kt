@@ -226,6 +226,7 @@ object FilterStats {
         val p = context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
+        DataSaved.decodeCalibration(p.getString("saved_calibration", null))
         val blockedTcp = p.getLong("blocked_tcp", 0)
         val blockedDns = p.getLong("blocked_dns", 0)
         val blockedHttps = p.getLong("blocked_https", 0)
@@ -271,6 +272,7 @@ object FilterStats {
             .putLong("blocked_https", s.blockedHttps)
             .putLong("saved_bytes_total", s.savedBytesTotal)
             .putLong("heartbeat_ms", now)
+            .putString("saved_calibration", DataSaved.encodeCalibration())
             .apply()
         if (dailyDay >= 0) writeDailyBucket(p, dailyDay)
         val weekly = weeklyList()
@@ -328,16 +330,35 @@ object FilterStats {
         _state.update { it.copy(lastError = message) }
     }
 
+    // Same host credited once per dedupe window (DNS block followed
+    // by the TCP retry is one prevented download, not two).
+    private val lastCreditMs = LinkedHashMap<String, Long>()
+
+    @Synchronized
+    private fun creditOnce(domain: String?, bytes: Long): Long {
+        val host = domain?.lowercase()?.removeSuffix(".") ?: return bytes
+        val now = System.currentTimeMillis()
+        val last = lastCreditMs[host]
+        if (last != null && now - last < DataSaved.DEDUPE_WINDOW_MS) return 0L
+        lastCreditMs[host] = now
+        if (lastCreditMs.size > 256) {
+            val iterator = lastCreditMs.entries.iterator()
+            repeat(lastCreditMs.size - 256) { iterator.next(); iterator.remove() }
+        }
+        return bytes
+    }
+
     fun tcpBlocked(domain: String?) {
+        val credit = creditOnce(domain, DataSaved.tcpCredit(domain))
         _state.update {
             it.copy(
                 blockedTcp = it.blockedTcp + 1,
-                savedBytesTotal = it.savedBytesTotal + DataSaved.BYTES_PER_TCP_BLOCK,
-                savedBytesSession = it.savedBytesSession + DataSaved.BYTES_PER_TCP_BLOCK,
+                savedBytesTotal = it.savedBytesTotal + credit,
+                savedBytesSession = it.savedBytesSession + credit,
                 recentBlocked = prepend(it.recentBlocked, domain),
             )
         }
-        dailyAdd(1, 0, DataSaved.BYTES_PER_TCP_BLOCK)
+        dailyAdd(1, 0, credit)
         persistThrottled()
     }
 
@@ -353,30 +374,35 @@ object FilterStats {
     }
 
     /** Blocked inside inspected HTTPS; also counts toward [Snapshot.blockedTcp]. */
-    fun httpsBlocked(domain: String?) {
+    fun httpsBlocked(
+        domain: String?,
+        category: DataSaved.Category = DataSaved.Category.OTHER,
+    ) {
+        val credit = creditOnce(domain, DataSaved.httpsCredit(category))
         _state.update {
             it.copy(
                 blockedTcp = it.blockedTcp + 1,
                 blockedHttps = it.blockedHttps + 1,
-                savedBytesTotal = it.savedBytesTotal + DataSaved.BYTES_PER_HTTPS_BLOCK,
-                savedBytesSession = it.savedBytesSession + DataSaved.BYTES_PER_HTTPS_BLOCK,
+                savedBytesTotal = it.savedBytesTotal + credit,
+                savedBytesSession = it.savedBytesSession + credit,
                 recentBlocked = prepend(it.recentBlocked, domain),
             )
         }
-        dailyAdd(1, 0, DataSaved.BYTES_PER_HTTPS_BLOCK)
+        dailyAdd(1, 0, credit)
         persistThrottled()
     }
 
     fun dnsBlocked(domain: String) {
+        val credit = creditOnce(domain, DataSaved.dnsCredit(domain))
         _state.update {
             it.copy(
                 blockedDns = it.blockedDns + 1,
-                savedBytesTotal = it.savedBytesTotal + DataSaved.BYTES_PER_DNS_BLOCK,
-                savedBytesSession = it.savedBytesSession + DataSaved.BYTES_PER_DNS_BLOCK,
+                savedBytesTotal = it.savedBytesTotal + credit,
+                savedBytesSession = it.savedBytesSession + credit,
                 recentBlocked = prepend(it.recentBlocked, domain),
             )
         }
-        dailyAdd(1, 0, DataSaved.BYTES_PER_DNS_BLOCK)
+        dailyAdd(1, 0, credit)
         persistThrottled()
     }
 

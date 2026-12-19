@@ -1,17 +1,59 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.vpn
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class DataSavedTest {
 
+    @Before
+    fun reset() = DataSaved.resetCalibrationForTest()
+
     @Test
-    fun estimateUsesDocumentedPerBlockAverages() {
-        // 10 DNS + 2 TCP + 1 HTTPS = 10*20KB + 2*40KB + 1*40KB.
+    fun categoriesByRequestAndHost() {
         assertEquals(
-            (10 * 20 + 2 * 40 + 1 * 40) * 1024L,
-            DataSaved.estimateBytes(blockedDns = 10, blockedTcpExcludingHttps = 2, blockedHttps = 1),
+            DataSaved.Category.SCRIPT,
+            DataSaved.categoryForRequest("script", "/a.js"),
         )
+        assertEquals(
+            DataSaved.Category.MEDIA,
+            DataSaved.categoryForRequest(null, "/v.mp4?x=1"),
+        )
+        assertEquals(
+            DataSaved.Category.BEACON,
+            DataSaved.categoryForRequest("xmlhttprequest", "/collect"),
+        )
+        assertEquals(
+            DataSaved.Category.BEACON,
+            DataSaved.categoryForHost("analytics.example.com"),
+        )
+        assertTrue(
+            DataSaved.dnsCredit("analytics.example.com") <
+                DataSaved.tcpCredit("ads.example.com"),
+        )
+    }
+
+    @Test
+    fun calibrationBlendsObservedSizes() {
+        val before = DataSaved.calibratedBytes(DataSaved.Category.SCRIPT)
+        repeat(10) { DataSaved.observeAllowed(DataSaved.Category.SCRIPT, 100 * 1024) }
+        val after = DataSaved.calibratedBytes(DataSaved.Category.SCRIPT)
+        assertTrue(after > before)
+        assertTrue(after <= DataSaved.Category.SCRIPT.defaultBytes * 4)
+        // Encode/decode round-trips.
+        val encoded = DataSaved.encodeCalibration()
+        DataSaved.resetCalibrationForTest()
+        DataSaved.decodeCalibration(encoded)
+        assertEquals(after, DataSaved.calibratedBytes(DataSaved.Category.SCRIPT))
+    }
+
+    @Test
+    fun rangeAndConfidence() {
+        assertEquals(50L to 200L, DataSaved.rangeFor(100))
+        assertEquals("low", DataSaved.confidence(0))
+        assertEquals("medium", DataSaved.confidence(30))
+        assertEquals("high", DataSaved.confidence(200))
         assertEquals(0L, DataSaved.estimateBytes(0, 0, 0))
         assertEquals(0L, DataSaved.estimateBytes(-5, -1, -2))
     }
@@ -26,18 +68,21 @@ class DataSavedTest {
     }
 
     @Test
-    fun blockedEventsCreditSavedBytesAndResetClears() {
+    fun sameHostCreditedOncePerWindow() {
         FilterStats.resetSavedBytes()
         FilterStats.onStarted(blocklistRules = 58, allowlistRules = 0)
         FilterStats.dnsBlocked("ads.example.com")
-        FilterStats.tcpBlocked("tracker.example.com")
-        FilterStats.httpsBlocked("ads.example.com")
-        val expected = DataSaved.BYTES_PER_DNS_BLOCK +
-            DataSaved.BYTES_PER_TCP_BLOCK + DataSaved.BYTES_PER_HTTPS_BLOCK
-        assertEquals(expected, FilterStats.state.value.savedBytesTotal)
-        assertEquals(expected, FilterStats.state.value.savedBytesSession)
+        val afterDns = FilterStats.state.value.savedBytesTotal
+        assertTrue(afterDns > 0)
+        // TCP retry for the same host right after: counted as blocked
+        // but not credited again (no double counting).
+        FilterStats.tcpBlocked("ads.example.com")
+        assertEquals(afterDns, FilterStats.state.value.savedBytesTotal)
+        FilterStats.httpsBlocked(
+            "other.example.com", DataSaved.Category.SCRIPT,
+        )
+        assertTrue(FilterStats.state.value.savedBytesTotal > afterDns)
         FilterStats.resetSavedBytes()
         assertEquals(0L, FilterStats.state.value.savedBytesTotal)
-        assertEquals(0L, FilterStats.state.value.savedBytesSession)
     }
 }

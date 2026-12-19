@@ -112,6 +112,24 @@ fun DashboardScreen(
                 label = stringResource(R.string.dash_data_saved_session),
                 value = ltr(DataSaved.format(stats.savedBytesSession)),
             )
+            val (rangeLow, rangeHigh) = DataSaved.rangeFor(stats.savedBytesTotal)
+            ValueRow(
+                label = stringResource(R.string.dash_data_saved_range),
+                value = ltr(
+                    DataSaved.format(rangeLow) + " - " +
+                        DataSaved.format(rangeHigh),
+                ),
+            )
+            ValueRow(
+                label = stringResource(R.string.dash_data_saved_confidence),
+                value = stringResource(
+                    when (DataSaved.confidence(DataSaved.calibrationSamples())) {
+                        "high" -> R.string.confidence_high
+                        "medium" -> R.string.confidence_medium
+                        else -> R.string.confidence_low
+                    },
+                ),
+            )
             Text(
                 text = stringResource(R.string.dash_data_saved_note),
                 style = MaterialTheme.typography.bodySmall,

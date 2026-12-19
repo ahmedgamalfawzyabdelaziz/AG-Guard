@@ -1,5 +1,7 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.mitm
 
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.DataSaved
+
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CertificateAuthority
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.Scriptlet
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.CosmeticSet
@@ -97,7 +99,11 @@ class MitmEngine(
     private val onDocumentSeen: (isFrame: Boolean) -> Unit = {},
     private val onAdultGuardInjected: () -> Unit = {},
     private val onPopupBlocked: (mechanism: String, host: String?) -> Unit = { _, _ -> },
-    private val onBlocked: (String) -> Unit = {},
+    private val onBlocked: (String, DataSaved.Category) -> Unit =
+        { _, _ -> },
+    /** Allowed response size by request category (estimate calibration). */
+    private val onAllowedResponse: (DataSaved.Category, Long) -> Unit =
+        { _, _ -> },
     private val onAllowed: (inspected: Boolean) -> Unit = {},
     private val upstreamSslSocketFactory: SSLSocketFactory =
         SSLContext.getDefault().socketFactory,
@@ -179,7 +185,7 @@ class MitmEngine(
         if (ca == null) {
             // CA deleted/disabled between the caller's gate check and here.
             return if (blockedBySni) {
-                onBlocked(normalizedHost)
+                onBlocked(normalizedHost, DataSaved.categoryForHost(normalizedHost))
                 Outcome.HANDLED
             } else {
                 Outcome.FALLBACK_PLAIN
@@ -190,7 +196,7 @@ class MitmEngine(
         } catch (e: Exception) {
             logFailure("leaf issuance", e)
             return if (blockedBySni) {
-                onBlocked(normalizedHost)
+                onBlocked(normalizedHost, DataSaved.categoryForHost(normalizedHost))
                 Outcome.HANDLED
             } else {
                 Outcome.FALLBACK_PLAIN
@@ -220,7 +226,7 @@ class MitmEngine(
             logFailure("client TLS setup", e)
             runCatching { upstreamTls?.close() }
             return if (blockedBySni) {
-                onBlocked(normalizedHost)
+                onBlocked(normalizedHost, DataSaved.categoryForHost(normalizedHost))
                 Outcome.HANDLED
             } else {
                 Outcome.FALLBACK_PLAIN
@@ -239,7 +245,7 @@ class MitmEngine(
             runCatching { upstreamTls?.close() }
             runCatching { client.soTimeout = 0 }
             return if (blockedBySni) {
-                onBlocked(normalizedHost)
+                onBlocked(normalizedHost, DataSaved.categoryForHost(normalizedHost))
                 Outcome.HANDLED
             } else {
                 Outcome.FALLBACK_PLAIN
@@ -258,7 +264,7 @@ class MitmEngine(
             runCatching { upstreamTls?.close() }
             closeClient(channel, client)
             runCatching { client.soTimeout = 0 }
-            if (blockedBySni) onBlocked(normalizedHost)
+            if (blockedBySni) onBlocked(normalizedHost, DataSaved.categoryForHost(normalizedHost))
             return Outcome.HANDLED
         }
         // Idle-check timeout so StreamRelay can reap idle MITM
@@ -295,6 +301,7 @@ class MitmEngine(
             onBlocked(
                 head?.host?.substringBefore(':')?.lowercase()
                     ?: HttpBlockDecision.blockedHost(head, normalizedHost, isBlocked),
+                DataSaved.categoryForRequest(head?.resourceType, head?.target),
             )
             return Outcome.HANDLED
         }
@@ -458,6 +465,9 @@ class MitmEngine(
                     }
                     onBlocked(
                         current.host?.substringBefore(':')?.lowercase() ?: sniHost,
+                        DataSaved.categoryForRequest(
+                            current.resourceType, current.target,
+                        ),
                     )
                     return
                 }
@@ -548,6 +558,14 @@ class MitmEngine(
                 }
             }
             val finalResponse = response ?: return
+            finalResponse.headers["content-length"]?.toLongOrNull()?.let {
+                onAllowedResponse(
+                    DataSaved.categoryForRequest(
+                        current.resourceType, current.target,
+                    ),
+                    it,
+                )
+            }
             lastActivityMs = System.currentTimeMillis()
             if (finalResponse.status == 101) {
                 clientOutput.write(finalResponse.raw)

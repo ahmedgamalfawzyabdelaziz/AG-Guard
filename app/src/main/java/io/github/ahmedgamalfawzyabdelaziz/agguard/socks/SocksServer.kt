@@ -244,7 +244,13 @@ class SocksServer(
         onPopupBlocked = { mechanism, host ->
             FilterStats.popupBlocked(mechanism, host)
         },
-        onBlocked = { host -> FilterStats.httpsBlocked(host) },
+        onBlocked = { host, category ->
+                    FilterStats.httpsBlocked(host, category)
+                },
+                onAllowedResponse = { category, bytes ->
+                    io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.DataSaved
+                        .observeAllowed(category, bytes)
+                },
         onAllowed = { inspected ->
             FilterStats.tcpAllowed()
             if (inspected) FilterStats.httpsInspected()

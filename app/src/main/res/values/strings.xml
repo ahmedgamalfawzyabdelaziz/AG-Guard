@@ -31,7 +31,7 @@
     <string name="dash_data_saved">Estimated data saved</string>
     <string name="dash_data_saved_total">Total</string>
     <string name="dash_data_saved_session">This session</string>
-    <string name="dash_data_saved_note">Estimate: each blocked DNS lookup counts as 20 KB and each blocked connection/request as 40 KB of ad/tracker traffic that was never downloaded.</string>
+    <string name="dash_data_saved_note">Calibrated estimate, not a measurement: each block is sized by request type (beacon/script/image/media) or host type, blended with the average size of similar allowed responses on this device. The same host blocked twice within 10 seconds counts once.</string>
     <string name="dash_data_saved_reset">Reset counter</string>
     <string name="home_secure_pill">Secure &amp; Encrypted</string>
     <string name="home_data_saved">Estimated data saved</string>
@@ -280,4 +280,9 @@
     <string name="report_note">Per-app attribution is not available without tracking which app made each request, so this report never guesses it.</string>
     <string name="report_share">Share report</string>
     <string name="report_share_week">Blocked this week: %1$s, estimated data saved: %2$s</string>
+    <string name="dash_data_saved_range">Likely range</string>
+    <string name="dash_data_saved_confidence">Estimate confidence</string>
+    <string name="confidence_high">High</string>
+    <string name="confidence_medium">Medium</string>
+    <string name="confidence_low">Low (still calibrating)</string>
 </resources>

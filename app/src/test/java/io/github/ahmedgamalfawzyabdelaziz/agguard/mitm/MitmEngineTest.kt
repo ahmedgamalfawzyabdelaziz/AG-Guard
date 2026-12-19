@@ -66,7 +66,7 @@ class MitmEngineTest {
             certificateAuthorityProvider = { agCa },
             isBlocked = { blocklist.isBlocked(it) },
             isUrlBlocked = { request -> urlRules?.isBlocked(request) == true },
-            onBlocked = { blockedHosts += it },
+            onBlocked = { host, _ -> blockedHosts += host },
             onAllowed = { inspected -> allowedInspected += inspected },
             upstreamSslSocketFactory = contextTrusting(upstreamCa.certificate).socketFactory,
             log = { engineLogs += it },
