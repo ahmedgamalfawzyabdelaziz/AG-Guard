@@ -176,10 +176,12 @@ object AppUpdater {
         alreadyHave: Long,
         sink: (ByteArray, Int) -> Unit,
         onProgress: (downloaded: Long, total: Long) -> Unit,
+        isCancelled: () -> Boolean = { false },
     ): Long {
         val buffer = ByteArray(128 * 1024)
         var total = alreadyHave
         while (true) {
+            check(!isCancelled()) { "Update download cancelled" }
             val read = input.read(buffer)
             if (read < 0) break
             total += read
@@ -264,42 +266,70 @@ object AppUpdater {
     }
 
     /**
-     * Downloads the APK as parallel Range segments. A single TCP
-     * connection to the release-asset host can be far slower than
-     * the device's link (per-connection loss/throttling on long
-     * routes); parallel segments use the available bandwidth.
-     * Segments are held in memory, so this path is limited to
-     * modest APK sizes; anything larger uses the streaming path.
-     * Returns null when the server does not honour Range, so the
-     * caller falls back to the single-connection download.
+     * Downloads the APK as parallel Range segments, each into its
+     * own segment file in [dir]. A single TCP connection to the
+     * release-asset host can be far slower than the device's link
+     * (per-connection loss/throttling on long routes); parallel
+     * segments use the available bandwidth. Segment files survive
+     * interruption, so a later attempt resumes every segment from
+     * the bytes already on disk instead of restarting at zero.
+     * Returns the segment files in order, or null when the server
+     * does not honour Range so the caller falls back to the
+     * single-connection download (segment files are kept either
+     * way for a future parallel attempt).
      */
     private fun downloadParallel(
         info: UpdateInfo,
         total: Long,
+        dir: File,
+        isCancelled: () -> Boolean,
         onBytes: (Long) -> Unit,
-    ): List<ByteArray>? {
+    ): List<File>? {
         val ranges = segments(total, PARALLEL_PARTS)
+        val files = ranges.indices.map { i ->
+            File(dir, "AG-Guard-${info.version}.apk.seg$i")
+        }
+        // Bytes already on disk count toward progress immediately.
+        var kept = 0L
+        ranges.forEachIndexed { i, (start, end) ->
+            val expected = end - start + 1
+            var have = if (files[i].isFile) files[i].length() else 0L
+            if (have > expected) { files[i].delete(); have = 0L }
+            kept += have
+        }
+        onBytes(kept) // first call: kept bytes, before any new byte
         val pool = Executors.newFixedThreadPool(ranges.size)
         try {
-            val futures = ranges.map { (start, end) ->
-                pool.submit(Callable<ByteArray?> {
-                    val conn = open(info.apkUrl, start, end)
+            val futures = ranges.mapIndexed { i, (start, end) ->
+                pool.submit(Callable<Boolean> {
+                    val expected = end - start + 1
+                    val have = if (files[i].isFile) files[i].length() else 0L
+                    if (have == expected) return@Callable true
+                    val conn = open(info.apkUrl, start + have, end)
                     try {
-                        if (conn.responseCode != 206) return@Callable null
-                        val expected = end - start + 1
-                        if (conn.contentLengthLong != expected) return@Callable null
-                        val out = java.io.ByteArrayOutputStream(expected.toInt())
-                        conn.inputStream.use { input ->
-                            copyCapped(input, expected, 0L, { buf, n ->
-                                out.write(buf, 0, n); onBytes(n.toLong())
-                            }) { _, _ -> }
+                        if (conn.responseCode != 206) return@Callable false
+                        if (conn.contentLengthLong != expected - have) {
+                            return@Callable false
                         }
-                        if (out.size().toLong() != expected) null else out.toByteArray()
+                        conn.inputStream.use { input ->
+                            BufferedOutputStream(
+                                FileOutputStream(files[i], have > 0),
+                                128 * 1024,
+                            ).use { output ->
+                                copyCapped(input, expected, have,
+                                    { buf, n ->
+                                        output.write(buf, 0, n)
+                                        onBytes(n.toLong())
+                                    }, { _, _ -> }, isCancelled)
+                            }
+                        }
+                        files[i].length() == expected
                     } finally { conn.disconnect() }
                 })
             }
-            val parts = futures.map { it.get() }
-            return if (parts.any { it == null }) null else parts.filterNotNull()
+            val done = futures.map { runCatching { it.get() }.getOrDefault(false) }
+            check(!isCancelled()) { "Update download cancelled" }
+            return if (done.all { it }) files else null
         } finally { pool.shutdownNow() }
     }
 
@@ -315,6 +345,7 @@ object AppUpdater {
     fun downloadAndVerify(
         context: Context,
         info: UpdateInfo,
+        isCancelled: () -> Boolean = { false },
         onProgress: (Long, Long, Long) -> Unit = { _, _, _ -> },
     ): File {
         check(VERSION_PATTERN.matches(info.version)) { "Bad update version" }
@@ -371,17 +402,30 @@ object AppUpdater {
             }.getOrDefault(-1L)
             if (probeTotal in 512 * 1024..MAX_PARALLEL_BYTES) {
                 report(0, probeTotal)
+                // Kept segment bytes are progress, not session speed.
+                var keptBytes = -1L
                 val parts = runCatching {
-                    downloadParallel(info, probeTotal) { n ->
-                        report(sessionBytes.addAndGet(n), probeTotal)
+                    downloadParallel(info, probeTotal, dir, isCancelled) { n ->
+                        if (keptBytes < 0) keptBytes = n
+                        else sessionBytes.addAndGet(n)
+                        report(keptBytes + sessionBytes.get(), probeTotal)
                     }
                 }.getOrNull()
+                check(!isCancelled()) { "Update download cancelled" }
                 if (parts != null) {
                     BufferedOutputStream(FileOutputStream(part), 128 * 1024)
                         .use { output ->
+                            val buf = ByteArray(128 * 1024)
                             for (segment in parts) {
-                                digest.update(segment)
-                                output.write(segment)
+                                FileInputStream(segment).use { input ->
+                                    while (true) {
+                                        val n = input.read(buf)
+                                        if (n < 0) break
+                                        digest.update(buf, 0, n)
+                                        output.write(buf, 0, n)
+                                    }
+                                }
+                                segment.delete()
                             }
                         }
                     report(probeTotal, probeTotal)
@@ -400,7 +444,7 @@ object AppUpdater {
                     conn.responseCode == 416 -> {
                         // Kept part no longer matches the asset; restart.
                         conn.disconnect(); part.delete()
-                        return downloadAndVerify(context, info, onProgress)
+                        return downloadAndVerify(context, info, isCancelled, onProgress)
                     }
                     resumeFrom > 0 && conn.responseCode != 206 -> {
                         // Server ignored Range: start over from zero.
@@ -426,7 +470,9 @@ object AppUpdater {
                                 output.write(buf, 0, n)
                                 sessionBytes.addAndGet(n.toLong())
                             },
-                        ) { downloaded, _ -> report(downloaded, total) }
+                            { downloaded, _ -> report(downloaded, total) },
+                            isCancelled,
+                        )
                     }
                 }
             } finally { conn.disconnect() }

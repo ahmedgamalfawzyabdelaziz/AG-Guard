@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +69,7 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListStatus
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
 import io.github.ahmedgamalfawzyabdelaziz.agguard.update.AppUpdater
 import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateChecker
+import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateDownload
 import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -982,9 +984,17 @@ fun SettingsScreen(
             val scope = rememberCoroutineScope()
             var status by remember { mutableStateOf<String?>(null) }
             var available by remember { mutableStateOf<UpdateInfo?>(null) }
-            var busy by remember { mutableStateOf(false) }
+            var checkingNow by remember { mutableStateOf(false) }
             var needPermission by remember { mutableStateOf(false) }
-            var downloadProgress by remember { mutableStateOf<Float?>(null) }
+            // The download itself lives in app scope (UpdateDownload),
+            // so leaving this page neither cancels it nor loses
+            // progress; this screen only observes its state.
+            val downloadState by UpdateDownload.state.collectAsState()
+            val running = downloadState as? UpdateDownload.State.Running
+            val ready = downloadState as? UpdateDownload.State.Ready
+            val busy = checkingNow || running != null
+            val downloadProgress = running?.takeIf { it.total > 0 }
+                ?.let { (it.downloaded.toFloat() / it.total).coerceIn(0f, 1f) }
             val currentVersion = remember(ctx) {
                 runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
                     .getOrNull() ?: "0"
@@ -1004,7 +1014,7 @@ fun SettingsScreen(
             val verifyFailed = stringResource(R.string.settings_update_verify_failed)
             fun check() {
                 if (busy) return
-                busy = true; status = checking
+                checkingNow = true; status = checking
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { AppUpdater.check(currentVersion) } }
                         .onSuccess { info ->
@@ -1013,7 +1023,16 @@ fun SettingsScreen(
                             status = if (info == null) latest else null
                         }
                         .onFailure { status = failed }
-                    busy = false
+                    checkingNow = false
+                }
+            }
+            // A download that finished while the user was on another
+            // page opens the installer when they come back here.
+            LaunchedEffect(ready?.version) {
+                ready?.let {
+                    runCatching {
+                        ctx.startActivity(AppUpdater.installIntent(ctx, it.apk))
+                    }
                 }
             }
             // The daily auto-check runs on app open / while filtering
@@ -1060,35 +1079,34 @@ fun SettingsScreen(
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
             }
-            status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            when {
+                running != null -> Text(
+                    if (running.total > 0) stringResource(
+                        R.string.settings_update_progress,
+                        (running.downloaded * 100 / running.total).toInt(),
+                        formatSpeed(running.speedBytesPerSec),
+                    ) else downloading,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                downloadState is UpdateDownload.State.Failed ->
+                    Text(verifyFailed, style = MaterialTheme.typography.bodySmall)
+                else -> status?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (running != null) {
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    onClick = { UpdateDownload.cancel() },
+                ) { Text(stringResource(R.string.settings_update_cancel)) }
+            }
             available?.let { info ->
                 Text(stringResource(R.string.settings_update_available, ltr(info.version)),
                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Button(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), onClick = {
                     if (!AppUpdater.canInstall(ctx)) { needPermission = true; return@Button }
-                    busy = true; status = downloading; downloadProgress = null
-                    scope.launch {
-                        runCatching {
-                            withContext(Dispatchers.IO) {
-                                AppUpdater.downloadAndVerify(ctx, info) { done, total, speed ->
-                                    scope.launch {
-                                        if (total > 0) {
-                                            downloadProgress =
-                                                (done.toFloat() / total).coerceIn(0f, 1f)
-                                            status = ctx.getString(
-                                                R.string.settings_update_progress,
-                                                (done * 100 / total).toInt(),
-                                                formatSpeed(speed),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                            .onSuccess { apk -> ctx.startActivity(AppUpdater.installIntent(ctx, apk)) }
-                            .onFailure { status = verifyFailed }
-                        busy = false; downloadProgress = null
-                    }
+                    needPermission = false
+                    UpdateDownload.start(ctx, info)
                 }) { Text(stringResource(R.string.settings_update_download_install)) }
             }
             if (needPermission) {

@@ -106,6 +106,17 @@ class AppUpdaterTest {
         assertTrue(UpdateChecker.isDue(1_000_000L, 1_000_000L + day))
     }
 
+    @Test fun runningDownloadIsKeptNotRestarted() {
+        // Navigating away and back re-observes the same app-scoped
+        // download; starting the same version again must keep it.
+        val running = UpdateDownload.State.Running("0.10.8", 50, 100, 10)
+        assertTrue(UpdateDownload.shouldKeep(running, "0.10.8"))
+        assertFalse(UpdateDownload.shouldKeep(running, "0.10.9"))
+        assertFalse(UpdateDownload.shouldKeep(UpdateDownload.State.Idle, "0.10.8"))
+        assertFalse(UpdateDownload.shouldKeep(
+            UpdateDownload.State.Failed("0.10.8"), "0.10.8"))
+    }
+
     @Test fun releasesBehindCountsNewerTags() {
         val json = """[{"tag_name":"v0.10.3"},{"tag_name":"v0.10.2"},
             {"tag_name":"v0.10.1"},{"tag_name":"v0.9.9"}]"""

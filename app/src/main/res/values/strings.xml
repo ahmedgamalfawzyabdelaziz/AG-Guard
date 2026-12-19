@@ -172,6 +172,7 @@
     <string name="settings_update_latest">You are on the latest version.</string>
     <string name="settings_update_available">Update available: %1$s</string>
     <string name="settings_update_download_install">Download and install</string>
+    <string name="settings_update_cancel">Cancel download</string>
     <string name="settings_update_downloading">Downloading and verifying…</string>
     <string name="settings_update_progress">Downloading… %1$d%% · %2$s</string>
     <string name="settings_update_failed">Update check failed. Check your connection and try again.</string>
