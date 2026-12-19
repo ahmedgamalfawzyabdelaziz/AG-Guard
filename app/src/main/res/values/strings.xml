@@ -269,7 +269,7 @@
     <string name="selftest_https_bad">HTTPS inspection is inactive — install the certificate and enable it for URL/popup rules</string>
     <string name="selftest_rules_ok">Filter rules are loaded</string>
     <string name="selftest_rules_bad">No filter rules loaded yet — update filter lists</string>
-    <string name="selftest_note">This checks device settings on this phone only; it cannot see a browser's own Secure DNS setting.</string>
+    <string name="selftest_note">This checks device settings on this phone only; it cannot see a browser\'s own Secure DNS setting.</string>
     <string name="report_section">Weekly privacy report</string>
     <string name="report_sub">Your last 7 days on this device. Nothing leaves the phone unless you share it.</string>
     <string name="report_week_blocked">Blocked this week</string>
