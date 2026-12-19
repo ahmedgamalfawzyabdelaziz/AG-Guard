@@ -176,6 +176,26 @@ object AppUpdater {
         } finally { conn.disconnect() }
     }
 
+    private const val RELEASES =
+        "https://api.github.com/repos/ahmedgamalfawzyabdelaziz/AG-Guard/releases?per_page=10"
+
+    /** Pure: how many listed releases are newer than [currentVersion]. */
+    internal fun countReleasesBehind(json: String, currentVersion: String): Int =
+        Regex(""""tag_name"\s*:\s*"v?([^"]+)"""")
+            .findAll(json)
+            .map { it.groupValues[1] }
+            .filter { VERSION_PATTERN.matches(it) }
+            .distinct()
+            .count { compareVersions(it, currentVersion) > 0 }
+
+    /** Blocking; call off the main thread. 0 on any failure. */
+    fun releasesBehind(currentVersion: String): Int = runCatching {
+        countReleasesBehind(
+            get(RELEASES, MAX_JSON_BYTES.toLong()).decodeToString(),
+            currentVersion,
+        )
+    }.getOrDefault(0)
+
     /** Blocking; call off the main thread. Null = already latest. */
     fun check(currentVersion: String): UpdateInfo? {
         val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"

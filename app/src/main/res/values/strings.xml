@@ -163,7 +163,7 @@
     <string name="settings_lists_update_failed">List update failed; check your connection and try again</string>
     <string name="settings_update_section">App update</string>
     <string name="settings_update_auto">Check for updates automatically</string>
-    <string name="settings_update_auto_sub">Checked whenever you open or return to the app, on any page. No background check and no notification — only a badge and banner inside the app.</string>
+    <string name="settings_update_auto_sub">Checked whenever you open or return to the app, on any page — badge and banner inside the app only. Exception: if you fall 2+ releases behind, one notification is shown.</string>
     <string name="update_channel_name">App updates</string>
     <string name="update_notification_title">AG-Guard update available</string>
     <string name="update_notification_text">Version %1$s is ready. Open AG-Guard, then Settings, then App update to install it.</string>

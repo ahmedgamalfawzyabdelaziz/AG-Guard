@@ -78,10 +78,19 @@ class AppUpdaterTest {
             AppUpdater.sha256Hex("abc".toByteArray()))
     }
 
-    @Test fun autoCheckDueOnlyOncePerDay() {
+    @Test fun autoCheckThrottledInForeground() {
         val day = UpdateChecker.INTERVAL_MS
         assertTrue(UpdateChecker.isDue(0L, 1_000_000L))
         assertFalse(UpdateChecker.isDue(1_000_000L, 1_000_000L + day - 1))
         assertTrue(UpdateChecker.isDue(1_000_000L, 1_000_000L + day))
+    }
+
+    @Test fun releasesBehindCountsNewerTags() {
+        val json = """[{"tag_name":"v0.10.3"},{"tag_name":"v0.10.2"},
+            {"tag_name":"v0.10.1"},{"tag_name":"v0.9.9"}]"""
+        assertEquals(2, AppUpdater.countReleasesBehind(json, "0.10.1"))
+        assertEquals(1, AppUpdater.countReleasesBehind(json, "0.10.2"))
+        assertEquals(0, AppUpdater.countReleasesBehind(json, "0.10.3"))
+        assertEquals(0, AppUpdater.countReleasesBehind("[]", "0.10.1"))
     }
 }

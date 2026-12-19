@@ -23,6 +23,7 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.MainActivity
 import io.github.ahmedgamalfawzyabdelaziz.agguard.R
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaManager
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
+import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateChecker
 import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
 import io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppSettings
@@ -86,6 +87,9 @@ class AdBlockVpnService : VpnService() {
     private val listUpdateCheck = Runnable {
         if (tunInterface != null) {
             FilterLists.updateIfStale(applicationContext)
+            // Silent in background unless 2+ releases behind (then one
+            // notification per latest version).
+            UpdateChecker.maybeCheckAsync(applicationContext)
             scheduleListUpdateCheck()
         }
     }
