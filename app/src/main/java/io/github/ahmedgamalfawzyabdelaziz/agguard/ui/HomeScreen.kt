@@ -1,5 +1,8 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -10,6 +13,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,15 +32,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -161,13 +171,13 @@ fun HomeScreen(
         ) {
             MiniStat(
                 label = stringResource(R.string.label_blocked),
-                value = formatCount(stats.totalBlocked),
+                value = animatedCount(stats.totalBlocked),
                 accent = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
             MiniStat(
                 label = stringResource(R.string.label_allowed),
-                value = formatCount(stats.totalAllowed),
+                value = animatedCount(stats.totalAllowed),
                 accent = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.weight(1f),
             )
@@ -267,30 +277,66 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
     val secondary = MaterialTheme.colorScheme.secondary
     val dim = MaterialTheme.colorScheme.outlineVariant
     val disc = MaterialTheme.colorScheme.surfaceContainerLow
-    val transition = rememberInfiniteTransition(label = "shield-ring")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 24_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "ring-rotation",
+    // Idle drain rule: the infinite transition exists only while
+    // protection is on and this screen is composed (foreground).
+    // Stopped or backgrounded = zero animation work.
+    var rotation = 0f
+    var pulse = 0.7f
+    if (running) {
+        val transition = rememberInfiniteTransition(label = "shield-ring")
+        val r by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 24_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "ring-rotation",
+        )
+        val p by transition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2_400, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "ring-pulse",
+        )
+        rotation = r
+        pulse = p
+    }
+    // State transition: ring sweep + accent color animate on toggle.
+    val sweep by animateFloatAsState(
+        targetValue = if (running) 300f else 0f,
+        animationSpec = tween(durationMillis = 700),
+        label = "ring-sweep",
     )
-    val pulse by transition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_400, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "ring-pulse",
+    val accent by animateColorAsState(
+        targetValue = if (running) primary else dim,
+        animationSpec = tween(durationMillis = 500),
+        label = "ring-accent",
     )
+    // Press feedback: scale down + ripple + haptic tick.
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = tween(durationMillis = 120),
+        label = "press-scale",
+    )
+    val haptics = LocalHapticFeedback.current
     Box(
         modifier = Modifier
             .size(252.dp)
+            .scale(pressScale)
             .clip(CircleShape)
-            .clickable { onClick() }
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(bounded = false, radius = 126.dp),
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            }
             .semantics {
                 role = Role.Button
                 contentDescription = buttonLabel
@@ -337,14 +383,14 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
             val arcR = outerR - 22.dp.toPx()
             drawCircle(color = dim.copy(alpha = 0.35f), radius = arcR, center = center,
                 style = Stroke(width = 5.dp.toPx()))
-            if (running) {
+            if (sweep > 1f) {
                 drawArc(
                     brush = Brush.sweepGradient(
                         colors = listOf(secondary, primary, secondary),
                         center = center,
                     ),
                     startAngle = rotation,
-                    sweepAngle = 300f,
+                    sweepAngle = sweep,
                     useCenter = false,
                     topLeft = Offset(center.x - arcR, center.y - arcR),
                     size = Size(arcR * 2, arcR * 2),
@@ -354,7 +400,7 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
             // Inner disc.
             drawCircle(color = disc, radius = arcR - 14.dp.toPx(), center = center)
             drawCircle(
-                color = (if (running) primary else dim).copy(alpha = 0.7f),
+                color = accent.copy(alpha = 0.7f),
                 radius = arcR - 14.dp.toPx(),
                 center = center,
                 style = Stroke(width = 2.dp.toPx()),
@@ -378,6 +424,18 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
             )
         }
     }
+}
+
+/** Counter that rolls to its new value; settles and stops (no idle
+ * animation) once reached. Clamped to Int range for the animation. */
+@Composable
+private fun animatedCount(value: Long): String {
+    val animated by animateIntAsState(
+        targetValue = value.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+        animationSpec = tween(durationMillis = 600),
+        label = "counter",
+    )
+    return formatCount(animated.toLong())
 }
 
 @Composable
