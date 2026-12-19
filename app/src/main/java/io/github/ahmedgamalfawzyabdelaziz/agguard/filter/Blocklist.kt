@@ -317,6 +317,16 @@ object PushAllowlist {
      */
     private val NEVER_INSPECT = DOMAINS + listOf(
         "whatsapp.net", "whatsapp.com", "googleapis.com",
+        // First-party app-service endpoints (app store / mail): the apps
+        // ignore user CAs, so inspection only bought a failed handshake
+        // per host, repeated after every bypass-cache TTL. Narrow exact
+        // service hosts only — google.com / gmail.com as a whole stay
+        // inspectable, and DNS/SNI domain blocking still applies.
+        "play.google.com", "android.clients.google.com",
+        "play-lh.googleusercontent.com", "lh3.googleusercontent.com",
+        "mail.google.com", "imap.gmail.com", "smtp.gmail.com",
+        "clients2.google.com", "clients6.google.com",
+        "accounts.google.com", "mail-attachment.googleusercontent.com",
     )
 
     fun isNeverInspectHost(host: String): Boolean {

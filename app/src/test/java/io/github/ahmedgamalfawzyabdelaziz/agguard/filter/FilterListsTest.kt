@@ -151,6 +151,23 @@ class FilterListsTest {
         assertTrue(PushAllowlist.isNeverInspectHost("speech.googleapis.com"))
         assertFalse(PushAllowlist.isNeverInspectHost("video-host.example"))
         assertFalse(PushAllowlist.isNeverInspectHost("www.google.com"))
+        // App-store / mail service endpoints skip inspection (failed-
+        // handshake cost), but the parent domains stay inspectable and
+        // domain blocking still applies to the service hosts.
+        assertTrue(PushAllowlist.isNeverInspectHost("play.google.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("android.clients.google.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("play-lh.googleusercontent.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("mail.google.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("imap.gmail.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("clients6.google.com"))
+        assertFalse(PushAllowlist.isNeverInspectHost("ads.google.com"))
+        assertFalse(PushAllowlist.isNeverInspectHost("google.com"))
+        assertFalse(PushAllowlist.isNeverInspectHost("gmail.com"))
+        val hostileService = Blocklist.merge(
+            listOf(Blocklist.parse(listOf("||play.google.com^"))),
+            PushAllowlist.DOMAINS,
+        )
+        assertTrue(hostileService.isBlocked("play.google.com"))
     }
 
     @Test
