@@ -207,10 +207,18 @@ class VpnSmokeTest {
         )
 
         clickText("الإعدادات", 10_000)
-        // Settings home is a light section list; filters have their own page.
+        // Presets + self-test sit above the section list.
+        assertTrue(
+            "Settings home should show protection presets",
+            waitForText("أوضاع حماية جاهزة", 10_000) != null,
+        )
+        assertTrue(
+            "Settings home should show the leak self-test",
+            scrollUntilText("اختبار الحماية والتسريب", 20_000) != null,
+        )
         assertTrue(
             "Settings home should show the filters entry",
-            waitForText("الفلاتر", 10_000) != null,
+            scrollUntilText("الفلاتر", 20_000) != null,
         )
         clickText("الفلاتر", 10_000)
         assertTrue(
@@ -222,6 +230,7 @@ class VpnSmokeTest {
             scrollUntilText("حجب الإعلانات", 20_000) != null,
         )
         device.pressBack(); Thread.sleep(500)
+        scrollUntilText("فحص HTTPS", 20_000)
         clickText("فحص HTTPS", 10_000)
         assertTrue(
             "HTTPS page should show the local CA section",

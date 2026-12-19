@@ -165,6 +165,8 @@ fun DashboardScreen(
             }
         }
 
+        WeeklyReportCard(stats = stats)
+
         SectionCard(title = stringResource(R.string.dash_traffic_section)) {
             Text(
                 text = stringResource(R.string.dash_dns_section),

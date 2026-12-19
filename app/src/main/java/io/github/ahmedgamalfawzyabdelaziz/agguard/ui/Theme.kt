@@ -1,18 +1,14 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.ui
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -21,11 +17,11 @@ import androidx.compose.ui.unit.sp
 // Fallback palette (used below Android 12, or when dynamic color is off):
 // a calm teal/green identity that matches the shield launcher icon family.
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF00695C),
+    primary = Color(0xFF0288B5),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFB2DFDB),
     onPrimaryContainer = Color(0xFF00251F),
-    secondary = Color(0xFF1565C0),
+    secondary = Color(0xFF0E9F6E),
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFD6E4F7),
     onSecondaryContainer = Color(0xFF0A2A4A),
@@ -51,33 +47,33 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF4DB6AC),
-    onPrimary = Color(0xFF00332C),
-    primaryContainer = Color(0xFF004D40),
-    onPrimaryContainer = Color(0xFFB2DFDB),
-    secondary = Color(0xFF90CAF9),
-    onSecondary = Color(0xFF0A2A4A),
-    secondaryContainer = Color(0xFF17497A),
-    onSecondaryContainer = Color(0xFFD6E4F7),
-    tertiary = Color(0xFFFFB74D),
-    onTertiary = Color(0xFF4A2A00),
-    background = Color(0xFF0E1513),
-    onBackground = Color(0xFFE1E8E4),
-    surface = Color(0xFF0E1513),
-    onSurface = Color(0xFFE1E8E4),
-    surfaceVariant = Color(0xFF24312C),
-    onSurfaceVariant = Color(0xFFBFC9C3),
+    primary = Color(0xFF22C8F5),
+    onPrimary = Color(0xFF04222E),
+    primaryContainer = Color(0xFF123A4A),
+    onPrimaryContainer = Color(0xFFBDEFFF),
+    secondary = Color(0xFF2EE6A8),
+    onSecondary = Color(0xFF04301F),
+    secondaryContainer = Color(0xFF0E3D2C),
+    onSecondaryContainer = Color(0xFFB9F5DC),
+    tertiary = Color(0xFF2EE6A8),
+    onTertiary = Color(0xFF04301F),
+    background = Color(0xFF071826),
+    onBackground = Color(0xFFF4FAFF),
+    surface = Color(0xFF0A2233),
+    onSurface = Color(0xFFF4FAFF),
+    surfaceVariant = Color(0xFF122A3D),
+    onSurfaceVariant = Color(0xFF9FB3C8),
     error = Color(0xFFFFB4AB),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
-    outline = Color(0xFF8A968F),
-    outlineVariant = Color(0xFF3E4A45),
-    surfaceContainerLowest = Color(0xFF090F0D),
-    surfaceContainerLow = Color(0xFF131B18),
-    surfaceContainer = Color(0xFF18211D),
-    surfaceContainerHigh = Color(0xFF1F2A25),
-    surfaceContainerHighest = Color(0xFF27332D),
+    outline = Color(0xFF2A4A5E),
+    outlineVariant = Color(0xFF1D3A4D),
+    surfaceContainerLowest = Color(0xFF040D16),
+    surfaceContainerLow = Color(0xFF0A2233),
+    surfaceContainer = Color(0xFF0E2A3F),
+    surfaceContainerHigh = Color(0xFF12334B),
+    surfaceContainerHighest = Color(0xFF173D57),
 )
 
 /**
@@ -90,19 +86,14 @@ private val DarkColors = darkColorScheme(
  */
 @Composable
 fun AgGuardTheme(settings: UiSettings, content: @Composable () -> Unit) {
-    val context = LocalContext.current
     val dark = when (settings.themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK, ThemeMode.AMOLED -> true
     }
-    val dynamicAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    var colors = when {
-        settings.dynamicColor && dynamicAvailable && dark -> dynamicDarkColorScheme(context)
-        settings.dynamicColor && dynamicAvailable -> dynamicLightColorScheme(context)
-        dark -> DarkColors
-        else -> LightColors
-    }
+    // Brand identity on every page: Material You washed the neon home
+    // style out (user report), so dynamic color no longer overrides it.
+    var colors = if (dark) DarkColors else LightColors
     if (settings.themeMode == ThemeMode.AMOLED) {
         // Pure-black background (OLED pixels off) but clearly separated
         // surfaces: cards sit on dark-gray fills with visible outlines,

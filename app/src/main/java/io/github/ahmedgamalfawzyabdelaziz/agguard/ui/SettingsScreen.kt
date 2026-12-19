@@ -112,6 +112,8 @@ fun SettingsScreen(
     lockdownEnabled: Boolean = false,
     onBypassToggle: (String, Boolean) -> Unit,
     exactAlarmsAllowed: Boolean = true,
+    stats: io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats.Snapshot =
+        io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats.Snapshot(),
     onBackupImported: () -> Unit = {},
 ) {
     var page by remember { mutableStateOf(SettingsPage.HOME) }
@@ -206,6 +208,15 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            PresetsCard(
+                settings = settings,
+                onSettingsChange = onSettingsChange,
+                caStatus = caStatus,
+                onInspectionToggle = onInspectionToggle,
+                filterLists = filterLists,
+                onListToggle = onListToggle,
+            )
+            SelfTestCard(stats = stats, settings = settings, caStatus = caStatus)
             SettingsGroupTitle(stringResource(R.string.settings_group_protection))
             SettingsEntry(
                 stringResource(R.string.settings_filters_section),

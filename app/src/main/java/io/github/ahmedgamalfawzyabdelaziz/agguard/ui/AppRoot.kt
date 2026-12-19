@@ -429,7 +429,7 @@ fun AgGuardRoot(
                     // On Home, match the fixed brand hero palette so the
                     // bar melts into the home gradient; other tabs keep
                     // the device theme.
-                    val onHome = tab == AppTab.HOME
+                    val onHome = true // brand style on every tab
                     Box(
                         modifier = if (onHome) {
                             Modifier.background(
@@ -519,6 +519,15 @@ fun AgGuardRoot(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFF0A2A33),
+                                    Color(0xFF071826),
+                                    Color(0xFF040D16),
+                                ),
+                            ),
+                        )
                         .padding(innerPadding),
                     contentAlignment = Alignment.TopCenter,
                 ) {
@@ -551,6 +560,7 @@ fun AgGuardRoot(
                             },
                         )
                         AppTab.SETTINGS -> SettingsScreen(
+                            stats = stats,
                             settings = settings,
                             onSettingsChange = { newSettings ->
                                 val languageChanged =
