@@ -343,3 +343,11 @@ fun TabIcon(kind: TabIconKind, color: Color) {
         }
     }
 }
+
+/** Human download speed, e.g. 20 KB/s or 1.4 MB/s. */
+fun formatSpeed(bytesPerSecond: Long): String = when {
+    bytesPerSecond >= 1024 * 1024 ->
+        String.format(java.util.Locale.US, "%.1f MB/s", bytesPerSecond / 1048576.0)
+    bytesPerSecond >= 1024 -> "${bytesPerSecond / 1024} KB/s"
+    else -> "$bytesPerSecond B/s"
+}

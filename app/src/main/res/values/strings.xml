@@ -173,6 +173,7 @@
     <string name="settings_update_available">Update available: %1$s</string>
     <string name="settings_update_download_install">Download and install</string>
     <string name="settings_update_downloading">Downloading and verifying…</string>
+    <string name="settings_update_progress">Downloading… %1$d%% · %2$s</string>
     <string name="settings_update_failed">Update check failed. Check your connection and try again.</string>
     <string name="settings_update_verify_failed">Downloaded file failed verification and was not installed.</string>
     <string name="settings_update_unknown_sources">Allow installing apps from AG-Guard, then tap Download and install again.</string>

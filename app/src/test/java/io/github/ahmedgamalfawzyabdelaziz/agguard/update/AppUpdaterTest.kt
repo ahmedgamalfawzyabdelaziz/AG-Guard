@@ -73,6 +73,16 @@ class AppUpdaterTest {
         assertEquals(10_000L, AppUpdater.copyCapped(
             data.inputStream(), 20_000) { _, _ -> })
     }
+    @Test fun copyCappedResumeCountsKeptPrefix() {
+        val data = ByteArray(5_000) { 7 }
+        var lastProgress = 0L
+        val total = AppUpdater.copyCapped(
+            data.inputStream(), 15_000, 10_000,
+            { _, _ -> },
+        ) { downloaded, _ -> lastProgress = downloaded }
+        assertEquals(15_000L, total)
+        assertEquals(15_000L, lastProgress)
+    }
     @Test fun sha256KnownVector() {
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
             AppUpdater.sha256Hex("abc".toByteArray()))

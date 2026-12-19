@@ -8,6 +8,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.BufferedOutputStream
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -118,7 +120,7 @@ object AppUpdater {
      * Opens [url] following at most [MAX_REDIRECTS] validated hops.
      * Caller owns and must disconnect the returned connection.
      */
-    private fun open(url: String): HttpURLConnection {
+    private fun open(url: String, rangeStart: Long = 0): HttpURLConnection {
         check(isAllowedInitialUrl(url)) { "Update URL not allowed" }
         var current = url
         repeat(MAX_REDIRECTS + 1) { hop ->
@@ -127,6 +129,13 @@ object AppUpdater {
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("User-Agent", "AG-Guard")
+            // APKs do not compress further; identity avoids the server
+            // spending time gzipping and keeps Content-Length exact
+            // for progress and resume.
+            conn.setRequestProperty("Accept-Encoding", "identity")
+            if (rangeStart > 0) {
+                conn.setRequestProperty("Range", "bytes=$rangeStart-")
+            }
             val code = conn.responseCode
             if (code in 301..308 && code != 304) {
                 val location = conn.getHeaderField("Location")
@@ -138,7 +147,9 @@ object AppUpdater {
                 check(isAllowedRedirectUrl(next)) { "Update redirect not allowed" }
                 current = next
             } else {
-                check(code in 200..299) { "HTTP $code" }
+                // 206 = resume accepted, 200 = server ignored Range
+                // (caller restarts from zero), 416 = stale partial.
+                check(code in 200..299 || code == 416) { "HTTP $code" }
                 return conn
             }
         }
@@ -150,15 +161,24 @@ object AppUpdater {
         input: InputStream,
         maxBytes: Long,
         sink: (ByteArray, Int) -> Unit,
+    ): Long = copyCapped(input, maxBytes, 0L, sink) { _, _ -> }
+
+    internal fun copyCapped(
+        input: InputStream,
+        maxBytes: Long,
+        alreadyHave: Long,
+        sink: (ByteArray, Int) -> Unit,
+        onProgress: (downloaded: Long, total: Long) -> Unit,
     ): Long {
-        val buffer = ByteArray(32 * 1024)
-        var total = 0L
+        val buffer = ByteArray(128 * 1024)
+        var total = alreadyHave
         while (true) {
             val read = input.read(buffer)
             if (read < 0) break
             total += read
             check(total <= maxBytes) { "Update download too large" }
             sink(buffer, read)
+            onProgress(total, maxBytes)
         }
         return total
     }
@@ -226,42 +246,105 @@ object AppUpdater {
         return ApkIdentity(sha256Hex(cert.toByteArray()), versionCode)
     }
 
-    /** Blocking download + verification. Returns verified APK file. */
-    fun downloadAndVerify(context: Context, info: UpdateInfo): File {
+    /**
+     * Blocking download + verification. Returns verified APK file.
+     * [onProgress] receives (bytes downloaded incl. resumed part,
+     * total bytes or -1 when unknown, bytes/second this session).
+     * An interrupted download keeps its .part file and the next
+     * attempt resumes with a Range request instead of restarting;
+     * the SHA-256 and signature checks still gate installation, and
+     * a partial file is never installable.
+     */
+    fun downloadAndVerify(
+        context: Context,
+        info: UpdateInfo,
+        onProgress: (Long, Long, Long) -> Unit = { _, _, _ -> },
+    ): File {
         check(VERSION_PATTERN.matches(info.version)) { "Bad update version" }
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
         val file = File(dir, "AG-Guard-${info.version}.apk")
-        // The file must land directly inside the updates dir.
-        check(file.canonicalFile.parentFile == dir.canonicalFile) {
+        val part = File(dir, "AG-Guard-${info.version}.apk.part")
+        // The files must land directly inside the updates dir.
+        check(file.canonicalFile.parentFile == dir.canonicalFile &&
+            part.canonicalFile.parentFile == dir.canonicalFile) {
             "Update path escapes its directory"
         }
-        try {
-            val expected = get(info.sha256Url, MAX_SHA_BYTES.toLong())
-                .decodeToString().trim().split(Regex("""\s+"""))
-                .first().lowercase()
-            check(SHA256_PATTERN.matches(expected)) { "Bad published checksum" }
+        val expected = get(info.sha256Url, MAX_SHA_BYTES.toLong())
+            .decodeToString().trim().split(Regex("""\s+"""))
+            .first().lowercase()
+        check(SHA256_PATTERN.matches(expected)) { "Bad published checksum" }
 
-            val digest = MessageDigest.getInstance("SHA-256")
-            val conn = open(info.apkUrl)
-            try {
-                val declared = conn.contentLengthLong
-                check(declared < 0 || declared <= MAX_APK_BYTES) {
-                    "Update APK too large"
+        var resumeFrom = if (part.isFile) part.length() else 0L
+        if (resumeFrom > MAX_APK_BYTES) { part.delete(); resumeFrom = 0L }
+        val digest = MessageDigest.getInstance("SHA-256")
+        if (resumeFrom > 0) {
+            // Hash the kept prefix so the final digest covers the
+            // whole file, exactly as a fresh download would.
+            FileInputStream(part).use { input ->
+                val buf = ByteArray(128 * 1024)
+                while (true) {
+                    val n = input.read(buf); if (n < 0) break
+                    digest.update(buf, 0, n)
                 }
-                conn.inputStream.use { input ->
-                    FileOutputStream(file).use { output ->
-                        copyCapped(input, MAX_APK_BYTES) { buf, n ->
+            }
+        }
+        val startedAt = System.nanoTime()
+        var sessionBytes = 0L
+        var lastReport = 0L
+        fun report(downloaded: Long, total: Long) {
+            val now = System.nanoTime()
+            if (now - lastReport < 250_000_000L && downloaded != total) return
+            lastReport = now
+            val elapsed = (now - startedAt) / 1_000_000_000.0
+            val speed = if (elapsed > 0.2) (sessionBytes / elapsed).toLong() else 0L
+            onProgress(downloaded, total, speed)
+        }
+        val conn = open(info.apkUrl, resumeFrom)
+        try {
+            when {
+                conn.responseCode == 416 -> {
+                    // Kept part no longer matches the asset; restart.
+                    conn.disconnect(); part.delete()
+                    return downloadAndVerify(context, info, onProgress)
+                }
+                resumeFrom > 0 && conn.responseCode != 206 -> {
+                    // Server ignored Range: start over from zero.
+                    resumeFrom = 0L; digest.reset()
+                }
+            }
+            val declared = conn.contentLengthLong
+            val total = if (declared >= 0) resumeFrom + declared else -1L
+            check(total < 0 || total <= MAX_APK_BYTES) {
+                "Update APK too large"
+            }
+            report(resumeFrom, total)
+            conn.inputStream.use { input ->
+                BufferedOutputStream(
+                    FileOutputStream(part, resumeFrom > 0), 128 * 1024,
+                ).use { output ->
+                    copyCapped(
+                        input,
+                        if (total >= 0) total else MAX_APK_BYTES,
+                        resumeFrom,
+                        { buf, n ->
                             digest.update(buf, 0, n)
                             output.write(buf, 0, n)
-                        }
-                    }
+                            sessionBytes += n
+                        },
+                    ) { downloaded, _ -> report(downloaded, total) }
                 }
-            } finally { conn.disconnect() }
+            }
+        } finally { conn.disconnect() }
 
-            val actual = digest.digest()
-                .joinToString("") { "%02x".format(it) }
-            check(actual == expected) { "SHA-256 mismatch" }
-
+        val actual = digest.digest()
+            .joinToString("") { "%02x".format(it) }
+        if (actual != expected) {
+            // Corrupt or stale partial: never resume from it again.
+            part.delete()
+            error("SHA-256 mismatch")
+        }
+        check(part.renameTo(file)) { "Could not finalize update file" }
+        try {
             val current = identity(context, null)
             val downloaded = identity(context, file)
             check(current != null && downloaded != null &&
@@ -271,12 +354,11 @@ object AppUpdater {
             check(downloaded!!.versionCode > current!!.versionCode) {
                 "Update is not newer than the installed app"
             }
-            return file
         } catch (e: Exception) {
-            // Never leave a failed/partial APK behind to be installed.
             runCatching { file.delete() }
             throw e
         }
+        return file
     }
 
     fun canInstall(context: Context): Boolean =

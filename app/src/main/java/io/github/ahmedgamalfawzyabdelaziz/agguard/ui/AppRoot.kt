@@ -520,7 +520,11 @@ fun AgGuardRoot(
                     }
                 },
             ) { innerPadding ->
-                Column(modifier = Modifier.fillMaxSize()) {
+                // innerPadding carries the status-bar inset; applying it to
+                // the whole column keeps the update banner below the
+                // status bar on every tab (it previously sat at y=0,
+                // overlapping the clock and icons).
+                Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 updateAvailable?.let { version ->
                     androidx.compose.material3.Surface(
                         onClick = { tab = AppTab.SETTINGS },
@@ -550,8 +554,7 @@ fun AgGuardRoot(
                                     Color(0xFF040D16),
                                 ),
                             ),
-                        )
-                        .padding(innerPadding),
+                        ),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     when (tab) {

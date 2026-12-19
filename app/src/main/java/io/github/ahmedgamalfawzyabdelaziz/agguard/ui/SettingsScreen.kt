@@ -984,6 +984,7 @@ fun SettingsScreen(
             var available by remember { mutableStateOf<UpdateInfo?>(null) }
             var busy by remember { mutableStateOf(false) }
             var needPermission by remember { mutableStateOf(false) }
+            var downloadProgress by remember { mutableStateOf<Float?>(null) }
             val currentVersion = remember(ctx) {
                 runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
                     .getOrNull() ?: "0"
@@ -1048,19 +1049,45 @@ fun SettingsScreen(
                 }
                 Switch(checked = settings.autoUpdateCheck, onCheckedChange = null)
             }
-            if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (busy) {
+                val fraction = downloadProgress
+                if (fraction != null) {
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
             status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             available?.let { info ->
                 Text(stringResource(R.string.settings_update_available, ltr(info.version)),
                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Button(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), onClick = {
                     if (!AppUpdater.canInstall(ctx)) { needPermission = true; return@Button }
-                    busy = true; status = downloading
+                    busy = true; status = downloading; downloadProgress = null
                     scope.launch {
-                        runCatching { withContext(Dispatchers.IO) { AppUpdater.downloadAndVerify(ctx, info) } }
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                AppUpdater.downloadAndVerify(ctx, info) { done, total, speed ->
+                                    scope.launch {
+                                        if (total > 0) {
+                                            downloadProgress =
+                                                (done.toFloat() / total).coerceIn(0f, 1f)
+                                            status = ctx.getString(
+                                                R.string.settings_update_progress,
+                                                (done * 100 / total).toInt(),
+                                                formatSpeed(speed),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                             .onSuccess { apk -> ctx.startActivity(AppUpdater.installIntent(ctx, apk)) }
                             .onFailure { status = verifyFailed }
-                        busy = false
+                        busy = false; downloadProgress = null
                     }
                 }) { Text(stringResource(R.string.settings_update_download_install)) }
             }
