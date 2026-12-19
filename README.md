@@ -1,328 +1,191 @@
-# AG-Guard — حاجب إعلانات وتتبّع مفتوح المصدر لأندرويد
+<div align="center">
 
-**العربية** · [English](README.en.md) · [دليل التثبيت](docs/INSTALL.md) · [الخصوصية](PRIVACY.md)
+<img src="fastlane/metadata/android/en-US/images/icon.png" width="112" alt="AG-Guard icon">
 
-تطبيق أندرويد مجاني ومفتوح المصدر بالكامل لحجب الإعلانات وأدوات التتبّع
-**بدون Root**: VPN محلي (`VpnService`) يعترض حركة الشبكة على الجهاز
-نفسه ويحجب نطاقات الإعلانات والتتبّع. لا توجد خوادم وسيطة، ولا يُرسل
-أي شيء عن تصفحك لأي مكان — الفلترة كلها على هاتفك.
+# AG-Guard
 
-> **مشروع مستقل:** AG-Guard غير تابع لأي شركة أو منتج آخر ولا معتمد
-> منه. أسماء قوائم الفلترة ومصادرها مذكورة فقط لوصف من أين تُنزَّل
-> القوائم على الجهاز، وتبقى تلك القوائم تحت تراخيص أصحابها (انظر
-> [NOTICE](NOTICE)).
+**Free, open-source ad & tracker blocking for Android — no root, no account, no relay server.**
 
-## التثبيت (للمستخدم)
+[![CI](https://github.com/ahmedgamalfawzyabdelaziz/AG-Guard/actions/workflows/release.yml/badge.svg)](https://github.com/ahmedgamalfawzyabdelaziz/AG-Guard/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/ahmedgamalfawzyabdelaziz/AG-Guard)](https://github.com/ahmedgamalfawzyabdelaziz/AG-Guard/releases/latest)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Android 8+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](#install)
+[![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)](#architecture)
 
-1. من صفحة **Releases** في هذا المستودع نزّل أحدث
-   `AG-Guard-<version>-arm64-v8a.apk` (معظم الهواتف الحديثة؛ النسخة
-   `universal` لأي معمارية أخرى). ملف `.sha256` المرافق للتحقق من سلامة
-   التنزيل.
-2. ثبّت الـAPK (قد يطلب أندرويد السماح بالتثبيت من المتصفح/مدير الملفات
-   مرة واحدة).
-3. افتح التطبيق واضغط **«تشغيل الحجب»** ووافق على إذن الـVPN الرسمي.
-   من هنا الحجب يعمل على مستوى DNS/SNI في كل التطبيقات.
-4. **اختياري وموصى به للمتصفحات — فحص HTTPS:** من الإعدادات ← الشهادة
-   المحلية: أنشئ الشهادة، ثم «حفظ الشهادة وفتح إعدادات التثبيت»، واختر
-   ملف `AG-Guard-CA.crt` من التنزيلات في شاشة أندرويد، وارجع للتطبيق
-   لتجد الحالة «الفحص مفعّل». بهذا تُحجب الإعلانات والنوافذ المنبثقة
-   داخل الصفحات المشفرة أيضًا. التفاصيل والحدود في قسم الشهادة أسفل.
-5. التحديثات بعد ذلك من داخل التطبيق: الإعدادات ← تحديث التطبيق
-   (فحص تلقائي يومي اختياري + زر يدوي)، ويتم التحقق من بصمة الملف
-   وشهادة التوقيع قبل فتح مثبّت أندرويد.
+**English** · [العربية](README.ar.md) · [Install guide](docs/INSTALL.md) · [Privacy](PRIVACY.md) · [Releases](https://github.com/ahmedgamalfawzyabdelaziz/AG-Guard/releases)
 
-المتطلبات: أندرويد 8.0 (API 26) أو أحدث. لا Root، ولا حساب.
-شرح مبسّط خطوة بخطوة لغير التقنيين، مع حل المشاكل الشائعة:
-[docs/INSTALL.md](docs/INSTALL.md).
+</div>
 
-## المزايا
+AG-Guard runs a **local VPN** (`VpnService`) on your phone and filters
+traffic on the device itself: ad/tracker domains are blocked at DNS and
+TLS SNI level in every app, and — with an optional locally generated
+certificate — ads, popups, cookie banners and trackers are filtered
+inside encrypted web pages too. Nothing about your browsing leaves the
+phone; there is no server in the middle.
 
-- **حجب على مستوى الشبكة:** DNS (رد NXDOMAIN محلي) + فحص SNI في
-  اتصالات TLS + قواعد URL داخل فحص HTTPS، عبر VPN محلي IPv4 فقط.
-- **قوائم فلترة حقيقية تُنزَّل على الجهاز** من مصادرها الرسمية وتتحدث
-  تلقائيًا كل 24 ساعة (وزر تحديث يدوي)، مجمّعة في الإعدادات ← الحماية:
-  حجب إعلانات، مزعجات (كوكيز/بانرات/ويدجت/سوشيال)، حماية تتبّع، حماية
-  DNS، أمان تصفح، وحماية أسرة اختيارية (حجب المواقع الإباحية، متوقفة
-  افتراضيًا). كل مفتاح يتطبق فورًا دون إعادة تشغيل، وقائمة السماح
-  الشخصية تتغلب دائمًا على كل القوائم.
-- **منع النوافذ المنبثقة** بحارس يُحقن في الصفحات والإطارات المفحوصة،
-  مع إبقاء الروابط الخارجية الحقيقية تعمل، وحجب QUIC اختياريًا حتى
-  تتطبق قواعد HTTPS.
-- **فحص HTTPS بشهادة محلية** تُولَّد على جهازك فقط (انظر أسفل)، مع
-  إيقاف بضغطة واحدة وتجاوز تلقائي للتطبيقات التي ترفض الشهادة.
-- **استثناء تطبيقات** (Split Tunneling) بتطبيق بعينه — للبنوك أو
-  إعلانات المكافأة — مع تنبيه إذا كان «Block connections without VPN»
-  سيقطع عنها الإنترنت.
-- **خفيف ودائم:** مصمم للعمل دائمًا بلا استطلاع دوري (no polling)،
-  تشغيل تلقائي عند بدء الجهاز، وعدّادات ولوحة معلومات وسجل نطاقات
-  محجوبة في الذاكرة فقط، وعدّاد بيانات موفّرة تقديري.
-- **واجهة عربي/إنجليزي كاملة** (RTL/LTR)، Material You بألوان الخلفية،
-  وضع داكن وAMOLED أسود حقيقي، وأهداف لمس كبيرة ودعم قارئ الشاشة.
-- **تحديث من داخل التطبيق** مع تحقق SHA-256 وبصمة توقيع قبل التثبيت،
-  وبدون أي توكن داخل التطبيق.
+> **Independent project.** AG-Guard is not affiliated with or endorsed by
+> any other company or product. Filter-list names are mentioned only to
+> describe where lists are downloaded on-device; those lists remain under
+> their owners' licenses (see [NOTICE](NOTICE)).
 
-## لقطات الشاشة
+## Install
 
-لا توجد لقطات منشورة بعد. للمساهمين: التقطوها من جهاز/محاكي نظيف
-وبدون أي نطاقات حقيقية أو بيانات شخصية في السجل، وضعوها في
-`fastlane/metadata/android/ar/images/phoneScreenshots/` (والإنجليزية في
-`en-US/`) بأسماء `1.png`، `2.png`… ثم فعّلوا الجدول التالي. الإرشاد
-الكامل في [fastlane/README.md](fastlane/README.md) — لا لقطات وهمية.
-<!--
-| الرئيسية | لوحة المعلومات | الإعدادات |
-|---|---|---|
-| ![الرئيسية](fastlane/metadata/android/ar/images/phoneScreenshots/1.png) | ![لوحة المعلومات](fastlane/metadata/android/ar/images/phoneScreenshots/2.png) | ![الإعدادات](fastlane/metadata/android/ar/images/phoneScreenshots/3.png) |
--->
+1. Download the latest `AG-Guard-<version>-arm64-v8a.apk` from
+   [Releases](https://github.com/ahmedgamalfawzyabdelaziz/AG-Guard/releases/latest)
+   (most modern phones; `universal` for other architectures). A matching
+   `.sha256` file is published for verification.
+2. Install it (Android may ask once to allow installs from your browser
+   or file manager).
+3. Open AG-Guard, tap **Start blocking**, approve Android's VPN prompt.
+   DNS/SNI blocking is now active in all apps.
+4. **Optional, recommended for browsers:** enable HTTPS inspection in
+   Settings → HTTPS inspection, install the locally generated certificate
+   when Android asks, and ads/popups inside encrypted pages are filtered
+   as well.
+5. Future updates install from inside the app (Settings → App update),
+   after SHA-256 and signing-certificate verification.
 
-## كيف يعمل؟
+Requirements: **Android 8.0 (API 26)+**. No root, no account.
+Non-technical walkthrough with troubleshooting: [docs/INSTALL.md](docs/INSTALL.md).
 
-```
-التطبيقات
-   │  حزم IP (TCP + UDP، IPv4 فقط)
-   ▼
-واجهة TUN            AdBlockVpnService (خدمة Foreground من نوع specialUse
-   │                 على Android 14+)
-   ▼
-hev-socks5-tunnel    محرك tun2socks أصلي (C) — git submodule مثبّت الإصدار
-   │  SOCKS5 على 127.0.0.1 بمنفذ عشوائي وكلمة سر عشوائية لكل جلسة
-   ▼
-SocksServer (Kotlin) قرارات الحجب:
-   │                   • اتصال TCP لنطاق محجوب ← يُرفض قبل الاتصال
-   │                   • استعلام DNS لنطاق محجوب ← رد NXDOMAIN مُصنّع محليًا
-   │                   • اتصال TCP لعنوان IP على 443 ← فحص SNI في
-   │                     ClientHello والحجب عند المطابقة
-   │                   • غير ذلك ← يُمرَّر كما هو
-   ▼
-الإنترنت الحقيقي     عبر مقابس محمية بـ VpnService.protect()
-```
+## Features
 
-تفاصيل التصميم والقرارات (ولماذا لم نستخدم sing-box/libbox، وتصميم
-المراحل 2–4) في [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## المكتبات المستخدمة ولماذا
-
-| المكوّن | الترخيص | سبب الاختيار |
-|---|---|---|
-| [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) 2.9.3 | MIT | محرك tun2socks خفيف ومستقر يدعم IPv4/IPv6 وTCP/UDP. بديله الأشهر sing-box/libbox تحت GPL-3.0 بشروط إضافية، وكان سيفرض ترخيص GPL على التطبيق كله وحجمًا أكبر بكثير. |
-| Kotlin + Jetpack Compose | Apache-2.0 | واجهة حديثة بلغة Kotlin كما هو مطلوب، بدون XML. |
-| AndroidX (core, activity, lifecycle) | Apache-2.0 | مكتبات Google الرسمية المستقرة. |
-| kotlinx-coroutines | Apache-2.0 | `StateFlow` للإحصائيات وحالة التشغيل. |
-| [Bouncy Castle](https://www.bouncycastle.org) bcprov + bcpkix 1.85 | MIT-style (Bouncy Castle Licence) | توليد شهادات X.509 (الـ CA المحلية وشهادات المواقع) لفحص HTTPS؛ واجهات أندرويد لا توفّر توليد شهادات. ثمنها حجم APK أكبر. |
-| JUnit 4 | EPL-1.0 | اختبارات وحدة للمنطق النقي (blocklist / DNS / SNI / SOCKS / CA / MITM). |
-
-كودنا نفسه تحت **Apache-2.0** (انظر [LICENSE](LICENSE) و[NOTICE](NOTICE))،
-**قوائم الفلاتر لا تُدمج في التطبيق أبدًا**: قوائم AdGuard وHaGeZi تحت
-GPL-3.0 وEasyList تحت CC BY-SA وغيرها بتراخيصها الخاصة، لذلك تُنزَّل
-على الجهاز من مصادرها الرسمية ولا تُحزم داخل الـAPK (الإسناد الكامل في
-[NOTICE](NOTICE)).
-
-## تفاصيل تقنية
-
-- تشغيل/إيقاف الـ VPN المحلي من الواجهة، مع تدفق إذن الـ VPN الرسمي
-  (`VpnService.prepare()`) وإشعار Foreground دائم أثناء العمل.
-- حجب النطاقات من قائمة بداية صغيرة مدمجة
-  (`app/src/main/assets/starter-blocklist.txt` — نحو 50 نطاق إعلانات/تتبّع
-  معروفًا؛ ليست قائمة كاملة).
-- صيغ قواعد مدعومة (جزء موثّق من صيغة Adblock/AdGuard):
-  `||domain^` و`@@||domain^` (استثناء يفوز دائمًا) وصيغة hosts ونطاق صريح
-  في كل سطر. المطابقة تشمل النطاقات الفرعية. أي قاعدة أخرى تُحسب
-  «متجاهَلة» ولا تُطبَّق خطأً.
-- اعتراض DNS: نعلن خادم DNS وهميًا داخل نطاق الـ TUN
-  (`198.18.0.2`)، ونعترض أي UDP للمنفذ 53، ونرد على
-  النطاقات المحجوبة بـ **NXDOMAIN** مُصنّع محليًا، ونمرّر الباقي لمحلّل
-  الشبكة الحقيقي (أو 1.1.1.1 عند غيابه).
-- فحص **SNI**: الاتصالات لعنوان IP مباشرة على 443 (عند تجاوز DNS عبر
-  DoH مثلًا) تُفحص من ClientHello وتُحجب عند مطابقة SNI، دون فك أي تشفير.
-- **IPv4 فقط بالتصميم**: IPv6 اتشال نهائيًا (قرار 2026-12-14) لأن IPv6 على بعض الشبكات موجود شكليًا ومعطّل عمليًا، وادعاء مساره كان بيوقف المتصفحات. لا عنوان/مسار/DNS لـ IPv6، وإجابات AAAA وHTTPS/SVCB بتتكتم، ووجهات IPv6 بتفشل فورًا. على شبكة dual-stack حقيقية حركة IPv6 هتعدي بره الـ VPN — مقايضة مقبولة مقابل مسار شغّال.
-- إحصائيات حقيقية في الذاكرة فقط (محجوب/مسموح + آخر النطاقات المحجوبة).
-  **لا يُسجَّل أي URL أو سجل تصفح، ولا يُحفظ شيء على القرص.**
-
-### الشهادة المحلية وفحص HTTPS
-
-- شهادة CA بمفتاح فريد تُولَّد على الجهاز فقط وتُحفظ مشفّرة بمفتاح
-  Android Keystore؛ لا مفتاح ثابت في الكود أبدًا.
-- بعد تثبيت الشهادة في أندرويد (من الإعدادات ← الشهادة المحلية:
-  إنشاء ← حفظ وفتح إعدادات التثبيت ← اختيار `AG-Guard-CA.crt` من
-  التنزيلات) يصبح فحص HTTPS **مفعَّلًا افتراضيًا**: فك محلي على الجهاز
-  لحجب طلبات الإعلانات/التتبّع داخل الصفحات المشفّرة، دون تسجيل أي
-  URL أو محتوى. يمكن إيقافه بضغطة واحدة من الإعدادات، وحذف الشهادة
-  من التطبيق ومن إعدادات أمان أندرويد في أي وقت.
-- المفتاح الخاص للشهادة لا يغادر الجهاز ولا يُصدَّر أبدًا؛ المُصدَّر
-  عند الحاجة هو الشهادة العامة فقط (PEM). لا تثبّت شهادة CA من أي
-  مصدر آخر باسم هذا التطبيق.
-- الواجهة: تنقّل سفلي (الرئيسية / لوحة المعلومات / السجل /
-  الإعدادات)، عربي/إنجليزي، ألوان Material You الديناميكية، وضع
-  داكن تلقائي + AMOLED.
-- الإصدارات موقّعة بمفتاح إصدار خاص محفوظ في أسرار GitHub
-  (`AG_GUARD_KEYSTORE_*`) فقط؛ لا يوجد أي keystore داخل المستودع،
-  وبوابة CI ترفض النشر إن لم تطابق بصمة الموقّع الشهادة المثبّتة.
-- التشغيل التلقائي عند بدء الجهاز: يبدأ الحجب مع كل إقلاع حتى
-  لو كان متوقفًا قبل الإغلاق (مفتاح في الإعدادات، مفعّل افتراضيًا؛
-  إيقاف المفتاح وحده يعطّله). لضمان أقوى فعّل «VPN دائم
-  التشغيل» من إعدادات أندرويد ← VPN ← AG-Guard.
-- عدّاد «بيانات موفّرة تقديريًا» في الرئيسية ولوحة المعلومات
-  (إجمالي + جلسة، مع زر تصفير): تقدير موثّق لا قياس، لأن
-  الطلبات المحجوبة لا تُنزَّل أصلًا فحجمها الحقيقي غير معروف.
-  كل استعلام DNS محجوب يُحسب 20KB وكل اتصال/طلب محجوب 40KB من
-  ترافيك إعلانات/تتبّع لم يُنزَّل.
-
-### حدود صريحة
-
-- منذ Android 7 تتجاهل معظم التطبيقات شهادات CA للمستخدم افتراضيًا،
-  ففحص HTTPS يفيد أساسًا المتصفحات والتطبيقات التي تسمح به.
-- Certificate Pinning (البنوك وغيرها) قد يكسر الاتصال أثناء الفحص؛
-  أوقفه بضغطة واحدة، أو استثنِ التطبيق تمامًا من الإعدادات
-  (استثناء تطبيقات) فيتجاوز الحجب والفحص معًا.
-- DNS-over-HTTPS/TLS يتجاوز طبقة DNS؛ فحص SNI خط الدفاع الثاني لـ
-  TCP/443، أما QUIC (UDP/443) وECH فلا يُفحصان.
-- قوائم الفلترة تُنزَّل على الجهاز من مصادرها الرسمية وتتحدث تلقائيًا كل 24 ساعة مع زر تحديث يدوي وقائمة سماح للمستخدم تتغلب دائمًا. القوائم لا تُدمج في التطبيق (تراخيصها منفصلة، انظر NOTICE)، وقائمة البداية المدمجة احتياطي عند غياب التنزيل. القوائم الضخمة جدًا قد تُتخطى حمايةً للذاكرة مع تنبيه ظاهر في الإعدادات.
-- استثناء التطبيقات (Split Tunneling) من الإعدادات: التطبيق المستثنى
-  يتجاوز النفق تمامًا (لا حجب ولا فحص) — الحل لإعلانات المكافأة في
-  الألعاب وتطبيقات البنوك. القائمة تُقرأ باستعلام MAIN/LAUNCHER
-  الضيّق، بدون صلاحية QUERY_ALL_PACKAGES.
-- النوافذ المنبثقة (Popups): تُطبَّق قواعد URL من قائمة
-  AdGuard Base filter (تُنزَّل على الجهاز، GPL-3.0) داخل فحص HTTPS على
-  كل طلب: ‎$popup/$popunder و$third-party و$domain= وأنماط المسارات —
-  وهي الطبقة التي تجعل تطبيق AdGuard يقتل صفحات النوافذ التي لا تراها
-  قوائم DNS. معها قائمة HaGeZi Pop-Up Ads لنطاقات شبكات النوافذ.
-  وتُطبَّق قواعد Scriptlet (‎#%#) الأكثر انتشارًا في القوائم —
-  منع النوافذ، set-constant، كوكيز وتخزين موافقة، نقر زر الرفض،
-  منع fetch/XHR، إزالة كلاسات وخصائص، تسريع مؤقّتات العدّ التنازلي —
-  بحقنها أول سكربت في صفحات HTML للمواقع التي لها قواعد. وقواعد
-  Cosmetic (##) تُطبَّق بنوعيها: الخاصة بالنطاق، والعامة بسقف صارم
-  للحجم (نحو 24KB للصفحة الرئيسية فقط) مع استثناءات #@#. الحد
-  المتبقي: الأنواع النادرة والمعقّدة (مثل json-prune) لا تُطبَّق.
-  وكل هذا يعمل فقط حيث يثق المتصفح
-  بشهادة CA المحلية (فحص HTTPS مفعّل والشهادة مثبّتة).
-
-## البناء
-
-المتطلبات: JDK 17، Android SDK (platform 35، build-tools 35)،
-NDK 27.2.12479018، وGit.
-
-```bash
-# 1) جلب محرك hev-socks5-tunnel (submodule مثبّت على الإصدار 2.9.3)
-./scripts/setup.sh
-#    أو يدويًا: git submodule update --init --recursive
-
-# 2) الاختبارات
-./gradlew testDebugUnitTest
-
-# 3) بناء APK للتجربة
-./gradlew assembleDebug
-#    الناتج: app/build/outputs/apk/debug/app-debug.apk
-```
-
-بدون الخطوة الأولى سيفشل `assembleDebug` برسالة واضحة (بدل إنتاج APK
-ناقص بلا محرك الشبكة)، بينما تعمل اختبارات الوحدة وترجمة Kotlin.
-
-`minSdk = 26` (Android 8.0)، و`targetSdk = 35`. الـ ABIs المدعومة:
-`armeabi-v7a` و`arm64-v8a` و`x86_64` (للمحاكي)، مع محاذاة صفحات 16KB.
-
-### الصلاحيات في AndroidManifest ولماذا
-
-| الصلاحية | السبب |
+| Area | What you get |
 |---|---|
-| `INTERNET` | المقابس الصادرة من خادم SOCKS المحلي. |
-| `ACCESS_NETWORK_STATE` | قراءة محلّل DNS الخاص بالشبكة النشطة. |
-| `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_SPECIAL_USE` | الـ VPN يعمل كخدمة Foreground؛ على Android 14+ يجب إعلان نوعها، وحجب الإعلانات المحلي لا يناسب الأنواع الجاهزة فيُستخدم `specialUse` مع إعلان النوع الفرعي. |
-| `POST_NOTIFICATIONS` | إشعار الخدمة على Android 13+. |
-| `RECEIVE_BOOT_COMPLETED` | التشغيل التلقائي عند بدء الجهاز إذا كان مفعّلًا في الإعدادات. |
-| `REQUEST_INSTALL_PACKAGES` | فتح مثبّت أندرويد لتحديث نزّله التطبيق وتحقق منه بطلب المستخدم. |
-| `BIND_VPN_SERVICE` (على الخدمة) | شرط نظام أندرويد لأي `VpnService`. |
+| Network blocking | DNS (local NXDOMAIN), TLS SNI inspection, URL rules inside HTTPS inspection — IPv4-only local VPN |
+| Filter lists | Real lists downloaded on-device from official sources, auto-updated every 24 h, grouped in a searchable Filters page; every toggle applies instantly; your allowlist always wins |
+| Annoyances | Cookie notices, mobile banners, widgets, social widgets, popup/popunder networks |
+| Popup guard | Injected guard stops popunder tabs before they open, while genuine links and buttons keep working; first tap still plays the video |
+| HTTPS inspection | Per-device local CA (key encrypted with Android Keystore, never leaves the phone), one-tap off, automatic bypass for certificate-pinning apps |
+| Family protection | Optional adult-site blocking (off by default) with a calm blocked message; mixed-content sites are judged per page, not wholesale |
+| Per-app exclusion | Split tunneling for banking apps or rewarded ads, with a lockdown-mode warning |
+| Scheduling & stats | Daily scheduled blocking, 7-day statistics, estimated data saved, blocked-domain log |
+| Backup | Export/import settings as JSON (never includes the certificate key or secrets) |
+| Updates | In-app updater with mandatory SHA-256 + signing-fingerprint verification, no token embedded |
+| Interface | Full Arabic/English with RTL/LTR, Material You, AMOLED true-black mode, large touch targets, screen-reader support |
+| Lightweight | Always-on by design: no polling, no wake locks, bounded threads/buffers, ~3.6 MB APK |
 
-## التجربة على جهاز حقيقي
+## Screenshots
 
-1. ثبّت الـ APK (`adb install app-debug.apk` أو من Android Studio).
-2. افتح التطبيق واضغط «تشغيل الحجب» ووافق على إذن الـ VPN.
-3. تصفّح مواقع معروفة بالإعلانات؛ يجب أن تزيد عدّادات «محجوب» وأن تظهر
-   نطاقات مثل `doubleclick.net` في «آخر النطاقات المحجوبة».
-4. جرّب `dig` من تطبيق طرفية أو افتح `https://doubleclick.net` — يجب أن
-   يفشل حل الاسم (NXDOMAIN).
-5. أوقف الحجب من التطبيق وتأكد أن الاتصال عاد طبيعيًا، وجرّب تشغيل VPN
-   آخر أثناء العمل (يجب أن يتوقف AG-Guard نظيفًا عبر `onRevoke`).
+No screenshots are published yet — we don't ship fake ones. Contributors:
+capture from a clean device/emulator with no real domains or personal data
+visible, place them under
+`fastlane/metadata/android/en-US/images/phoneScreenshots/` (Arabic in
+`ar/`) as `1.png`, `2.png`, …, then enable the table in
+[fastlane/README.md](fastlane/README.md).
 
-## الإصدارات (Releases)
+## Architecture
 
-كل إصدار من AG-Guard يعيش في هذا الريبو كالتالي: **commit** على فرع
-`main` (أو tag بصيغة `v*`) يقابله **GitHub Release** بنفس الرقم يحمل
-APK قابلًا للتثبيت على الهاتف للتجربة.
+```text
+Apps
+  │  IP packets (TCP + UDP, IPv4 only)
+  ▼
+TUN interface        AdBlockVpnService (specialUse foreground service)
+  ▼
+hev-socks5-tunnel    native tun2socks core (C, MIT), pinned + verified
+  │  SOCKS5 on 127.0.0.1, random port + per-session password
+  ▼
+SocksServer (Kotlin) blocking decisions
+  │                    • blocked domain      → refused / local NXDOMAIN
+  │                    • TLS to an IP        → SNI inspected, blocked on match
+  │                    • inspected HTTPS     → URL rules, scriptlets,
+  │                                            cosmetic CSS, popup guard
+  │                    • everything else     → relayed untouched
+  ▼
+Real internet        via VpnService.protect()ed sockets
+```
 
-- البناء يتم على GitHub Actions عبر
-  [`.github/workflows/release.yml`](.github/workflows/release.yml): عند كل
-  push إلى `main` أو tag `v*` تُشغَّل اختبارات الوحدة، يُجلب
-  hev-socks5-tunnel عبر `scripts/setup.sh`، يُبنى الـAPK المصغّر ويُختبر على محاكي أندرويد 16 (بوابة نشر: اختبارات
-  وحدة + تشغيل فعلي للـVPN ومرور حركة حقيقية)، ثم يُنشأ أو يُحدَّث
-  Release برقم `v<versionName>` ويُرفع إليه APK ‏arm64-v8a وuniversal
-  مع ملفات SHA-256، ويُحفظ الـ APK أيضًا كـ
-  workflow artifact احتياطي.
-- رقم الإصدار مصدره الوحيد `versionName`/`versionCode` في
-  `app/build.gradle.kts` — ارفعهما مع كل إصدار جديد، واكتب ملاحظاته في
-  `docs/releases/v<versionName>.md` من قالب
-  [docs/RELEASE_NOTES_TEMPLATE.md](docs/RELEASE_NOTES_TEMPLATE.md)
-  (وفيه قائمة تحقق قبل النشر)، مع changelog مختصر في
-  `fastlane/metadata/android/<locale>/changelogs/<versionCode>.txt`.
-  أي tag لا يطابق `versionName`
-  يُرفض في CI حتى لا يختلف رقم الـ Release عن الـ APK داخله.
-- **التوقيع:** الإصدارات موقّعة بمفتاح إصدار خاص محفوظ في أسرار
-  GitHub Actions فقط (`AG_GUARD_KEYSTORE_*`)، ولا يوجد أي keystore
-  داخل المستودع. CI يرفض النشر بدون الأسرار أو إذا اختلفت بصمة
-  موقّع الـAPK عن شهادة الإصدار المثبّتة، حتى تثبت التحديثات فوق
-  النسخة الحالية دائمًا دون حذفها.
-- بيانات المتاجر (وصف عربي/إنجليزي وchangelogs وأيقونة) مجهّزة في
-  `fastlane/metadata/android/` تحضيرًا لأي نشر مستقبلي مثل F-Droid —
-  لم يُقدَّم التطبيق لأي متجر بعد، والعوائق المعروفة موثقة في
-  [fastlane/README.md](fastlane/README.md).
-- الـ workflow يستخدم أمر `gradle` المثبّت في CI (إصدار 8.9) لا
-  `./gradlew`، لأن `gradle/wrapper/gradle-wrapper.jar` ملف ثنائي لا
-  يمر عبر كل أدوات صيانة الريبو. سكربتات `gradlew` باقية للبناء المحلي؛
-  إن غاب الـ wrapper jar من نسختك شغّل مرة واحدة:
-  `gradle wrapper --gradle-version 8.9`.
+Design rationale and component details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## تاريخ المراحل (اكتملت كلها)
+### Built with
 
-- **المرحلة 2 (اكتملت في v0.2.0):** شهادة CA محلية تُولَّد على الجهاز
-  (مفتاح فريد لكل جهاز، محفوظ مشفّرًا بمفتاح Android Keystore، لا
-  مفتاح ثابت في الكود أبدًا) + معالج تثبيت + فحص HTTPS محلي مفعَّل
-  افتراضيًا بعد تثبيت الشهادة، مع إيقاف بضغطة واحدة. تنبيه واقعي:
-  منذ Android 7 تتجاهل معظم التطبيقات شهادات المستخدم افتراضيًا،
-  وتطبيقات البنوك تستخدم Certificate Pinning — والحجب على مستوى
-  النطاق يبقى الأساس.
-- **المرحلة 3 (اكتملت في v0.3.0):** قوائم فلاتر كاملة تُنزَّل على
-  الجهاز من مصادرها وتُحدَّث تلقائيًا كل 24 ساعة + قائمة سماح
-  للمستخدم تتغلب دائمًا، بتخزين مضغوط خفيف الذاكرة.
-- **المرحلة 4 (اكتملت في v0.4.0):** استثناء التطبيقات
-  (Split Tunneling) مع إعادة بناء النفق تلقائيًا عند التغيير،
-  وتحسينات أداء/بطارية (إعادة استخدام المخازن، سقف للخيوط)،
-  وتجاوز تلقائي سريع لتطبيقات Pinning مع عدّاد في التشخيص.
+| Component | License | Why |
+|---|---|---|
+| [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel) | MIT | Small, stable tun2socks core (TCP+UDP); far lighter than a full proxy stack |
+| Kotlin + Jetpack Compose | Apache-2.0 | Modern declarative UI, no XML |
+| AndroidX | Apache-2.0 | Official, stable platform libraries |
+| Bouncy Castle | MIT-style | X.509 generation for the local CA; Android has no certificate-generation API |
+| JUnit 4 | EPL-1.0 | Unit tests for the pure logic (DNS, SNI, SOCKS, CA, MITM, rules) |
 
-## الأمان والخصوصية
+AG-Guard's own code is **Apache-2.0**. Filter lists are **never bundled**
+in the APK — they are downloaded on-device from their official sources
+and stay under their own licenses (GPL-3.0, CC BY-SA, MIT, …). Full
+attribution in [NOTICE](NOTICE).
 
-النص الكامل بالعربية والإنجليزية: [PRIVACY.md](PRIVACY.md).
+## Privacy & security
 
-- **لا حساب، لا تحليلات، لا تتبّع:** لا يُجمع ولا يُرسل أي سجل تصفح
-  أو نطاقات أو محتوى. العدّادات وسجل النطاقات المحجوبة في الذاكرة
-  فقط ويختفيان بإيقاف الحجب/إغلاق العملية.
-- الاتصالات الصادرة الوحيدة من التطبيق نفسه: تنزيل قوائم الفلترة من
-  مصادرها الرسمية، وفحص/تنزيل التحديث من صفحة إصدارات المشروع —
-  وكلاهما بلا أي معرّف للمستخدم.
-- تقرير التشخيص القابل للمشاركة من شاشة السجل يحتوي معلومات
-  التطبيق/الجهاز والعدّادات فقط — بدون نطاقات أو روابط أو سجل تصفح —
-  ولا يُرسل إلا إذا شاركته بنفسك.
-- خادم SOCKS يرتبط بـ `127.0.0.1` فقط، بمنفذ عشوائي وكلمة سر عشوائية
-  لكل جلسة — لا تستطيع تطبيقات أخرى على الجهاز استخدامه.
-- لا مفاتيح أو شهادات ثابتة في الكود؛ مفتاح الشهادة المحلية يُولَّد
-  على الجهاز ويُحفظ مشفّرًا بمفتاح Android Keystore. `allowBackup=false`.
-- ملف إعداد hev (يحوي كلمة سر الجلسة) في التخزين الخاص بالتطبيق فقط.
+- **On-device only.** No relay server, no account, no analytics, no
+  browsing data sent anywhere. Diagnostics you choose to share contain
+  counters and states — no domains, URLs, or history.
+- **Local CA, per device.** The inspection certificate and its private
+  key are generated on your phone; the key is encrypted with an Android
+  Keystore key in app-private storage. There is no shared or hardcoded key.
+- **Fail-open.** If inspection fails for a connection (pinning apps,
+  handshake errors), traffic is relayed normally instead of breaking.
+- **Verified updates.** The in-app updater installs only after SHA-256
+  and signing-certificate checks, from this repository's releases only.
+- **Audited.** The codebase went through a dedicated security audit
+  (MITM/TLS, SOCKS/UDP, DNS validation, injection/CSP handling, updater,
+  list-download integrity, exported components, supply chain); findings
+  were fixed before release. See [PRIVACY.md](PRIVACY.md).
 
-## الترخيص
+### Honest limits
 
-Apache-2.0 — انظر [LICENSE](LICENSE). إسنادات الطرف الثالث في
-[NOTICE](NOTICE).
+- Apps that ignore user CAs or pin certificates (most banking apps) get
+  DNS/SNI-level blocking only; exclude them per-app if anything breaks.
+- First-party in-app ads served from the app's own domain cannot be
+  blocked at network level.
+- Private DNS / browser Secure DNS (DoH) can bypass DNS-layer blocking;
+  SNI and HTTPS inspection remain as second lines.
+- Adult-content page classification reads page signals, not the video
+  itself; a page that declares nothing may pass until reported.
 
-أسماء AdGuard وHaGeZi وStevenBlack وURLhaus وغيرها علامات لأصحابها،
-وذكرها هنا لوصف مصادر القوائم فقط؛ AG-Guard مشروع مستقل غير تابع
-لأيٍّ منها ولا معتمد منها. قوائم الفلاتر تُنزَّل على الجهاز من مصادرها
-الرسمية وتبقى تحت تراخيصها الخاصة (انظر NOTICE)، ولا تُدمج في
-التطبيق. قائمة البداية المدمجة مجموعة صغيرة مختارة يدويًا من نطاقات
-إعلانات/تتبّع معروفة عمومًا، وليست نسخة من أي قائمة خارجية.
+## FAQ
+
+**Does AG-Guard slow down my connection or drain battery?**
+It is built to run always-on: a single NIO selector thread for ordinary
+relay, bounded pools, no polling or wake locks, compact in-memory rules.
+Android attributes VPN traffic to the app in battery stats, which makes
+the number look larger than the real CPU cost.
+
+**Why does Android warn about a VPN / certificate?**
+A local VPN is the only no-root way to filter other apps' traffic, and
+the optional certificate is what lets AG-Guard see inside encrypted web
+pages. Both are generated and used only on your device; you can turn
+inspection off with one tap and keep DNS/SNI blocking.
+
+**A site/app broke. What do I do?**
+Allowlist the domain from the blocked log, or exclude the app in
+Settings → Excluded apps. Your allowlist always beats every filter list.
+
+**Can I use it with another VPN?**
+Android allows one active VPN at a time, so no — AG-Guard replaces the
+VPN slot while filtering.
+
+## Contributing
+
+Issues and pull requests are welcome. Please:
+
+- Keep changes small and focused; match the existing Kotlin/Compose style.
+- Add or update a test for non-trivial logic; CI runs unit tests plus an
+  Android 16 emulator smoke test on the minified, release-signed build,
+  and publication is gated on it.
+- Never commit keys, tokens, personal data, or screenshots with real
+  browsing data. Filter lists must stay download-on-device, never bundled.
+- Build locally with `./scripts/setup.sh` then `./gradlew assembleDebug`
+  (JDK 17, Android SDK 35, NDK 27).
+
+## Roadmap
+
+- [x] Local VPN + DNS/SNI blocking, filter lists with auto-update
+- [x] Local-CA HTTPS inspection, URL rules, scriptlets, cosmetic rules
+- [x] Popup guard, family protection, per-app exclusion
+- [x] In-app updater, scheduled blocking, weekly stats, settings backup
+- [ ] Clean screenshots + F-Droid submission (metadata prepared)
+- [ ] Lighter tracking coverage, more scriptlet support
+- [ ] Respect Private DNS end-to-end
+
+## License
+
+[Apache-2.0](LICENSE) © AG-Guard contributors. Third-party components and
+filter lists keep their own licenses — see [NOTICE](NOTICE).
