@@ -37,6 +37,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -45,6 +46,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -115,18 +118,22 @@ fun HomeScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            ShieldGlyph(
-                color = BrandCyan,
-                active = running,
-                modifier = Modifier.size(42.dp),
-            )
-            Row(modifier = Modifier.semantics { heading() }) {
-                Text("AG-", color = BrandCyan, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                Text("Guard", color = BrandText, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        // Brand lockup is always LTR (shield left, "AG-Guard") even in
+        // Arabic RTL, where the split Row otherwise reversed to Guard-AG.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                ShieldGlyph(
+                    color = BrandCyan,
+                    active = running,
+                    modifier = Modifier.size(42.dp),
+                )
+                Row(modifier = Modifier.semantics { heading() }) {
+                    Text("AG-", color = BrandCyan, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                    Text("Guard", color = BrandText, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         Text(
