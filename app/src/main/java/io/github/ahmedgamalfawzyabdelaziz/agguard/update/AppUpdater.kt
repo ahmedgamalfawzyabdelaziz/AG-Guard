@@ -168,7 +168,7 @@ object AppUpdater {
         input: InputStream,
         maxBytes: Long,
         sink: (ByteArray, Int) -> Unit,
-    ): Long = copyCapped(input, maxBytes, 0L, sink) { _, _ -> }
+    ): Long = copyCapped(input, maxBytes, 0L, sink, { _, _ -> })
 
     internal fun copyCapped(
         input: InputStream,
