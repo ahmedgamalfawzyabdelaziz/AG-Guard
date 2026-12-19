@@ -90,7 +90,7 @@ class AdBlockVpnService : VpnService() {
             // Daily app-update check rides the same deferred wakeup:
             // one small request per 24h, off the main thread, and a
             // notification only when a newer version actually exists.
-            control { UpdateChecker.maybeCheck(applicationContext) }
+            UpdateChecker.maybeCheckAsync(applicationContext)
             scheduleListUpdateCheck()
         }
     }
@@ -178,7 +178,7 @@ class AdBlockVpnService : VpnService() {
             // Phase 3: starter + enabled downloaded lists + user allowlist.
             val blocklist = FilterLists.ensureLoaded(applicationContext)
             FilterLists.updateIfStale(applicationContext)
-            control { UpdateChecker.maybeCheck(applicationContext) }
+            UpdateChecker.maybeCheckAsync(applicationContext)
             scheduleListUpdateCheck()
 
             // Phase 2 HTTPS inspection. The CA is generated from the UI
@@ -305,11 +305,21 @@ class AdBlockVpnService : VpnService() {
         networkCallback = null
         underlyingNetwork = null
         cachedDnsServers = null
-        // Order matters: stop hev first so it stops reading the TUN fd,
-        // then close the TUN, then stop the SOCKS server.
+        // Stop must ALWAYS restore internet promptly (2026-12-19: the
+        // toggle appeared dead and traffic stayed blackholed). Give the
+        // native stop a bounded wait on its own daemon thread, then
+        // close the TUN regardless: closing it removes our routes and
+        // the device falls back to the real network even if hev hangs.
         val proxy = tproxy
         tproxy = null
-        runCatching { proxy?.TProxyStopService() }
+        if (proxy != null) {
+            val stopper = Thread({ runCatching { proxy.TProxyStopService() } },
+                "agguard-hev-stop").apply { isDaemon = true; start() }
+            runCatching { stopper.join(3_000) }
+            if (stopper.isAlive) {
+                AppLog.log(TAG, "Native tunnel stop timed out; closing TUN anyway")
+            }
+        }
         tproxyThread = null
         runCatching { tunInterface?.close() }
         tunInterface = null

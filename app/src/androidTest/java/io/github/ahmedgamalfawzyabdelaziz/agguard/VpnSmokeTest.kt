@@ -162,6 +162,31 @@ class VpnSmokeTest {
             System.currentTimeMillis() - stopStarted < 15_000,
         )
 
+        // Toggle regression (2026-12-19): the shield button must stop
+        // AND restart AND stop again promptly, every time. A network
+        // check queued on the control thread once made stop appear
+        // dead while traffic stayed blackholed.
+        clickText("تشغيل الحجب", 15_000)
+        acceptSystemDialogs()
+        waitUntil("filtering running after toggle restart", 30_000) {
+            FilterStats.state.value.running
+        }
+        val dnsBeforeSecondStop = FilterStats.state.value.allowedDns
+        runCatching { device.executeShellCommand("ping -c 1 -W 3 example.net") }
+        waitUntil("DNS counter moves after toggle restart", 30_000) {
+            FilterStats.state.value.allowedDns > dnsBeforeSecondStop
+        }
+        val secondStopStarted = System.currentTimeMillis()
+        clickText("إيقاف الحجب", 15_000)
+        waitUntil("filtering stopped after toggle restart", 15_000) {
+            !FilterStats.state.value.running
+        }
+        assertTrue(
+            "Second stop took too long: " +
+                "${System.currentTimeMillis() - secondStopStarted}ms",
+            System.currentTimeMillis() - secondStopStarted < 15_000,
+        )
+
         // Bottom navigation: every tab must open and show its content.
         // (Arabic is the default UI language on a fresh install.)
         clickText("لوحة المعلومات", 10_000)

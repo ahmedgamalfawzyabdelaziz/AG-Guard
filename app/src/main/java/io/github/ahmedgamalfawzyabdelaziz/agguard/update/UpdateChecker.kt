@@ -102,6 +102,19 @@ object UpdateChecker {
         }
     }
 
+    /**
+     * Fire-and-forget on a short-lived daemon thread. NEVER run the
+     * network check on the VPN control executor: that single thread
+     * also runs start/stop, and a check hanging on a dead network
+     * (15s connect + 60s read, DNS unbounded) queued the user's stop
+     * tap behind it, so protection would not turn off (2026-12-19).
+     */
+    fun maybeCheckAsync(context: Context) {
+        val appContext = context.applicationContext
+        Thread({ maybeCheck(appContext) }, "agguard-update-check")
+            .apply { isDaemon = true; start() }
+    }
+
     /** One notification per new version, never repeated for the same one. */
     private fun notifyIfNew(context: Context, version: String) {
         val prefs = prefs(context)
