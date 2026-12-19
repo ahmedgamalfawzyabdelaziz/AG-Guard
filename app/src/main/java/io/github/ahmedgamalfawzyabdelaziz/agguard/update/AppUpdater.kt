@@ -199,7 +199,7 @@ object AppUpdater {
             check(declared < 0 || declared <= maxBytes) { "Update too large" }
             val out = java.io.ByteArrayOutputStream()
             conn.inputStream.use { input ->
-                copyCapped(input, maxBytes) { buf, n -> out.write(buf, 0, n) }
+                copyCapped(input, maxBytes, sink = { buf, n -> out.write(buf, 0, n) })
             }
             return out.toByteArray()
         } finally { conn.disconnect() }
