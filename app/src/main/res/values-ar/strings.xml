@@ -172,7 +172,7 @@
     <string name="settings_lists_update_failed">تعذّر تحديث القوائم؛ تحقق من الاتصال وحاول مجددًا</string>
     <string name="settings_update_section">تحديث التطبيق</string>
     <string name="settings_update_auto">فحص التحديثات تلقائيًا</string>
-    <string name="settings_update_auto_sub">مرة يوميًا عند فتح التطبيق أو أثناء عمل الحجب. طلب صغير واحد في اليوم — بطارية لا تُذكر. ويمكنك الفحص يدويًا من الأسفل أيضًا.</string>
+    <string name="settings_update_auto_sub">يُفحص عند فتح التطبيق أو الرجوع له على أي صفحة. لا فحص ولا إشعار في الخلفية — نقطة وبانر داخل التطبيق فقط.</string>
     <string name="update_channel_name">تحديثات التطبيق</string>
     <string name="update_notification_title">يوجد تحديث لـ AG-Guard</string>
     <string name="update_notification_text">الإصدار %1$s جاهز. افتح AG-Guard ثم الإعدادات ثم تحديث التطبيق لتثبيته.</string>
@@ -294,4 +294,5 @@
     <string name="confidence_high">عالية</string>
     <string name="confidence_medium">متوسطة</string>
     <string name="confidence_low">منخفضة (لسه بيتعاير)</string>
+    <string name="update_banner">يوجد تحديث: %1$s — اضغط للفتح</string>
 </resources>

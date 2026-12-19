@@ -20,7 +20,6 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import hev.htproxy.TProxyService
 import io.github.ahmedgamalfawzyabdelaziz.agguard.MainActivity
-import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateChecker
 import io.github.ahmedgamalfawzyabdelaziz.agguard.R
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaManager
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
@@ -87,10 +86,6 @@ class AdBlockVpnService : VpnService() {
     private val listUpdateCheck = Runnable {
         if (tunInterface != null) {
             FilterLists.updateIfStale(applicationContext)
-            // Daily app-update check rides the same deferred wakeup:
-            // one small request per 24h, off the main thread, and a
-            // notification only when a newer version actually exists.
-            UpdateChecker.maybeCheckAsync(applicationContext)
             scheduleListUpdateCheck()
         }
     }
@@ -178,7 +173,6 @@ class AdBlockVpnService : VpnService() {
             // Phase 3: starter + enabled downloaded lists + user allowlist.
             val blocklist = FilterLists.ensureLoaded(applicationContext)
             FilterLists.updateIfStale(applicationContext)
-            UpdateChecker.maybeCheckAsync(applicationContext)
             scheduleListUpdateCheck()
 
             // Phase 2 HTTPS inspection. The CA is generated from the UI

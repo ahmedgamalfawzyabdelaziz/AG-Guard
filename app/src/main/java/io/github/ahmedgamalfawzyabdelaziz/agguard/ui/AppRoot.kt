@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
@@ -82,8 +84,8 @@ fun AgGuardRoot(
         FilterSchedule.canUseExactAlarms(context)
     }
     var tab by remember { mutableStateOf(AppTab.HOME) }
-    // Cached newer version (badge on Settings); refreshed by the daily
-    // auto-check below, never by polling.
+    // Cached newer version (badge + banner); refreshed by the
+    // foreground auto-check below, never in the background.
     var updateAvailable by remember {
         mutableStateOf(UpdateChecker.cachedAvailable(context))
     }
@@ -168,8 +170,9 @@ fun AgGuardRoot(
     // Refresh on tab entry and on resume (e.g. back from the Android
     // certificate install flow). Never on a timer.
     LaunchedEffect(tab, resumeTick) {
-        // Daily auto update check on open/resume (one small request per
-        // 24h, only while already awake; respects the Settings toggle).
+        // Foreground update check on open/resume/tab entry, any page;
+        // throttled inside UpdateChecker, respects the Settings toggle.
+        // No background check and no notification.
         updateAvailable = withContext(Dispatchers.IO) {
             UpdateChecker.maybeCheck(context)
         }
@@ -516,9 +519,28 @@ fun AgGuardRoot(
                     }
                 },
             ) { innerPadding ->
+                Column(modifier = Modifier.fillMaxSize()) {
+                updateAvailable?.let { version ->
+                    androidx.compose.material3.Surface(
+                        onClick = { tab = AppTab.SETTINGS },
+                        color = Color(0xFF123A4A),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.update_banner, version,
+                            ),
+                            color = Color(0xFF2EE6A8),
+                            modifier = Modifier.padding(
+                                horizontal = 20.dp, vertical = 12.dp,
+                            ),
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .weight(1f)
+                        .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
                                 listOf(
@@ -707,6 +729,7 @@ fun AgGuardRoot(
                             },
                         )
                     }
+                }
                 }
             }
         }
