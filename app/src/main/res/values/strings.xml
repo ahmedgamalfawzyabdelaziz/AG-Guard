@@ -10,6 +10,9 @@
     <string name="nav_settings">Settings</string>
     <string name="home_tagline">Free, open-source, on-device ad and tracker blocking. No root, nothing leaves your phone.</string>
     <string name="status_running">Running now</string>
+    <string name="home_protection_on">PROTECTION ON</string>
+    <string name="home_protection_off">PROTECTION OFF</string>
+    <string name="home_tap_toggle">Tap the shield to toggle protection</string>
     <string name="status_stopped">Stopped</string>
     <string name="home_status_running_sub">Filtering is on. Ads and trackers are being blocked locally.</string>
     <string name="home_status_stopped_sub">Filtering is off. Tap the button to start blocking.</string>

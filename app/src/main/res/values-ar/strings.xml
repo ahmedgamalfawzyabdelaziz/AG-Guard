@@ -12,6 +12,9 @@
 
     <string name="home_tagline">حجب إعلانات وتتبّع مجاني ومفتوح المصدر يعمل على جهازك فقط. بدون Root، ولا شيء يغادر هاتفك.</string>
     <string name="status_running">يعمل الآن</string>
+    <string name="home_protection_on">الحماية مفعّلة</string>
+    <string name="home_protection_off">الحماية متوقفة</string>
+    <string name="home_tap_toggle">اضغط الدرع لتشغيل الحماية أو إيقافها</string>
     <string name="status_stopped">متوقف</string>
     <string name="home_status_running_sub">الحجب يعمل، ويتم حجب الإعلانات والتتبّع محليًا.</string>
     <string name="home_status_stopped_sub">الحجب متوقف. اضغط الزر لبدء الحجب.</string>
