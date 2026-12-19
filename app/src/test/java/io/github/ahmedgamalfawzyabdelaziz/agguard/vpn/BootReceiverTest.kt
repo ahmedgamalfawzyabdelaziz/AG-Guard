@@ -20,6 +20,13 @@ class BootReceiverTest {
     }
 
     @Test
+    fun updateResumesOnlyIfWasOnWithConsent() {
+        assertTrue(BootReceiver.shouldResumeAfterUpdate(wasOn = true, consentGranted = true))
+        assertFalse(BootReceiver.shouldResumeAfterUpdate(wasOn = false, consentGranted = true))
+        assertFalse(BootReceiver.shouldResumeAfterUpdate(wasOn = true, consentGranted = false))
+    }
+
+    @Test
     fun missingConsentNeverStarts() {
         assertFalse(BootReceiver.shouldStartOnBoot(toggleOn = true, consentGranted = false))
         assertFalse(BootReceiver.shouldStartOnBoot(toggleOn = false, consentGranted = false))

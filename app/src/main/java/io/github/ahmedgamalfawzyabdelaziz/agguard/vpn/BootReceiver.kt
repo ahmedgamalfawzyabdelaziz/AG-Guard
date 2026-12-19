@@ -45,6 +45,30 @@ class BootReceiver : BroadcastReceiver() {
             }
             return
         }
+        if (action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            // App updated: process was killed for the install and nothing
+            // restarts it. Resume only if filtering was desired before
+            // the update (manual stop clears that flag); the start-on-
+            // boot toggle governs reboot, not updates.
+            val schedule = FilterSchedule.load(context)
+            if (schedule.enabled) {
+                FilterSchedule.arm(context)
+                if (!FilterSchedule.isActiveAt(schedule, LocalDateTime.now())) {
+                    AppLog.log(TAG, "Update: schedule window inactive, not resuming")
+                    return
+                }
+            }
+            val wasOn = AppSettings.wasFilteringOn(context)
+            val consentGranted = VpnService.prepare(context) == null
+            if (!shouldResumeAfterUpdate(wasOn, consentGranted)) {
+                AppLog.log(TAG, "Update: skipping resume (wasOn=$wasOn consentGranted=$consentGranted)")
+                return
+            }
+            AppLog.log(TAG, "Update: resuming filtering that was on before install")
+            if (tryStart(context)) return
+            retryOnce(context)
+            return
+        }
         if (action != Intent.ACTION_BOOT_COMPLETED) return
         // An enabled schedule overrides start-on-boot: filtering starts
         // only inside the window, and the next boundary is armed either
@@ -119,5 +143,9 @@ class BootReceiver : BroadcastReceiver() {
          */
         fun shouldStartOnBoot(toggleOn: Boolean, consentGranted: Boolean): Boolean =
             toggleOn && consentGranted
+
+        /** Pure update decision, unit-tested. */
+        fun shouldResumeAfterUpdate(wasOn: Boolean, consentGranted: Boolean): Boolean =
+            wasOn && consentGranted
     }
 }

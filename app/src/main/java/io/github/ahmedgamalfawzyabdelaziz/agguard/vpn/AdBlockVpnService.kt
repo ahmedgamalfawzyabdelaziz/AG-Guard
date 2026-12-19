@@ -154,7 +154,10 @@ class AdBlockVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        AppSettings.setFilteringWasOn(this, false)
+        // Do not clear desired state: revoke also fires when the app is
+        // updated/reinstalled, and clearing it there permanently lost
+        // auto-resume after install. Manual stop clears it; if consent
+        // was truly revoked, prepare() blocks any resume attempt.
         // Another VPN took over, or the user revoked permission.
         control {
             stopFiltering()

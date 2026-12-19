@@ -98,7 +98,7 @@ class AppSettings(context: Context) {
         /** Persisted across reboot; manual stop clears it (no auto-start loop). */
         fun setFilteringWasOn(context: Context, on: Boolean) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .edit().putBoolean(KEY_FILTERING_WAS_ON, on).apply()
+                .edit().putBoolean(KEY_FILTERING_WAS_ON, on).commit() // survive process kill during app update
         }
 
         /**
