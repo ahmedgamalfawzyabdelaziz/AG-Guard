@@ -10,6 +10,7 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.UiScrollable
 import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
+import io.github.ahmedgamalfawzyabdelaziz.agguard.MainActivity
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
 import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AdBlockVpnService
@@ -292,6 +293,26 @@ class VpnSmokeTest {
             "Home should show the start button again",
             waitForText("تشغيل الحجب", 10_000) != null,
         )
+
+        // Back-stack regression (2026-12-19): opening the app again
+        // (notification tap) must not stack duplicate MainActivity
+        // copies that Back then walks through one by one. Launch it
+        // twice more, then ONE Back must exit the app.
+        repeat(2) {
+            context.startActivity(
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            Thread.sleep(1_000)
+        }
+        assertTrue(
+            "Home should still show after relaunch",
+            waitForText("تشغيل الحجب", 10_000) != null,
+        )
+        device.pressBack()
+        waitUntil("one Back exits the app", 10_000) {
+            device.currentPackageName != context.packageName
+        }
     }
 
     /**
