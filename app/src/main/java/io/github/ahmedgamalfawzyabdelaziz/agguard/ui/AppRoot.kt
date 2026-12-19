@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -36,6 +38,7 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaManager
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaStatus
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
 import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
+import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateChecker
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AdBlockVpnService
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AppBypass
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.BypassApp
@@ -75,6 +78,11 @@ fun AgGuardRoot(
         FilterSchedule.canUseExactAlarms(context)
     }
     var tab by remember { mutableStateOf(AppTab.HOME) }
+    // Cached newer version (badge on Settings); refreshed by the daily
+    // auto-check below, never by polling.
+    var updateAvailable by remember {
+        mutableStateOf(UpdateChecker.cachedAvailable(context))
+    }
 
     // FilterStats updates on EVERY DNS/TCP event; collecting it raw at
     // the root recomposed the whole tree per event under load (the
@@ -156,6 +164,11 @@ fun AgGuardRoot(
     // Refresh on tab entry and on resume (e.g. back from the Android
     // certificate install flow). Never on a timer.
     LaunchedEffect(tab, resumeTick) {
+        // Daily auto update check on open/resume (one small request per
+        // 24h, only while already awake; respects the Settings toggle).
+        updateAvailable = withContext(Dispatchers.IO) {
+            UpdateChecker.maybeCheck(context)
+        }
         // Resume from recents does not re-run the open effect above, so
         // stale lists would never refresh on app open (v0.4.5).
         if (resumeTick > 0) {
@@ -434,6 +447,13 @@ fun AgGuardRoot(
                                 selected = selected,
                                 onClick = { tab = appTab },
                                 icon = {
+                                    BadgedBox(
+                                        badge = {
+                                            if (appTab == AppTab.SETTINGS &&
+                                                updateAvailable != null
+                                            ) Badge()
+                                        },
+                                    ) {
                                     TabIcon(
                                         kind = iconKind,
                                         color = if (selected) {
@@ -442,6 +462,7 @@ fun AgGuardRoot(
                                             MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                     )
+                                    }
                                 },
                                 label = { Text(stringResource(labelRes)) },
                             )

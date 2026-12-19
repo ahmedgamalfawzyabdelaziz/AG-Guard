@@ -67,6 +67,7 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListId
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListStatus
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
 import io.github.ahmedgamalfawzyabdelaziz.agguard.update.AppUpdater
+import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateChecker
 import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -994,19 +995,23 @@ fun SettingsScreen(
                 busy = true; status = checking
                 scope.launch {
                     runCatching { withContext(Dispatchers.IO) { AppUpdater.check(currentVersion) } }
-                        .onSuccess { info -> available = info; status = if (info == null) latest else null }
+                        .onSuccess { info ->
+                            available = info
+                            UpdateChecker.recordResult(ctx, info)
+                            status = if (info == null) latest else null
+                        }
                         .onFailure { status = failed }
                     busy = false
                 }
             }
-            LaunchedEffect(settings.autoUpdateCheck) {
-                if (settings.autoUpdateCheck) {
-                    val prefs = ctx.getSharedPreferences("agguard_update", android.content.Context.MODE_PRIVATE)
-                    val last = prefs.getLong("last_check", 0)
-                    if (System.currentTimeMillis() - last > 24 * 60 * 60 * 1000L) {
-                        prefs.edit().putLong("last_check", System.currentTimeMillis()).apply()
-                        check()
-                    }
+            // The daily auto-check runs on app open / while filtering
+            // (UpdateChecker); here we only surface its cached result so
+            // the download button is ready without another request.
+            LaunchedEffect(Unit) {
+                val cached = UpdateChecker.cachedAvailable(ctx)
+                if (cached != null && available == null) {
+                    status = null
+                    check()
                 }
             }
             Row(

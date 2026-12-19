@@ -159,7 +159,10 @@
     <string name="settings_lists_update_failed">List update failed; check your connection and try again</string>
     <string name="settings_update_section">App update</string>
     <string name="settings_update_auto">Check for updates automatically</string>
-    <string name="settings_update_auto_sub">Once a day when you open Settings. You can also check manually below.</string>
+    <string name="settings_update_auto_sub">Once a day when you open the app or while filtering runs. One small request a day — negligible battery. You can also check manually below.</string>
+    <string name="update_channel_name">App updates</string>
+    <string name="update_notification_title">AG-Guard update available</string>
+    <string name="update_notification_text">Version %1$s is ready. Open AG-Guard, then Settings, then App update to install it.</string>
     <string name="settings_update_check">Check for updates</string>
     <string name="settings_update_checking">Checking…</string>
     <string name="settings_update_latest">You are on the latest version.</string>

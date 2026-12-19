@@ -83,6 +83,10 @@ class AppSettings(context: Context) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_BLOCK_QUIC, true)
 
+        fun isAutoUpdateCheckEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_AUTO_UPDATE_CHECK, true)
+
         fun isBlockPopupsEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_BLOCK_POPUPS, true)

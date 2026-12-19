@@ -136,7 +136,7 @@ fun DashboardScreen(
                         date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) +
                             " " + date.dayOfMonth
                     }
-                    ValueRow(
+                    WeeklyRow(
                         label = label,
                         value = stringResource(
                             R.string.dash_weekly_row,
@@ -147,7 +147,7 @@ fun DashboardScreen(
                     )
                 }
                 HorizontalDivider()
-                ValueRow(
+                WeeklyRow(
                     label = stringResource(R.string.dash_weekly_total),
                     value = stringResource(
                         R.string.dash_weekly_row,
@@ -155,6 +155,7 @@ fun DashboardScreen(
                         formatCount(stats.weekly.sumOf { it.allowed }),
                         ltr(DataSaved.format(stats.weekly.sumOf { it.savedBytes })),
                     ),
+                    bold = true,
                 )
                 Text(
                     text = stringResource(R.string.dash_weekly_note),
@@ -268,5 +269,31 @@ fun DashboardScreen(
             }
         }
 
+    }
+}
+
+/**
+ * One weekly-stats day, stacked: the day label on its own line and the
+ * numbers below it. Side-by-side squeezed the Arabic label ("اليوم",
+ * "مجموع 7 أيام") into a letter-per-line column at large font sizes.
+ */
+@Composable
+private fun WeeklyRow(label: String, value: String, bold: Boolean = false) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

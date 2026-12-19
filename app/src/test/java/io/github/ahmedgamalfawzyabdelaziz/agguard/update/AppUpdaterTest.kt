@@ -77,4 +77,11 @@ class AppUpdaterTest {
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
             AppUpdater.sha256Hex("abc".toByteArray()))
     }
+
+    @Test fun autoCheckDueOnlyOncePerDay() {
+        val day = UpdateChecker.INTERVAL_MS
+        assertTrue(UpdateChecker.isDue(0L, 1_000_000L))
+        assertFalse(UpdateChecker.isDue(1_000_000L, 1_000_000L + day - 1))
+        assertTrue(UpdateChecker.isDue(1_000_000L, 1_000_000L + day))
+    }
 }
