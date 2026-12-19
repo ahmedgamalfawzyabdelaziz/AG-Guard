@@ -15,6 +15,9 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 
 data class UpdateInfo(val version: String, val apkUrl: String, val sha256Url: String)
 
@@ -43,6 +46,8 @@ object AppUpdater {
     private const val MAX_SHA_BYTES = 1024
     private const val MAX_APK_BYTES = 100L * 1024 * 1024
     private const val MAX_REDIRECTS = 5
+    private const val PARALLEL_PARTS = 8
+    private const val MAX_PARALLEL_BYTES = 32L * 1024 * 1024
 
     private val VERSION_PATTERN = Regex("""\d+\.\d+\.\d+""")
     private val SHA256_PATTERN = Regex("""[0-9a-f]{64}""")
@@ -120,7 +125,7 @@ object AppUpdater {
      * Opens [url] following at most [MAX_REDIRECTS] validated hops.
      * Caller owns and must disconnect the returned connection.
      */
-    private fun open(url: String, rangeStart: Long = 0): HttpURLConnection {
+    private fun open(url: String, rangeStart: Long = 0, rangeEnd: Long = -1): HttpURLConnection {
         check(isAllowedInitialUrl(url)) { "Update URL not allowed" }
         var current = url
         repeat(MAX_REDIRECTS + 1) { hop ->
@@ -133,8 +138,10 @@ object AppUpdater {
             // spending time gzipping and keeps Content-Length exact
             // for progress and resume.
             conn.setRequestProperty("Accept-Encoding", "identity")
-            if (rangeStart > 0) {
-                conn.setRequestProperty("Range", "bytes=$rangeStart-")
+            if (rangeStart > 0 || rangeEnd >= 0) {
+                conn.setRequestProperty("Range",
+                    if (rangeEnd >= rangeStart) "bytes=$rangeStart-$rangeEnd"
+                    else "bytes=$rangeStart-")
             }
             val code = conn.responseCode
             if (code in 301..308 && code != 304) {
@@ -246,6 +253,56 @@ object AppUpdater {
         return ApkIdentity(sha256Hex(cert.toByteArray()), versionCode)
     }
 
+    /** Splits [total] bytes into at most [parts] contiguous ranges. */
+    internal fun segments(total: Long, parts: Int): List<Pair<Long, Long>> {
+        if (total <= 0 || parts <= 1) return listOf(0L to total - 1)
+        val size = (total + parts - 1) / parts
+        return (0 until parts).mapNotNull { i ->
+            val start = i * size
+            if (start >= total) null else start to minOf(total - 1, start + size - 1)
+        }
+    }
+
+    /**
+     * Downloads the APK as parallel Range segments. A single TCP
+     * connection to the release-asset host can be far slower than
+     * the device's link (per-connection loss/throttling on long
+     * routes); parallel segments use the available bandwidth.
+     * Segments are held in memory, so this path is limited to
+     * modest APK sizes; anything larger uses the streaming path.
+     * Returns null when the server does not honour Range, so the
+     * caller falls back to the single-connection download.
+     */
+    private fun downloadParallel(
+        info: UpdateInfo,
+        total: Long,
+        onBytes: (Long) -> Unit,
+    ): List<ByteArray>? {
+        val ranges = segments(total, PARALLEL_PARTS)
+        val pool = Executors.newFixedThreadPool(ranges.size)
+        try {
+            val futures = ranges.map { (start, end) ->
+                pool.submit(Callable<ByteArray?> {
+                    val conn = open(info.apkUrl, start, end)
+                    try {
+                        if (conn.responseCode != 206) return@Callable null
+                        val expected = end - start + 1
+                        if (conn.contentLengthLong != expected) return@Callable null
+                        val out = java.io.ByteArrayOutputStream(expected.toInt())
+                        conn.inputStream.use { input ->
+                            copyCapped(input, expected, 0L, { buf, n ->
+                                out.write(buf, 0, n); onBytes(n.toLong())
+                            }) { _, _ -> }
+                        }
+                        if (out.size().toLong() != expected) null else out.toByteArray()
+                    } finally { conn.disconnect() }
+                })
+            }
+            val parts = futures.map { it.get() }
+            return if (parts.any { it == null }) null else parts.filterNotNull()
+        } finally { pool.shutdownNow() }
+    }
+
     /**
      * Blocking download + verification. Returns verified APK file.
      * [onProgress] receives (bytes downloaded incl. resumed part,
@@ -289,52 +346,91 @@ object AppUpdater {
             }
         }
         val startedAt = System.nanoTime()
-        var sessionBytes = 0L
+        val sessionBytes = AtomicLong(0)
+        val reportLock = Any()
         var lastReport = 0L
-        fun report(downloaded: Long, total: Long) {
+        fun report(downloaded: Long, total: Long) = synchronized(reportLock) {
             val now = System.nanoTime()
-            if (now - lastReport < 250_000_000L && downloaded != total) return
+            if (now - lastReport < 250_000_000L && downloaded != total) return@synchronized
             lastReport = now
             val elapsed = (now - startedAt) / 1_000_000_000.0
-            val speed = if (elapsed > 0.2) (sessionBytes / elapsed).toLong() else 0L
+            val speed = if (elapsed > 0.2) (sessionBytes.get() / elapsed).toLong() else 0L
             onProgress(downloaded, total, speed)
         }
-        val conn = open(info.apkUrl, resumeFrom)
-        try {
-            when {
-                conn.responseCode == 416 -> {
-                    // Kept part no longer matches the asset; restart.
-                    conn.disconnect(); part.delete()
-                    return downloadAndVerify(context, info, onProgress)
-                }
-                resumeFrom > 0 && conn.responseCode != 206 -> {
-                    // Server ignored Range: start over from zero.
-                    resumeFrom = 0L; digest.reset()
+        var downloadedParallel = false
+        if (resumeFrom == 0L) {
+            // Probe the asset size with a 1-byte Range request; a
+            // 206 reply also proves parallel segments will work.
+            val probeTotal = runCatching {
+                val probe = open(info.apkUrl, 0, 0)
+                try {
+                    if (probe.responseCode != 206) -1L else
+                        probe.getHeaderField("Content-Range")
+                            ?.substringAfterLast('/')?.toLongOrNull() ?: -1L
+                } finally { probe.disconnect() }
+            }.getOrDefault(-1L)
+            if (probeTotal in 512 * 1024..MAX_PARALLEL_BYTES) {
+                report(0, probeTotal)
+                val parts = runCatching {
+                    downloadParallel(info, probeTotal) { n ->
+                        report(sessionBytes.addAndGet(n), probeTotal)
+                    }
+                }.getOrNull()
+                if (parts != null) {
+                    BufferedOutputStream(FileOutputStream(part), 128 * 1024)
+                        .use { output ->
+                            for (segment in parts) {
+                                digest.update(segment)
+                                output.write(segment)
+                            }
+                        }
+                    report(probeTotal, probeTotal)
+                    downloadedParallel = true
+                } else {
+                    // Range not honoured or a segment failed: the
+                    // single-connection path below still works.
+                    sessionBytes.set(0)
                 }
             }
-            val declared = conn.contentLengthLong
-            val total = if (declared >= 0) resumeFrom + declared else -1L
-            check(total < 0 || total <= MAX_APK_BYTES) {
-                "Update APK too large"
-            }
-            report(resumeFrom, total)
-            conn.inputStream.use { input ->
-                BufferedOutputStream(
-                    FileOutputStream(part, resumeFrom > 0), 128 * 1024,
-                ).use { output ->
-                    copyCapped(
-                        input,
-                        if (total >= 0) total else MAX_APK_BYTES,
-                        resumeFrom,
-                        { buf, n ->
-                            digest.update(buf, 0, n)
-                            output.write(buf, 0, n)
-                            sessionBytes += n
-                        },
-                    ) { downloaded, _ -> report(downloaded, total) }
+        }
+        if (!downloadedParallel) {
+            val conn = open(info.apkUrl, resumeFrom)
+            try {
+                when {
+                    conn.responseCode == 416 -> {
+                        // Kept part no longer matches the asset; restart.
+                        conn.disconnect(); part.delete()
+                        return downloadAndVerify(context, info, onProgress)
+                    }
+                    resumeFrom > 0 && conn.responseCode != 206 -> {
+                        // Server ignored Range: start over from zero.
+                        resumeFrom = 0L; digest.reset()
+                    }
                 }
-            }
-        } finally { conn.disconnect() }
+                val declared = conn.contentLengthLong
+                val total = if (declared >= 0) resumeFrom + declared else -1L
+                check(total < 0 || total <= MAX_APK_BYTES) {
+                    "Update APK too large"
+                }
+                report(resumeFrom, total)
+                conn.inputStream.use { input ->
+                    BufferedOutputStream(
+                        FileOutputStream(part, resumeFrom > 0), 128 * 1024,
+                    ).use { output ->
+                        copyCapped(
+                            input,
+                            if (total >= 0) total else MAX_APK_BYTES,
+                            resumeFrom,
+                            { buf, n ->
+                                digest.update(buf, 0, n)
+                                output.write(buf, 0, n)
+                                sessionBytes.addAndGet(n.toLong())
+                            },
+                        ) { downloaded, _ -> report(downloaded, total) }
+                    }
+                }
+            } finally { conn.disconnect() }
+        }
 
         val actual = digest.digest()
             .joinToString("") { "%02x".format(it) }

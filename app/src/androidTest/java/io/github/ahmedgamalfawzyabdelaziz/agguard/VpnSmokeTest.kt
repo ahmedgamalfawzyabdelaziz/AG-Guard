@@ -1,6 +1,8 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard
 
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -97,6 +99,20 @@ class VpnSmokeTest {
             "Running status should be visible while running",
             waitForText("الحماية مفعّلة", 10_000) != null,
         )
+        // The VPN network must inherit the underlying network's
+        // meteredness (emulator Wi-Fi/Ethernet is unmetered), or
+        // Play treats Wi-Fi as metered and defers downloads.
+        val connectivity =
+            context.getSystemService(ConnectivityManager::class.java)
+        waitUntil("VPN network unmetered like underlying", 10_000) {
+            connectivity.allNetworks.any { network ->
+                val caps = connectivity.getNetworkCapabilities(network)
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
+                    caps.hasCapability(
+                        NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
+                    )
+            }
+        }
 
         // Traffic from the shell uid goes through the VPN (only our own
         // package is excluded). DNS first: ping resolves the name through

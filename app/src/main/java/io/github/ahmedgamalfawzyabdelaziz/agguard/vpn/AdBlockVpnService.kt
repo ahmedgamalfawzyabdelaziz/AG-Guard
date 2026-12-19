@@ -342,6 +342,16 @@ class AdBlockVpnService : VpnService() {
             .addRoute("0.0.0.0", 0)
             .addDnsServer(FAKE_DNS_V4)
             .setBlocking(false) // hev polls the TUN fd with epoll; a blocking fd stalls its event loop
+        // Android treats a VPN as metered by default (target Q+), so
+        // Play and other apps deferred downloads on Wi-Fi. Inherit
+        // meteredness from the underlying network instead: Wi-Fi
+        // stays unmetered, mobile data stays metered. Setting the
+        // underlying network on the builder (not only after
+        // establish) makes the very first capabilities correct.
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            builder.setMetered(false)
+        }
+        underlyingNetwork?.let { builder.setUnderlyingNetworks(arrayOf(it)) }
         // Our own outbound sockets and DNS resolution must not enter the TUN.
         // protect() on each socket is the second line of defence.
         try {
@@ -411,10 +421,12 @@ class AdBlockVpnService : VpnService() {
             }
             val validated =
                 caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            val metered =
+                caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true
             val dns = connectivity?.getLinkProperties(network)?.dnsServers
                 ?.filter { it.address.size == 4 }
                 ?.joinToString(",") { it.hostAddress ?: "?" }
-            "type=$type validated=$validated dns=[$dns]"
+            "type=$type validated=$validated metered=$metered dns=[$dns]"
         } catch (_: Exception) {
             "unknown"
         }
@@ -447,15 +459,25 @@ class AdBlockVpnService : VpnService() {
 
             private fun refresh() {
                 val best = findUnderlyingNetwork()
-                if (best != underlyingNetwork) {
+                val changed = best != underlyingNetwork
+                if (changed) {
                     underlyingNetwork = best
                     cachedDnsServers = null
                     AppLog.log(
                         TAG,
                         "Network changed: ${describeNetwork(best)}; IPv4-only mode",
                     )
-                    if (tunInterface != null && best != null) {
-                        runCatching { setUnderlyingNetworks(arrayOf(best)) }
+                }
+                // Re-assert on every callback, even for the same
+                // network: its meteredness can flip (Wi-Fi marked
+                // metered/unmetered) without the Network object
+                // changing, and the VPN capabilities must follow.
+                // Null means "follow the system default network".
+                if (tunInterface != null) {
+                    runCatching {
+                        setUnderlyingNetworks(
+                            if (best != null) arrayOf(best) else null,
+                        )
                     }
                 }
             }

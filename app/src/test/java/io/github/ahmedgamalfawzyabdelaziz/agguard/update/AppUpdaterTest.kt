@@ -83,6 +83,17 @@ class AppUpdaterTest {
         assertEquals(15_000L, total)
         assertEquals(15_000L, lastProgress)
     }
+    @Test fun segmentsCoverWholeFileWithoutGaps() {
+        val ranges = AppUpdater.segments(2_536_702, 8)
+        assertEquals(8, ranges.size)
+        assertEquals(0L, ranges.first().first)
+        assertEquals(2_536_701L, ranges.last().second)
+        for (i in 1 until ranges.size) {
+            assertEquals(ranges[i - 1].second + 1, ranges[i].first)
+        }
+        assertEquals(listOf(0L to 9L), AppUpdater.segments(10, 1))
+        assertEquals(3, AppUpdater.segments(3, 8).size)
+    }
     @Test fun sha256KnownVector() {
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
             AppUpdater.sha256Hex("abc".toByteArray()))
