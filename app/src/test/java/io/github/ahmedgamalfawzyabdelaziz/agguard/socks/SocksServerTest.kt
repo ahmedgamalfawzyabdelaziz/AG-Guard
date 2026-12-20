@@ -334,6 +334,42 @@ class SocksServerTest {
         }
     }
 
+    @Test
+    fun `dns over tcp to fake resolver is filtered per frame`() {
+        connectSocks().use { socket ->
+            val code = socksConnect(socket, "198.18.0.2", 53, domain = false)
+            assertEquals(SocksProtocol.REP_SUCCESS, code)
+            val output = socket.getOutputStream()
+            val input = socket.getInputStream()
+            fun frame(qname: String, qtype: Int = 1): ByteArray {
+                val query = buildDnsQuery(qname)
+                if (qtype != 1) query[query.size - 3] = qtype.toByte()
+                output.write(byteArrayOf(0, query.size.toByte()))
+                output.write(query); output.flush()
+                val header = ByteArray(2)
+                var read = 0
+                while (read < 2) {
+                    val n = input.read(header, read, 2 - read)
+                    assertTrue(n > 0); read += n
+                }
+                val length = ((header[0].toInt() and 0xFF) shl 8) or
+                    (header[1].toInt() and 0xFF)
+                val body = ByteArray(length)
+                read = 0
+                while (read < length) {
+                    val n = input.read(body, read, length - read)
+                    assertTrue(n > 0); read += n
+                }
+                return body
+            }
+            assertEquals(3, frame("doubleclick.net")[3].toInt() and 0x0F)
+            assertEquals(0, frame("example.com")[3].toInt() and 0x0F)
+            val aaaa = frame("example.com", qtype = 28)
+            assertEquals(0, aaaa[3].toInt() and 0x0F)
+            assertEquals(0, aaaa[7].toInt() and 0xFF) // NODATA
+        }
+    }
+
     private fun buildDnsQuery(qname: String): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(0x12); out.write(0x34)

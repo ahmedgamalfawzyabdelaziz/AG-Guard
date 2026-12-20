@@ -10,6 +10,12 @@ AG-Guard مصمم ليعمل كله على هاتفك:
   عبره حركة الشبكة، ولا يتغير عنوانك على الإنترنت.
 - العدّادات وسجل النطاقات المحجوبة تُحفظ **في الذاكرة فقط** وتختفي
   بإيقاف الحجب أو إغلاق التطبيق. لا تُكتب أي روابط أو سجل تصفح على القرص.
+  الاستثناء الوحيد: بصمات SHA-256 (بدون أسماء) لمضيفات رفضت شهادة الفحص،
+  تُحفظ محليًا حتى 7 أيام حتى لا يتكرر فشل المصافحة بعد كل إعادة تشغيل.
+- استعلامات DNS المسموحة تذهب لمحلّل شبكتك أولًا؛ ولا تُرسل لمحلّلات
+  عامة (1.1.1.1 / 8.8.8.8) إلا إذا لم توفّر الشبكة محلّلًا أو فشلت كلها.
+  Private DNS (DoT) وSecure DNS داخل المتصفح (DoH) قد يتجاوزان حجب DNS.
+  التطبيق IPv4-only: على شبكة IPv6 حقيقية قد تمر حركة IPv6 خارج الفلترة.
 - الاتصالات الصادرة الوحيدة من التطبيق نفسه:
   1. تنزيل قوائم الفلترة من مصادرها الرسمية (وتحديثها كل 24 ساعة أو
      يدويًا) — طلب ملف عام، بلا أي معرّف للمستخدم.
@@ -18,8 +24,8 @@ AG-Guard مصمم ليعمل كله على هاتفك:
 - شهادة فحص HTTPS تُولَّد على جهازك فقط؛ مفتاحها الخاص لا يغادر الجهاز
   ولا يُصدَّر أبدًا، ويُحفظ مشفّرًا بمفتاح Android Keystore. فك
   التشفير للفحص يتم محليًا ولا يُسجَّل أي URL أو محتوى.
-- تقرير التشخيص القابل للمشاركة من شاشة السجل يحتوي معلومات
-  التطبيق/الجهاز والعدّادات فقط — بدون نطاقات أو روابط أو سجل تصفح —
+- تقرير التشخيص القابل للمشاركة من شاشة السجل يحتوي إصدار التطبيق
+  وأندرويد والعدّادات فقط — بدون طراز جهاز أو نطاقات أو روابط أو سجل تصفح —
   ولا يُرسل إلا إذا شاركته بنفسك.
 - خادم SOCKS الداخلي يرتبط بـ `127.0.0.1` فقط، بمنفذ عشوائي وكلمة سر
   عشوائية لكل جلسة، فلا تستطيع تطبيقات أخرى على الجهاز استخدامه.
@@ -40,7 +46,14 @@ AG-Guard is designed to run entirely on your phone:
   server your traffic passes through, and your internet address does not change.
 - Counters and the blocked-domain log live **in memory only** and vanish
   when blocking stops or the app closes. No URLs or browsing history are
-  ever written to disk.
+  ever written to disk. The one exception: SHA-256 hashes (no names) of
+  hosts that rejected the inspection certificate, kept locally up to
+  7 days so the handshake failure does not repeat after every restart.
+- Allowed DNS queries go to your network's resolver first; public
+  resolvers (1.1.1.1 / 8.8.8.8) are contacted only when the network
+  provides none or all of them fail. Private DNS (DoT) and in-browser
+  Secure DNS (DoH) can bypass DNS blocking. The app is IPv4-only: on a
+  genuinely dual-stack network, IPv6 traffic may pass outside filtering.
 - The app's only outgoing connections of its own:
   1. Downloading filter lists from their official sources (auto-update
      every 24 hours, or manually) — a public file request with no user
@@ -52,7 +65,7 @@ AG-Guard is designed to run entirely on your phone:
   encrypted with an Android Keystore key. Inspection decryption is local
   and no URL or content is logged.
 - The shareable diagnostics report from the Log screen contains only
-  app/device information and counters — no domains, URLs, or browsing
+  app/Android versions and counters — no device model, domains, URLs, or browsing
   history — and is sent only if you share it yourself.
 - The internal SOCKS server binds to `127.0.0.1` only, with a random
   port and random per-session password, so other apps on the device

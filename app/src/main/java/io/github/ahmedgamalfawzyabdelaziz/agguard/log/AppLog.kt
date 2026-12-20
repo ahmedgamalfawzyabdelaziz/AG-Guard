@@ -61,10 +61,11 @@ object AppLog {
             }
             val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
             val line = buildString {
-                append(time).append(' ').append(tag).append(": ").append(message)
+                append(time).append(' ').append(tag).append(": ")
+                    .append(sanitize(message))
                 if (error != null) {
                     append(" | ").append(error.javaClass.name)
-                        .append(": ").append(error.message ?: "")
+                        .append(": ").append(sanitize(error.message ?: ""))
                     error.stackTrace.take(6).forEach { append("\n    at ").append(it) }
                 }
                 append('\n')
@@ -74,6 +75,14 @@ object AppLog {
             // Diagnostics must never break filtering.
         }
     }
+
+    /** Strip IPs and host-like tokens from anything shareable. */
+    internal fun sanitize(text: String): String = text
+        .replace(Regex("""\b\d{1,3}(\.\d{1,3}){3}\b"""), "<ip>")
+        .replace(
+            Regex("""\b[a-z0-9-]+(\.[a-z0-9-]+)+\b""", RegexOption.IGNORE_CASE),
+            "<host>",
+        )
 
     /** Full shareable report: device/app info, counters, and log tails. */
     fun buildReport(context: Context): String {
@@ -87,7 +96,7 @@ object AppLog {
             appendLine("AG-Guard diagnostics")
             appendLine("app version: $version")
             appendLine("android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-            appendLine("device: ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("device: omitted for privacy")
             appendLine("filtering running: ${stats.running}")
             appendLine(
                 "filtering desired (was on): " +
@@ -132,7 +141,6 @@ object AppLog {
                     "adultGuardRan=${stats.adultGuardRan} buttonRendered=${stats.buttonRendered} " +
                     "bfcacheRecheck=${stats.bfcacheRecheck} " +
                     "playRetry=${stats.playRetry} playStarted=${stats.playStarted} " +
-                    "lastPopupHost=${stats.lastPopupHost ?: "-"} " +
                     "injectSkips=${stats.injectSkips} " +
                     "dnsLatencyAvgMs=" +
                     if (stats.dnsLatencyCount > 0) {

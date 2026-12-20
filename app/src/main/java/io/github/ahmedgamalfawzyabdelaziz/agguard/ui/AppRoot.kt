@@ -139,7 +139,9 @@ fun AgGuardRoot(
     // so UI and notification can never disagree.
     LaunchedEffect(Unit) {
         if (!FilterStats.state.value.running) {
-            if (AppSettings.wasFilteringOn(context) &&
+            if (FilterSchedule.load(context).enabled) {
+                FilterSchedule.apply(context)
+            } else if (AppSettings.wasFilteringOn(context) &&
                 VpnService.prepare(context) == null
             ) {
                 AppLog.log("UI", "Filtering was on but not running; resuming on open")
@@ -700,7 +702,7 @@ fun AgGuardRoot(
                                     // row rebuilds the tunnel once.
                                     bypassRestartJob?.cancel()
                                     bypassRestartJob = scope.launch {
-                                        delay(800)
+                                        delay(2_500)
                                         runCatching {
                                             AdBlockVpnService.restart(context)
                                         }

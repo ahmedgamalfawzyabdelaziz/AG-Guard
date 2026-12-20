@@ -10,7 +10,10 @@ import java.util.concurrent.atomic.AtomicReference
  * the full filter engine arrives in Phase 3):
  *  - hosts format:            `0.0.0.0 ads.example.com` / `127.0.0.1 ads.example.com`
  *  - plain domain per line:   `ads.example.com`
- *  - Adblock domain rule:     `||ads.example.com^`  (optional trailing `$...` modifiers are ignored)
+ *  - Adblock domain rule:     `||ads.example.com^` (only modifiers that
+ *    apply to every request are honoured at domain level; context-bound
+ *    modifiers such as `$third-party`/`$domain=` are ignored, never widened)
+ *  - `$badfilter` cancels the identical rule in the same list
  *  - Adblock exception rule:  `@@||ads.example.com^` (allowlist; always wins over a block)
  *  - comments: lines starting with `#` or `!`, and `[Adblock Plus ...]` headers
  *
@@ -64,6 +67,8 @@ class Blocklist private constructor(
             // the live snapshot during every reload (v0.6.3 OOM).
             val blocked = ArrayList<String>()
             val allowed = ArrayList<String>()
+            val badBlocked = HashSet<String>()
+            val badAllowed = HashSet<String>()
             var ignored = 0
             for (part in parts) {
                 part.blocked.forEach { blocked += it }
@@ -79,6 +84,8 @@ class Blocklist private constructor(
         fun parse(lines: Iterable<String>): Blocklist {
             val blocked = ArrayList<String>()
             val allowed = ArrayList<String>()
+            val badBlocked = HashSet<String>()
+            val badAllowed = HashSet<String>()
             var ignored = 0
             for (raw in lines) {
                 if (raw.length > 16_384) {
@@ -94,14 +101,25 @@ class Blocklist private constructor(
                     line.contains("##") || line.contains("#@#") ||
                         line.contains("#$#") || line.contains("#%#") -> ignored++
                     line.startsWith("[") && line.endsWith("]") -> Unit // list header
-                    line.contains("\$badfilter") -> ignored++
                     line.startsWith("@@||") -> {
-                        val domain = parseAdblockDomain(line.removePrefix("@@||"))
-                        if (domain != null) allowed += domain else ignored++
+                        val rest = line.removePrefix("@@||")
+                        val domain = parseAdblockDomain(rest)
+                        when {
+                            domain == null -> ignored++
+                            isBadfilter(rest) -> badAllowed += domain
+                            !modifiersApplyToAllRequests(rest) -> ignored++
+                            else -> allowed += domain
+                        }
                     }
                     line.startsWith("||") -> {
-                        val domain = parseAdblockDomain(line.removePrefix("||"))
-                        if (domain != null) blocked += domain else ignored++
+                        val rest = line.removePrefix("||")
+                        val domain = parseAdblockDomain(rest)
+                        when {
+                            domain == null -> ignored++
+                            isBadfilter(rest) -> badBlocked += domain
+                            !modifiersApplyToAllRequests(rest) -> ignored++
+                            else -> blocked += domain
+                        }
                     }
                     else -> {
                         val domain = parseHostsOrPlain(line)
@@ -109,8 +127,26 @@ class Blocklist private constructor(
                     }
                 }
             }
+            if (badBlocked.isNotEmpty()) blocked.removeAll(badBlocked)
+            if (badAllowed.isNotEmpty()) allowed.removeAll(badAllowed)
             return Blocklist(DomainSet.of(blocked), DomainSet.of(allowed), ignored)
         }
+
+        private fun modifiers(rest: String): List<String> =
+            rest.substringAfter('$', "").split(',')
+                .map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+
+        private fun isBadfilter(rest: String): Boolean =
+            "badfilter" in modifiers(rest)
+
+        /**
+         * Domain-level matching has no request context, so only modifiers
+         * that keep the rule unconditional may apply here. Anything else
+         * (third-party, domain=, resource type, popup, ...) is left to the
+         * URL-rule layer instead of being widened into a blanket block.
+         */
+        private fun modifiersApplyToAllRequests(rest: String): Boolean =
+            modifiers(rest).all { it in setOf("important", "all", "match-case") }
 
         /** `example.com^`, `example.com^$third-party`, `example.com` -> `example.com`. */
         private fun parseAdblockDomain(rest: String): String? {
@@ -312,26 +348,40 @@ object PushAllowlist {
      * the bypass cache learned the host, repeated per subdomain and
      * every TTL expiry. googleapis.com is API traffic (speech,
      * assistant, Play services), never web pages, so URL rules lose
-     * nothing. DNS/SNI domain blocking still applies; only inspection
-     * is skipped.
+     * nothing. Core service hosts are also protected from list
+     * blocking (see SERVICE_DOMAINS); other never-inspect hosts keep
+     * DNS/SNI domain blocking.
      */
-    private val NEVER_INSPECT = DOMAINS + listOf(
-        "whatsapp.net", "whatsapp.com", "googleapis.com",
-        // First-party app-service endpoints (app store / mail): the apps
-        // ignore user CAs, so inspection only bought a failed handshake
-        // per host, repeated after every bypass-cache TTL. Narrow exact
-        // service hosts only — google.com / gmail.com as a whole stay
-        // inspectable, and DNS/SNI domain blocking still applies.
+    /**
+     * Core first-party service hosts: never inspected AND protected from
+     * downloaded-list blocking. The apps ignore user CAs, so inspection
+     * only bought failed handshakes; and a list entry (or a widened
+     * modifier rule) must not silently cut store/mail/photos/maps/media
+     * service traffic. Adult lists and the user's own allowlist are
+     * separate layers and still apply as before.
+     */
+    val SERVICE_DOMAINS: List<String> = DOMAINS + listOf(
+        "googleapis.com", "gstatic.com", "googleusercontent.com",
+        "googlevideo.com", "ytimg.com", "ggpht.com",
+        "gvt1.com", "gvt2.com", "dl.google.com",
         "play.google.com", "android.clients.google.com",
-        "play-lh.googleusercontent.com", "lh3.googleusercontent.com",
-        "mail.google.com", "imap.gmail.com", "smtp.gmail.com",
-        "clients2.google.com", "clients6.google.com",
-        "accounts.google.com", "mail-attachment.googleusercontent.com",
-        // Photo service / media hosts (same failed-handshake cost in the
-        // app; its APIs are already covered by googleapis.com above).
+        "clients1.google.com", "clients2.google.com",
+        "clients3.google.com", "clients4.google.com",
+        "clients5.google.com", "clients6.google.com",
+        "accounts.google.com", "mail.google.com",
+        "imap.gmail.com", "smtp.gmail.com",
         "photos.google.com", "photos.fife.usercontent.google.com",
-        "lh4.googleusercontent.com", "lh5.googleusercontent.com",
-        "lh6.googleusercontent.com",
+        "drive.google.com", "docs.google.com", "calendar.google.com",
+        "contacts.google.com", "maps.google.com", "meet.google.com",
+        "keep.google.com", "tasks.google.com", "gemini.google.com",
+        "www.google.com",
+    )
+
+    private val NEVER_INSPECT = SERVICE_DOMAINS + listOf(
+        "whatsapp.net", "whatsapp.com",
+        // Video app/web hosts pin or ignore user CAs in the app; domain
+        // blocking still applies to these (not list-protected).
+        "youtube.com", "youtube-nocookie.com", "youtu.be",
     )
 
     fun isNeverInspectHost(host: String): Boolean {

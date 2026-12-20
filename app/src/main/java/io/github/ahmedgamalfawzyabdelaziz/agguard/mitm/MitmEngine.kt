@@ -110,6 +110,9 @@ class MitmEngine(
     private val log: (String) -> Unit = {},
     /** Live bypass-entry count changed (diagnostics). */
     private val onBypassChanged: (Int) -> Unit = {},
+    /** Hashed bypass entries restored at start / saved on change. */
+    private val loadBypassSnapshot: () -> Map<String, Long> = { emptyMap() },
+    private val saveBypassSnapshot: (Map<String, Long>) -> Unit = {},
 ) {
     enum class Outcome {
         /** Connection fully handled (relayed, blocked, or closed). */
@@ -132,7 +135,9 @@ class MitmEngine(
     // skipped by shouldInspect so retries succeed uninspected. TTL-bounded
     // and escalates to the parent domain after several sibling subhosts
     // fail (pinning apps retry across subdomains).
-    private val bypassCache = MitmBypassCache()
+    private val bypassCache = MitmBypassCache().also {
+        runCatching { it.restore(loadBypassSnapshot()) }
+    }
     private val failureCount = AtomicInteger(0)
     // QC: bound concurrent HTML buffering (48 MITM x 1MB copies = OOM).
     private val injectPermits = java.util.concurrent.Semaphore(4)
@@ -208,8 +213,9 @@ class MitmEngine(
             upstreamTls = try {
                 connectUpstreamTls(upstream, normalizedHost, upstreamPort)
             } catch (e: Exception) {
+                // Upstream failure is our validation/network, not the
+                // client rejecting our leaf: never learn a bypass here.
                 logFailure("upstream TLS handshake", e)
-                rememberBypass(normalizedHost)
                 return Outcome.FALLBACK_PLAIN
             }
         }
@@ -241,7 +247,9 @@ class MitmEngine(
             // not trusted by this app). The connection cannot be salvaged,
             // but the retry will bypass inspection via shouldInspect.
             logFailure("client TLS handshake", e)
-            if (!blockedBySni) rememberBypass(normalizedHost)
+            if (!blockedBySni && isClientRejection(e)) {
+                rememberBypass(normalizedHost)
+            }
             runCatching { upstreamTls?.close() }
             runCatching { client.soTimeout = 0 }
             return if (blockedBySni) {
@@ -431,7 +439,7 @@ class MitmEngine(
                     clientOutput.write(BEACON_RESPONSE)
                     clientOutput.flush()
                 }
-                if (!forwardBody(current.headers, clientInput, java.io.ByteArrayOutputStream())) return
+                if (!forwardBody(current.headers, clientInput, DiscardOutputStream, MAX_BEACON_BYTES)) return
                 val next = readNextHead(clientInput) {
                     lastActivityMs = System.currentTimeMillis()
                 }
@@ -522,7 +530,7 @@ class MitmEngine(
                 CosmeticSet.toCss(cosmetic)
             upstreamOutput.write(
                 if (injectPayload.isEmpty()) raw
-                else HtmlInject.identityEncoding(raw),
+                else HtmlInject.injectableEncoding(raw),
             )
             upstreamOutput.flush()
             lastActivityMs = System.currentTimeMillis()
@@ -584,7 +592,8 @@ class MitmEngine(
                     finalResponse.headers["content-type"]
                         ?.contains("text/html", ignoreCase = true) != true ->
                         onInjectSkipped("notHtml")
-                    finalResponse.headers["content-encoding"] != null ->
+                    finalResponse.headers["content-encoding"]
+                        ?.lowercase() !in setOf(null, "gzip", "identity") ->
                         onInjectSkipped("encoding")
                 }
             }
@@ -592,7 +601,8 @@ class MitmEngine(
                 finalResponse.status == 200 &&
                 finalResponse.headers["content-type"]
                     ?.contains("text/html", ignoreCase = true) == true &&
-                finalResponse.headers["content-encoding"] == null
+                finalResponse.headers["content-encoding"]
+                    ?.lowercase() in setOf(null, "gzip", "identity")
             ) {
                 val ok = if (!injectPermits.tryAcquire()) {
                     onInjectSkipped("permit")
@@ -722,7 +732,23 @@ class MitmEngine(
             if (!readExact(input, bytes)) return false
             body.write(bytes)
         }
-        val original = body.toByteArray()
+        val original = HtmlInject.decodeBody(
+            body.toByteArray(),
+            response.headers["content-encoding"],
+            MAX_DECODED_INJECT_BYTES,
+        ) ?: run {
+            onInjectSkipped("encoding")
+            // Body already consumed; forward it untouched, then close.
+            output.write(response.raw)
+            if (chunked) {
+                writeChunk(output, body.toByteArray())
+                writeChunk(output, ByteArray(0))
+            } else {
+                output.write(body.toByteArray())
+            }
+            output.flush()
+            return false
+        }
         // CSP is preserved: injected blocks carry a per-response
         // nonce that responseHead adds to the site's policy.
         val cspNonce = if (script.contains("<script") ||
@@ -765,13 +791,19 @@ class MitmEngine(
         headers: Map<String, String>,
         input: InputStream,
         output: java.io.OutputStream,
+        maxBytes: Long = Long.MAX_VALUE,
     ): Boolean {
         if (headers["transfer-encoding"]?.contains("chunked", ignoreCase = true) == true) {
-            return forwardChunked(input, output)
+            return forwardChunked(input, output, maxBytes)
         }
         val length = headers["content-length"]?.toLongOrNull() ?: return true
-        if (length < 0) return false
+        if (length < 0 || length > maxBytes) return false
         return copyExact(input, output, length)
+    }
+
+    private object DiscardOutputStream : java.io.OutputStream() {
+        override fun write(b: Int) = Unit
+        override fun write(b: ByteArray, off: Int, len: Int) = Unit
     }
 
     /** Returns true when the connection stays reusable for another request. */
@@ -801,13 +833,20 @@ class MitmEngine(
         return false
     }
 
-    private fun forwardChunked(input: InputStream, output: java.io.OutputStream): Boolean {
+    private fun forwardChunked(
+        input: InputStream,
+        output: java.io.OutputStream,
+        maxBytes: Long = Long.MAX_VALUE,
+    ): Boolean {
+        var total = 0L
         while (true) {
             val sizeLine = HttpHeadParser.readRawLine(input) ?: return false
             output.write("$sizeLine\r\n".toByteArray(Charsets.ISO_8859_1))
             val size = sizeLine.substringBefore(';').trim().toLongOrNull(16)
                 ?: return false
             if (size < 0) return false
+            total += size
+            if (total > maxBytes) return false
             if (size == 0L) {
                 // Trailers until the empty line.
                 while (true) {
@@ -964,6 +1003,22 @@ class MitmEngine(
     private fun rememberBypass(host: String) {
         bypassCache.recordFailure(host)
         onBypassChanged(bypassCache.liveCount())
+        runCatching { saveBypassSnapshot(bypassCache.snapshot()) }
+    }
+
+    /**
+     * Only a TLS alert from the client proves it rejected our leaf.
+     * Timeouts and plain I/O errors are network weather: remembering
+     * them disabled inspection for a whole domain after an outage.
+     */
+    internal fun isClientRejection(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is java.net.SocketTimeoutException) return false
+            if (current is javax.net.ssl.SSLException) return true
+            current = current.cause
+        }
+        return false
     }
 
     private fun logFailure(stage: String, error: Exception) {
@@ -981,6 +1036,8 @@ class MitmEngine(
 
     companion object {
         private const val BUFFER_SIZE = 16 * 1024
+        private const val MAX_BEACON_BYTES = 64L * 1024
+        private const val MAX_DECODED_INJECT_BYTES = 2 * 1024 * 1024
         private const val HANDSHAKE_TIMEOUT_MS = 10_000
         private const val HEAD_TIMEOUT_MS = 30_000
         private const val MAX_FAILURE_LOGS = 3

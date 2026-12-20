@@ -12,14 +12,16 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.mitm
  * family goes plain-relay instead of failing host by host.
  *
  * Entries expire after [ttlMs]; the cache is capped at [maxEntries] with
- * eldest-first eviction. No hosts are logged or persisted.
+ * eldest-first eviction. Keys are SHA-256 hashes, so the snapshot that
+ * survives process death (see [snapshot]/[restore]) stores no hostnames,
+ * and diagnostics only ever see a count.
  */
 class MitmBypassCache(
     private val ttlMs: Long = DEFAULT_TTL_MS,
     private val maxEntries: Int = MAX_ENTRIES,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    // Normalized host or parent domain -> expiry epoch ms. Insertion-ordered.
+    // SHA-256 of normalized host/parent -> expiry epoch ms. Insertion-ordered.
     private val entries = LinkedHashMap<String, Long>()
 
     // Parent domain -> distinct failed subhosts seen (bounded by entries cap
@@ -30,27 +32,49 @@ class MitmBypassCache(
     fun shouldBypass(host: String): Boolean {
         val normalized = normalize(host)
         val now = clock()
-        if (isLive(normalized, now)) return true
+        if (isLive(key(normalized), now)) return true
         val parent = registrableOf(normalized)
-        return parent != null && parent != normalized && isLive(parent, now)
+        return parent != null && parent != normalized && isLive(key(parent), now)
     }
 
     @Synchronized
     fun recordFailure(host: String) {
         val normalized = normalize(host)
         val now = clock()
-        put(normalized, now + ttlMs)
+        put(key(normalized), now + ttlMs)
         val parent = registrableOf(normalized) ?: return
         if (parent == normalized) return
-        val siblings = failedSubhosts.getOrPut(parent) { mutableSetOf() }
-        siblings += normalized
+        val parentKey = key(parent)
+        val siblings = failedSubhosts.getOrPut(parentKey) { mutableSetOf() }
+        siblings += key(normalized)
         if (siblings.size >= PARENT_ESCALATION_THRESHOLD) {
-            put(parent, now + ttlMs)
-            failedSubhosts.remove(parent)
+            put(parentKey, now + ttlMs)
+            failedSubhosts.remove(parentKey)
         }
         // Keep the sibling bookkeeping bounded too.
         while (failedSubhosts.size > maxEntries) {
             failedSubhosts.remove(failedSubhosts.keys.first())
+        }
+    }
+
+    /** Hashed live entries for persistence across process death. */
+    @Synchronized
+    fun snapshot(): Map<String, Long> {
+        val now = clock()
+        entries.entries.removeIf { it.value <= now }
+        return LinkedHashMap(entries)
+    }
+
+    /** Restores a [snapshot]; expired/foreign entries are dropped. */
+    @Synchronized
+    fun restore(saved: Map<String, Long>) {
+        val now = clock()
+        for ((k, expiry) in saved) {
+            if (expiry > now && k.length == 64 &&
+                k.all { it in '0'..'9' || it in 'a'..'f' }
+            ) {
+                put(k, minOf(expiry, now + ttlMs))
+            }
         }
     }
 
@@ -80,9 +104,14 @@ class MitmBypassCache(
     }
 
     companion object {
-        const val DEFAULT_TTL_MS = 30 * 60 * 1000L
+        const val DEFAULT_TTL_MS = 7L * 24 * 60 * 60 * 1000
         const val MAX_ENTRIES = 512
         const val PARENT_ESCALATION_THRESHOLD = 3
+
+        private fun key(host: String): String =
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(host.toByteArray(Charsets.US_ASCII))
+                .joinToString("") { "%02x".format(it) }
 
         fun normalize(host: String): String =
             host.trim().lowercase().removeSuffix(".")

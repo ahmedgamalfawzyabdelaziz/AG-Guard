@@ -53,6 +53,67 @@ object Dns {
             answer.qtype == query.qtype && answer.qclass == query.qclass
     }
 
+    data class ResponseInfo(
+        val rcode: Int,
+        val truncated: Boolean,
+        val minTtlSeconds: Long?,
+        val aRecords: List<String>,
+    )
+
+    /** RCODE/TC plus A-record answers and their minimum TTL, if parseable. */
+    fun responseInfo(packet: ByteArray, length: Int = packet.size): ResponseInfo? {
+        val question = parseQuestion(packet, length, expectResponse = true)
+            ?: return null
+        val flags = u16(packet, 2)
+        val anCount = u16(packet, 6)
+        var pos = question.questionEnd
+        var minTtl: Long? = null
+        val addresses = ArrayList<String>()
+        repeat(anCount) {
+            pos = skipName(packet, pos, length) ?: return@repeat
+            if (pos + 10 > length) return@repeat
+            val type = u16(packet, pos)
+            val ttl = ((packet[pos + 4].toLong() and 0xFF) shl 24) or
+                ((packet[pos + 5].toLong() and 0xFF) shl 16) or
+                ((packet[pos + 6].toLong() and 0xFF) shl 8) or
+                (packet[pos + 7].toLong() and 0xFF)
+            val rdLength = u16(packet, pos + 8)
+            val rdata = pos + 10
+            if (rdata + rdLength > length) return@repeat
+            if (type == 1 && rdLength == 4) {
+                addresses += (0..3).joinToString(".") {
+                    (packet[rdata + it].toInt() and 0xFF).toString()
+                }
+                minTtl = minOf(minTtl ?: ttl, ttl)
+            }
+            pos = rdata + rdLength
+        }
+        return ResponseInfo(
+            rcode = flags and 0x000F,
+            truncated = flags and 0x0200 != 0,
+            minTtlSeconds = minTtl,
+            aRecords = addresses,
+        )
+    }
+
+    private fun skipName(packet: ByteArray, start: Int, length: Int): Int? {
+        var pos = start
+        var jumps = 0
+        while (true) {
+            if (pos >= length) return null
+            val len = packet[pos].toInt() and 0xFF
+            when {
+                len == 0 -> return pos + 1
+                len and 0xC0 == 0xC0 -> return if (pos + 1 < length) pos + 2 else null
+                len and 0xC0 != 0 -> return null
+                else -> {
+                    pos += 1 + len
+                    if (++jumps > 127) return null
+                }
+            }
+        }
+    }
+
     private fun parseQuestion(
         packet: ByteArray,
         length: Int,

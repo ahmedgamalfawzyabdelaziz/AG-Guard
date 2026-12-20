@@ -8,6 +8,7 @@ import android.os.Build
 import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppSettings
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AdBlockVpnService
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterSchedule
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -52,6 +53,18 @@ class AgGuardApp : Application() {
      * any stale "blocking" notification so UI/notification never lie.
      */
     private fun resumeFilteringIfWasOn() {
+        // An enabled schedule is the authority: it starts inside its
+        // window and clears desired state outside it.
+        if (FilterSchedule.load(this).enabled) {
+            FilterSchedule.apply(this)
+            if (!FilterSchedule.isActiveAt(
+                    FilterSchedule.load(this), java.time.LocalDateTime.now(),
+                )
+            ) {
+                AdBlockVpnService.cancelStaleNotification(this)
+            }
+            return
+        }
         if (!AppSettings.wasFilteringOn(this)) {
             AdBlockVpnService.cancelStaleNotification(this)
             return

@@ -54,7 +54,7 @@ class FilterListsTest {
         assertTrue(list.isBlocked("ads.example.com"))
         assertTrue(list.isBlocked("sub.ads.example.com"))
         assertFalse(list.isBlocked("good.ads.example.com"))
-        assertTrue(list.isBlocked("tracker.example.net"))
+        assertFalse(list.isBlocked("tracker.example.net")) // $third-party not widened
         assertFalse(list.isBlocked("badfilter.example.com"))
         assertFalse(list.isBlocked("example.org"))
         assertFalse(list.isBlocked("path.example.com"))
@@ -150,7 +150,7 @@ class FilterListsTest {
         // Google APIs (voice-input services speech etc.) never inspected either.
         assertTrue(PushAllowlist.isNeverInspectHost("speech.googleapis.com"))
         assertFalse(PushAllowlist.isNeverInspectHost("video-host.example"))
-        assertFalse(PushAllowlist.isNeverInspectHost("www.google.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("www.google.com"))
         // App-store / mail service endpoints skip inspection (failed-
         // handshake cost), but the parent domains stay inspectable and
         // domain blocking still applies to the service hosts.
@@ -173,12 +173,29 @@ class FilterListsTest {
         assertFalse(PushAllowlist.isNeverInspectHost("ads.google.com"))
         assertFalse(PushAllowlist.isNeverInspectHost("google.com"))
         assertFalse(PushAllowlist.isNeverInspectHost("gmail.com"))
+        // Core service hosts are protected from downloaded lists;
+        // look-alikes and ad hosts are not.
         val hostileService = Blocklist.merge(
-            listOf(Blocklist.parse(listOf("||play.google.com^", "||photos.google.com^"))),
-            PushAllowlist.DOMAINS,
+            listOf(
+                Blocklist.parse(
+                    listOf(
+                        "||play.google.com^", "||photos.google.com^",
+                        "||google.com^", "||youtube.com^",
+                    ),
+                ),
+            ),
+            PushAllowlist.SERVICE_DOMAINS,
         )
-        assertTrue(hostileService.isBlocked("play.google.com"))
-        assertTrue(hostileService.isBlocked("photos.google.com"))
+        assertFalse(hostileService.isBlocked("play.google.com"))
+        assertFalse(hostileService.isBlocked("photos.google.com"))
+        assertFalse(hostileService.isBlocked("www.google.com"))
+        assertTrue(hostileService.isBlocked("ads.google.com"))
+        assertTrue(hostileService.isBlocked("youtube.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("rr1.googlevideo.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("ssl.gstatic.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("i.ytimg.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("drive.google.com"))
+        assertFalse(PushAllowlist.isNeverInspectHost("play.google.com.evil.example"))
     }
 
     @Test

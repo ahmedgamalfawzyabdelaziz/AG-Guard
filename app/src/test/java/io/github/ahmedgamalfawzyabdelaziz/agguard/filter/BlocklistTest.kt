@@ -13,7 +13,7 @@ class BlocklistTest {
             "! another comment",
             "[Adblock Plus 2.0]",
             "||doubleclick.net^",
-            "||ads.example.com^\$third-party",
+            "||ads.example.com^\$important",
             "@@||good.ads.example.com^",
             "0.0.0.0 tracker.example.org",
             "127.0.0.1 localhost",
@@ -78,5 +78,26 @@ class BlocklistTest {
         assertTrue(holder.isBlocked("doubleclick.net"))
         holder.update(Blocklist.EMPTY)
         assertFalse(holder.isBlocked("doubleclick.net"))
+    }
+
+    @Test
+    fun `context modifiers are not widened and badfilter cancels`() {
+        val parsed = Blocklist.parse(
+            listOf(
+                "||third.example.com^\$third-party",
+                "||scoped.example.com^\$domain=example.org",
+                "||cancelled.example.com^",
+                "||cancelled.example.com^\$badfilter",
+                "||kept.example.com^\$important",
+                "@@||allowed.example.com^",
+                "@@||allowed.example.com^\$badfilter",
+                "0.0.0.0 allowed.example.com",
+            ),
+        )
+        assertFalse(parsed.isBlocked("third.example.com"))
+        assertFalse(parsed.isBlocked("scoped.example.com"))
+        assertFalse(parsed.isBlocked("cancelled.example.com"))
+        assertTrue(parsed.isBlocked("kept.example.com"))
+        assertTrue(parsed.isBlocked("allowed.example.com"))
     }
 }

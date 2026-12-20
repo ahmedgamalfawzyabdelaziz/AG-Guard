@@ -83,6 +83,10 @@ class SocksServer(
     /** Drop QUIC (UDP/443) so browsers fall back to inspected TCP. */
     private val blockQuic: () -> Boolean = { true },
     private val blockPopups: () -> Boolean = { true },
+    private val loadBypassSnapshot: () -> Map<String, Long> = { emptyMap() },
+    private val saveBypassSnapshot: (Map<String, Long>) -> Unit = {},
+    /** Network resolvers look stale; owner should drop its cache. */
+    private val onDnsResolversStale: () -> Unit = {},
 ) {
     data class Credentials(val username: String, val password: String) {
         companion object {
@@ -104,6 +108,14 @@ class SocksServer(
     // resolver (router DNS) does not tax every lookup serially.
     @Volatile
     private var lastGoodDnsServer: String? = null
+    private val dnsFailureStreak = java.util.concurrent.atomic.AtomicInteger(0)
+
+    // Bounded DNS answer cache (qname/qtype -> response + expiry) and
+    // IP -> qname map used to let QUIC through only to never-inspect
+    // service hosts. In-memory only; nothing is logged or persisted.
+    private data class DnsCacheEntry(val response: ByteArray, val expiryMs: Long)
+    private val dnsCache = ConcurrentHashMap<String, DnsCacheEntry>()
+    private val ipHostCache = ConcurrentHashMap<String, Pair<String, Long>>()
     private val longConnectionDrops = java.util.concurrent.atomic.AtomicInteger(0)
     private var serverChannel: ServerSocketChannel? = null
     private val connectionPermits = Semaphore(MAX_CONNECTIONS)
@@ -257,6 +269,8 @@ class SocksServer(
         },
         log = { message -> AppLog.log("MitmEngine", message) },
         onBypassChanged = { count -> FilterStats.onMitmBypassedHosts(count) },
+        loadBypassSnapshot = loadBypassSnapshot,
+        saveBypassSnapshot = saveBypassSnapshot,
     )
 
     /** Actual bound port after [start]; 0 before. */
@@ -354,10 +368,19 @@ class SocksServer(
         runCatching { client.keepAlive = true }
         val input = BufferedInputStream(client.getInputStream(), BUFFER_SIZE)
         val output = client.getOutputStream()
-        if (!authenticate(input, output)) return false
+        // Absolute deadlines, not per-read timeouts: byte-dripping
+        // must not hold a setup slot past the budget.
+        if (!authenticate(
+                input, output, client,
+                System.currentTimeMillis() + PRE_AUTH_TIMEOUT_MS,
+            )
+        ) return false
         runCatching { client.soTimeout = HANDSHAKE_TIMEOUT_MS }
 
-        val request = readRequest(input, output) ?: return false
+        val request = readRequest(
+            input, output, client,
+            System.currentTimeMillis() + HANDSHAKE_TIMEOUT_MS,
+        ) ?: return false
         return when (request.command) {
             SocksProtocol.CMD_CONNECT ->
                 handleConnect(clientChannel, input, output, request)
@@ -378,12 +401,17 @@ class SocksServer(
         return header + body
     }
 
-    private fun authenticate(input: InputStream, output: OutputStream): Boolean {
-        val header = readFully(input, 2) ?: return false
+    private fun authenticate(
+        input: InputStream,
+        output: OutputStream,
+        client: Socket,
+        deadlineMs: Long,
+    ): Boolean {
+        val header = readFully(input, 2, client, deadlineMs) ?: return false
         if ((header[0].toInt() and 0xFF) != SocksProtocol.VERSION) return false
         val methodCount = header[1].toInt() and 0xFF
         if (methodCount == 0) return false
-        val methods = readFully(input, methodCount) ?: return false
+        val methods = readFully(input, methodCount, client, deadlineMs) ?: return false
         if (methods.none { (it.toInt() and 0xFF) == METHOD_USERNAME_PASSWORD }) {
             output.write(byteArrayOf(SocksProtocol.VERSION.toByte(), 0xFF.toByte()))
             output.flush()
@@ -393,12 +421,12 @@ class SocksServer(
         output.flush()
 
         // RFC 1929: VER(1) ULEN UNAME PLEN PASSWD
-        val authHeader = readFully(input, 2) ?: return false
+        val authHeader = readFully(input, 2, client, deadlineMs) ?: return false
         if ((authHeader[0].toInt() and 0xFF) != 0x01) return false
         val userLen = authHeader[1].toInt() and 0xFF
-        val user = readFully(input, userLen) ?: return false
-        val passLenByte = readFully(input, 1) ?: return false
-        val pass = readFully(input, passLenByte[0].toInt() and 0xFF) ?: return false
+        val user = readFully(input, userLen, client, deadlineMs) ?: return false
+        val passLenByte = readFully(input, 1, client, deadlineMs) ?: return false
+        val pass = readFully(input, passLenByte[0].toInt() and 0xFF, client, deadlineMs) ?: return false
         val ok = String(user, Charsets.US_ASCII) == credentials.username &&
             String(pass, Charsets.US_ASCII) == credentials.password
         output.write(byteArrayOf(0x01, if (ok) 0x00 else 0x01))
@@ -406,12 +434,20 @@ class SocksServer(
         return ok
     }
 
-    private fun readRequest(input: InputStream, output: OutputStream): SocksProtocol.Request? {
+    private fun readRequest(
+        input: InputStream,
+        output: OutputStream,
+        client: Socket,
+        deadlineMs: Long,
+    ): SocksProtocol.Request? {
         // Read byte-at-a-time (header is at most ~262 bytes) so we never
         // consume payload bytes the client pipelined after the header.
         val buffer = ByteArray(MAX_REQUEST_HEADER)
         var length = 0
         while (length < buffer.size) {
+            val remaining = deadlineMs - System.currentTimeMillis()
+            if (remaining <= 0) return null
+            runCatching { client.soTimeout = remaining.toInt().coerceAtLeast(1) }
             val b = input.read()
             if (b < 0) return null
             buffer[length++] = b.toByte()
@@ -440,6 +476,46 @@ class SocksServer(
             FilterStats.tcpBlocked(request.host)
             sendReply(output, SocksProtocol.REP_NOT_ALLOWED, null, 0)
             return false
+        }
+
+        if (request.port == 53) {
+            // DNS-over-TCP is answered here, before any upstream
+            // connect: the advertised fake resolver is unroutable, so
+            // connecting first (the old path) always failed or hung.
+            // Every frame is filtered; none is relayed unchecked.
+            sendReply(
+                output, SocksProtocol.REP_SUCCESS,
+                InetAddress.getByName("127.0.0.1"), 53,
+            )
+            runCatching { client.soTimeout = HANDSHAKE_TIMEOUT_MS }
+            while (true) {
+                val frame = readDnsTcpFrame(input) ?: return false
+                val payload = frame.copyOfRange(2, frame.size)
+                val query = Dns.parseQuery(payload) ?: return false
+                val response = when {
+                    blocklist.isBlocked(query.qname) -> {
+                        FilterStats.dnsBlocked(query.qname)
+                        Dns.buildNxDomain(payload)
+                    }
+                    query.qtype == Dns.QTYPE_AAAA ||
+                        query.qtype == Dns.QTYPE_HTTPS ||
+                        query.qtype == Dns.QTYPE_SVCB -> {
+                        FilterStats.dnsAllowed()
+                        Dns.buildNoData(payload)
+                    }
+                    else -> {
+                        FilterStats.dnsAllowed()
+                        resolveDns(payload, query)
+                    }
+                } ?: return false
+                output.write(
+                    byteArrayOf(
+                        (response.size ushr 8).toByte(), response.size.toByte(),
+                    ),
+                )
+                output.write(response)
+                output.flush()
+            }
         }
 
         val addresses = try {
@@ -486,29 +562,6 @@ class SocksServer(
         try {
             sendReply(output, SocksProtocol.REP_SUCCESS, upstream.localAddress, upstream.localPort)
 
-            if (request.port == 53) {
-                // DNS-over-TCP must not bypass the blocklist.
-                val frame = readDnsTcpFrame(input) ?: return false
-                val query = Dns.parseQuery(frame.copyOfRange(2, frame.size))
-                if (query == null) {
-                    // Unparseable port-53 payload is never forwarded:
-                    // it cannot be checked against the blocklist.
-                    return false
-                }
-                if (blocklist.isBlocked(query.qname)) {
-                    FilterStats.dnsBlocked(query.qname)
-                    val nx = Dns.buildNxDomain(frame.copyOfRange(2, frame.size))
-                    if (nx != null) {
-                        output.write(byteArrayOf((nx.size ushr 8).toByte(), nx.size.toByte()))
-                        output.write(nx)
-                        output.flush()
-                    }
-                    return false
-                }
-                FilterStats.tcpAllowed()
-                handedOff = relayPlain(clientChannel, input, upstreamChannel, frame, request)
-                return handedOff
-            }
             if (request.port != 443) {
                 FilterStats.tcpAllowed()
                 handedOff = relayPlain(clientChannel, input, upstreamChannel, ByteArray(0), request)
@@ -927,8 +980,15 @@ class SocksServer(
             // Only the locked sender refreshes the idle timer, so a
             // stray local sender cannot keep the association alive.
             val sender = clientAddress to clientPort
-            if (lockedSender == null) lockedSender = sender
-            else if (lockedSender != sender) continue
+            if (lockedSender == null) {
+                // Only a well-formed SOCKS UDP datagram may claim the
+                // association; stray local junk cannot lock it first.
+                val probe = packet.data.copyOf(packet.length)
+                if (SocksProtocol.parseUdpHeader(probe, probe.size)
+                    !is SocksProtocol.ParseResult.Ok
+                ) continue
+                lockedSender = sender
+            } else if (lockedSender != sender) continue
             lastActivityMs = System.currentTimeMillis()
             val data = packet.data.copyOf(packet.length)
             try {
@@ -983,11 +1043,14 @@ class SocksServer(
                 return
             }
             FilterStats.dnsAllowed()
-            forwardDns(relaySocket, clientAddress, clientPort, request, payload)
+            val response = resolveDns(payload, query)
+            if (response != null) {
+                sendUdpReply(relaySocket, clientAddress, clientPort, request, response)
+            }
             return
         }
 
-        if (request.port == 443 && blockQuic()) {
+        if (request.port == 443 && blockQuic() && !isNeverInspectQuic(request)) {
             FilterStats.quicBlocked()
             return
         }
@@ -1090,27 +1153,87 @@ class SocksServer(
 
 
     /**
-     * Forwards one DNS query to the current upstream resolvers with a short
-     * timeout and fallback. A dead resolver (stale after a network switch,
-     * router DNS unreachable on mobile data) must not blackhole every
-     * lookup: try the network resolver, then public fallbacks.
+     * Resolves one allowed DNS query. Policy: the network's own
+     * resolvers first (raced, RCODE/TC-aware); public fallbacks are
+     * contacted only when the network provides none or all of them
+     * fail — never in parallel with every query. Answers are cached
+     * briefly (bounded, in-memory) and A records feed the QUIC
+     * never-inspect map. Repeated failure invalidates the owner's
+     * resolver cache so a stale network self-heals.
      */
-    private fun forwardDns(
-        relaySocket: DatagramSocket,
-        clientAddress: InetAddress,
-        clientPort: Int,
-        request: SocksProtocol.Request,
-        payload: ByteArray,
-    ) {
-        val startedMs = System.currentTimeMillis()
-        val servers = runCatching { upstreamDnsServers() }.getOrDefault(emptyList())
+    private fun resolveDns(payload: ByteArray, query: Dns.Query): ByteArray? {
+        val cacheKey = "${query.qname}/${query.qtype}/${query.qclass}"
+        val now = System.currentTimeMillis()
+        dnsCache[cacheKey]?.let { entry ->
+            if (entry.expiryMs > now) {
+                val copy = entry.response.copyOf()
+                copy[0] = payload[0]; copy[1] = payload[1]
+                return copy
+            }
+            dnsCache.remove(cacheKey, entry)
+        }
+        val startedMs = now
+        val networkServers = runCatching { upstreamDnsServers() }
+            .getOrDefault(emptyList())
             .filter { it.address.size == 4 }
             .distinctBy { it.hostAddress }
             .sortedByDescending { it.hostAddress == lastGoodDnsServer }
-        // Race all resolvers in parallel (v0.6.9): serial tries meant a
-        // slow first resolver (457ms avg on device) taxed every query.
+        var response = raceDns(payload, networkServers)
+        if (response == null) {
+            val fallbacks = listOf("1.1.1.1", "8.8.8.8")
+                .mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
+                .filter { server ->
+                    networkServers.none { it.hostAddress == server.hostAddress }
+                }
+            if (fallbacks.isNotEmpty()) response = raceDns(payload, fallbacks)
+        }
+        if (response == null) {
+            if (dnsFailureStreak.incrementAndGet() >= 3) {
+                dnsFailureStreak.set(0)
+                lastGoodDnsServer = null
+                runCatching { onDnsResolversStale() }
+            }
+            val failures = dnsFailureLogs.incrementAndGet()
+            if (failures <= 3 || failures % 50 == 0) {
+                AppLog.log(
+                    "SocksServer",
+                    "DNS forward failed via ${networkServers.size} network " +
+                        "resolver(s) (total failures: $failures)",
+                )
+            }
+            return null
+        }
+        dnsFailureStreak.set(0)
+        FilterStats.dnsLatency(System.currentTimeMillis() - startedMs)
+        val info = Dns.responseInfo(response)
+        if (info != null && info.rcode == 0 && !info.truncated) {
+            val ttlMs = ((info.minTtlSeconds ?: 60)
+                .coerceIn(10, 300)) * 1000
+            if (dnsCache.size >= MAX_DNS_CACHE) {
+                dnsCache.keys.take(MAX_DNS_CACHE / 4)
+                    .forEach { dnsCache.remove(it) }
+            }
+            dnsCache[cacheKey] = DnsCacheEntry(response, now + ttlMs)
+            if (ipHostCache.size >= MAX_DNS_CACHE) {
+                ipHostCache.keys.take(MAX_DNS_CACHE / 4)
+                    .forEach { ipHostCache.remove(it) }
+            }
+            for (ip in info.aRecords) {
+                ipHostCache[ip] = query.qname to (now + ttlMs)
+            }
+        }
+        return response
+    }
+
+    /**
+     * Races [servers]; a SERVFAIL/REFUSED/truncated answer does not
+     * beat a slower good one — it is kept only as last resort.
+     */
+    private fun raceDns(payload: ByteArray, servers: List<InetAddress>): ByteArray? {
+        if (servers.isEmpty()) return null
         val selector = java.nio.channels.Selector.open()
         val channels = ArrayList<java.nio.channels.DatagramChannel>()
+        var fallback: ByteArray? = null
         try {
             for (server in servers) {
                 val channel = java.nio.channels.DatagramChannel.open()
@@ -1138,28 +1261,36 @@ class SocksServer(
                     val read = runCatching { channel.read(buffer) }.getOrDefault(-1)
                     if (read < 12) continue
                     val data = buffer.array().copyOf(read)
-                    // QR + ID + question echo must match the query;
-                    // a spoofed/stray datagram is ignored and we
-                    // keep waiting for the real resolver answer.
                     if (!Dns.isValidResponse(payload, data)) continue
+                    val info = Dns.responseInfo(data)
+                    val good = info != null && !info.truncated &&
+                        (info.rcode == 0 || info.rcode == 3)
+                    if (!good) {
+                        if (fallback == null) fallback = data
+                        continue
+                    }
                     lastGoodDnsServer = (key.attachment() as InetAddress).hostAddress
-                    FilterStats.dnsLatency(System.currentTimeMillis() - startedMs)
-                    sendUdpReply(relaySocket, clientAddress, clientPort, request, data)
-                    return
+                    return data
                 }
             }
         } finally {
             channels.forEach { runCatching { it.close() } }
             runCatching { selector.close() }
         }
-        val failures = dnsFailureLogs.incrementAndGet()
-        if (failures <= 3 || failures % 50 == 0) {
-            AppLog.log(
-                "SocksServer",
-                "DNS forward failed via ${servers.size} resolver(s) " +
-                    "(total failures: $failures)",
-            )
+        return fallback
+    }
+
+    /** QUIC stays blocked except to never-inspect service hosts. */
+    private fun isNeverInspectQuic(request: SocksProtocol.Request): Boolean {
+        if (request.isDomain) {
+            return PushAllowlist.isNeverInspectHost(request.host)
         }
+        val mapped = ipHostCache[request.host] ?: return false
+        if (mapped.second <= System.currentTimeMillis()) {
+            ipHostCache.remove(request.host, mapped)
+            return false
+        }
+        return PushAllowlist.isNeverInspectHost(mapped.first)
     }
 
     /** First IPv4 address for [host], or null (IPv6-only / unresolvable). */
@@ -1192,11 +1323,25 @@ class SocksServer(
         output.flush()
     }
 
-    private fun readFully(input: InputStream, count: Int): ByteArray? {
+    private fun readFully(
+        input: InputStream,
+        count: Int,
+        client: Socket? = null,
+        deadlineMs: Long = 0,
+    ): ByteArray? {
         if (count == 0) return ByteArray(0)
         val buffer = ByteArray(count)
         var offset = 0
         while (offset < count) {
+            if (deadlineMs > 0) {
+                val remaining = deadlineMs - System.currentTimeMillis()
+                if (remaining <= 0) return null
+                if (client != null) {
+                    runCatching {
+                        client.soTimeout = remaining.toInt().coerceAtLeast(1)
+                    }
+                }
+            }
             val read = input.read(buffer, offset, count - offset)
             if (read < 0) return null
             offset += read
@@ -1260,6 +1405,7 @@ class SocksServer(
         private const val SNI_PEEK_TIMEOUT_MS = 1_000
         private const val SNI_TOTAL_TIMEOUT_MS = 3_000L
         private const val DNS_TIMEOUT_MS = 2_000
+        private const val MAX_DNS_CACHE = 1024
         private const val LONG_CONNECTION_MS = 120_000L
         private const val UDP_SESSION_IDLE_MS = 600_000L
         private const val UDP_SESSION_SWEEP_MS = 10_000

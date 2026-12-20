@@ -30,16 +30,16 @@ class HtmlInjectTest {
     }
 
     @Test
-    fun `accept encoding rewritten to identity only`() {
+    fun `accept encoding rewritten to gzip or identity`() {
         val head = "GET /v/x HTTP/1.1\r\nHost: video-host.example\r\n" +
             "Accept-Encoding: gzip, deflate, br\r\nAccept: text/html\r\n\r\n"
         val out = String(
-            HtmlInject.identityEncoding(head.toByteArray(Charsets.ISO_8859_1)),
+            HtmlInject.injectableEncoding(head.toByteArray(Charsets.ISO_8859_1)),
             Charsets.ISO_8859_1,
         )
-        assertTrue(out.contains("Accept-Encoding: identity"))
+        assertTrue(out.contains("Accept-Encoding: gzip, identity"))
         assertTrue(out.contains("Host: video-host.example"))
-        assertFalse(out.contains("gzip"))
+        assertFalse(out.contains("br"))
     }
 
     @Test
@@ -96,5 +96,17 @@ class HtmlInjectTest {
         )
         assertTrue(tagged.contains("<script nonce=\"deadbeef\">guard()"))
         assertTrue(tagged.contains("<style nonce=\"deadbeef\">.x{}"))
+    }
+
+    @Test
+    fun `gzip body decodes within cap and rejects oversize`() {
+        val plain = "<html><head></head><body>hello</body></html>"
+            .toByteArray(Charsets.ISO_8859_1)
+        val sink = java.io.ByteArrayOutputStream()
+        java.util.zip.GZIPOutputStream(sink).use { it.write(plain) }
+        val decoded = HtmlInject.decodeBody(sink.toByteArray(), "gzip", 1024)!!
+        assertEquals(plain.toList(), decoded.toList())
+        assertNull(HtmlInject.decodeBody(sink.toByteArray(), "gzip", 4))
+        assertNull(HtmlInject.decodeBody(plain, "br", 1024))
     }
 }

@@ -30,6 +30,25 @@ object AppBypass {
 
     private const val KEY_EXCLUDED_PACKAGES = "excluded_packages"
 
+    /**
+     * Core service packages with no launcher entry. They are declared
+     * in the manifest <queries> so they can be listed/excluded without
+     * QUERY_ALL_PACKAGES; absent ones are skipped.
+     */
+    val SERVICE_PACKAGES = listOf(
+        "com.google.android.gms",
+        "com.google.android.gsf",
+        "com.android.vending",
+        "com.google.android.youtube",
+        "com.google.android.apps.photos",
+        "com.google.android.gm",
+        "com.google.android.apps.docs",
+        "com.google.android.apps.maps",
+        "com.google.android.calendar",
+        "com.google.android.contacts",
+        "com.google.android.apps.tachyon",
+    )
+
     /** Pure: drop selections that are no longer installed (or are us). */
     fun prune(
         selected: Set<String>,
@@ -99,6 +118,16 @@ object AppBypass {
             if (pkg == context.packageName || pkg in apps) continue
             val label = info.loadLabel(pm).toString().ifBlank { pkg }
             apps[pkg] = BypassApp(pkg, label)
+        }
+        for (pkg in SERVICE_PACKAGES) {
+            if (pkg == context.packageName || pkg in apps) continue
+            runCatching {
+                val info = pm.getApplicationInfo(pkg, 0)
+                apps[pkg] = BypassApp(
+                    pkg,
+                    pm.getApplicationLabel(info).toString().ifBlank { pkg },
+                )
+            }
         }
         return apps.values.sortedWith(
             compareByDescending<BypassApp> { it.packageName in excluded }

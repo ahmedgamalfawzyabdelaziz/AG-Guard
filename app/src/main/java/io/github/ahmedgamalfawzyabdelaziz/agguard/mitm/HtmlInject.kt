@@ -23,21 +23,45 @@ internal object HtmlInject {
             .replace("<style>", "<style nonce=\"$nonce\">")
 
     /**
-     * Rewrites Accept-Encoding to identity so the HTML arrives
-     * uncompressed and injectable. Only the header line changes;
-     * everything else is byte-identical.
+     * Rewrites Accept-Encoding to gzip/identity: HTML stays compressed
+     * on the wire (identity-only documents were a real speed cost) and
+     * [decodeBody] makes it injectable locally. Brotli/zstd are dropped
+     * because we cannot decode them.
      */
-    fun identityEncoding(rawHead: ByteArray): ByteArray {
+    fun injectableEncoding(rawHead: ByteArray): ByteArray {
         val text = String(rawHead, Charsets.ISO_8859_1)
         val lines = text.split("\r\n")
         val out = lines.map { line ->
             if (line.startsWith("accept-encoding:", ignoreCase = true)) {
-                "Accept-Encoding: identity"
+                "Accept-Encoding: gzip, identity"
             } else {
                 line
             }
         }
         return out.joinToString("\r\n").toByteArray(Charsets.ISO_8859_1)
+    }
+
+    /** Decodes identity/gzip bodies up to [maxBytes]; null otherwise. */
+    fun decodeBody(body: ByteArray, encoding: String?, maxBytes: Int): ByteArray? {
+        return when (encoding?.lowercase()) {
+            null, "identity" -> body.takeIf { it.size <= maxBytes }
+            "gzip" -> runCatching {
+                val out = java.io.ByteArrayOutputStream()
+                java.util.zip.GZIPInputStream(
+                    java.io.ByteArrayInputStream(body),
+                ).use { input ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (out.size() + read > maxBytes) return null
+                        out.write(buffer, 0, read)
+                    }
+                }
+                out.toByteArray()
+            }.getOrNull()
+            else -> null
+        }
     }
 
     /**

@@ -563,7 +563,7 @@ try{apply(rules[k]);}catch(e){}}
  * blocked even on a trusted click. Same-origin navigation untouched.
  */
 object PopupGuard {
-    const val VERSION = 7
+    const val VERSION = 8
 
     // v2 (v0.7.0): v1 only blocked cross-origin window.open(url), so
     // popunder-library-style popunders still opened a tab via window.open() /
@@ -818,7 +818,7 @@ document.addEventListener('load',function(e){
 if(e.target&&e.target.tagName==='IFRAME')patchFrame(e.target);},true);
 try{new MutationObserver(scanFrames).observe(document.documentElement,
 {childList:true,subtree:true});}catch(e){}
-setInterval(function(){scanFrames();sweepLayers();},1000);
+setInterval(function(){scanFrames();sweepLayers();},5000);
 """ + "}catch(e){}})();</script>"
 }
 

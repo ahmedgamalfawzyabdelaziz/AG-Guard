@@ -94,6 +94,30 @@ class AdBlockVpnService : VpnService() {
         }
     }
 
+    // Native tunnel health: stats must stay readable while we claim
+    // to filter. Handler only, no wakelock; runs when device is awake.
+    private var hevHealthFailures = 0
+    private val hevHealthCheck = object : Runnable {
+        override fun run() {
+            if (tunInterface == null) return
+            val stats = runCatching { tproxy?.TProxyGetStats() }.getOrNull()
+            if (stats == null) {
+                if (++hevHealthFailures >= 2) {
+                    AppLog.log(TAG, "Native tunnel unhealthy; restarting filtering")
+                    hevHealthFailures = 0
+                    control {
+                        stopFiltering(final = false)
+                        startFiltering(preserveSession = true)
+                    }
+                    return
+                }
+            } else {
+                hevHealthFailures = 0
+            }
+            listUpdateHandler.postDelayed(this, HEV_HEALTH_MS)
+        }
+    }
+
     private fun scheduleListUpdateCheck() {
         listUpdateHandler.removeCallbacks(listUpdateCheck)
         listUpdateHandler.postDelayed(
@@ -181,6 +205,8 @@ class AdBlockVpnService : VpnService() {
             val blocklist = FilterLists.ensureLoaded(applicationContext)
             FilterLists.updateIfStale(applicationContext)
             scheduleListUpdateCheck()
+            listUpdateHandler.removeCallbacks(hevHealthCheck)
+            listUpdateHandler.postDelayed(hevHealthCheck, HEV_HEALTH_MS)
 
             // Phase 2 HTTPS inspection. The CA is generated from the UI
             // setup flow (CaManager.ensureCa), never silently here; MITM
@@ -223,6 +249,9 @@ class AdBlockVpnService : VpnService() {
                     io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppSettings
                         .isBlockPopupsEnabled(this)
                 },
+                loadBypassSnapshot = { loadBypassSnapshot() },
+                saveBypassSnapshot = { saveBypassSnapshot(it) },
+                onDnsResolversStale = { cachedDnsServers = null },
             )
             server.start()
             socksServer = server
@@ -256,12 +285,8 @@ class AdBlockVpnService : VpnService() {
                 // Note: hev start returns normally after spawning its own
                 // thread (proven by the emulator gate), so only an actual
                 // exception counts as tunnel death.
-                if (failure != null && tunInterface != null &&
-                    System.currentTimeMillis() - tunnelStartedAt < 10_000
-                ) {
-                    FilterStats.onError(
-                        "خطأ في محرك النفق: ${failure?.message ?: "توقف مبكرًا"}",
-                    )
+                if (failure != null && tunInterface != null) {
+                    FilterStats.onError("خطأ في محرك النفق")
                     control { stopFiltering(); stopSelf() }
                 }
             }, "agguard-hev-tunnel").apply { isDaemon = true; start() }
@@ -328,6 +353,7 @@ class AdBlockVpnService : VpnService() {
         socksServer = null
         if (final) {
             listUpdateHandler.removeCallbacks(listUpdateCheck)
+            listUpdateHandler.removeCallbacks(hevHealthCheck)
             FilterStats.onStopped()
             stopForeground(STOP_FOREGROUND_REMOVE)
         }
@@ -349,7 +375,15 @@ class AdBlockVpnService : VpnService() {
         // underlying network on the builder (not only after
         // establish) makes the very first capabilities correct.
         if (android.os.Build.VERSION.SDK_INT >= 29) {
-            builder.setMetered(false)
+            val caps = underlyingNetwork?.let { network ->
+                getSystemService(ConnectivityManager::class.java)
+                    ?.getNetworkCapabilities(network)
+            }
+            builder.setMetered(
+                caps?.hasCapability(
+                    NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
+                ) != true,
+            )
         }
         underlyingNetwork?.let { builder.setUnderlyingNetworks(arrayOf(it)) }
         // Our own outbound sockets and DNS resolution must not enter the TUN.
@@ -423,10 +457,9 @@ class AdBlockVpnService : VpnService() {
                 caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
             val metered =
                 caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) != true
-            val dns = connectivity?.getLinkProperties(network)?.dnsServers
-                ?.filter { it.address.size == 4 }
-                ?.joinToString(",") { it.hostAddress ?: "?" }
-            "type=$type validated=$validated metered=$metered dns=[$dns]"
+            val dnsCount = connectivity?.getLinkProperties(network)
+                ?.dnsServers?.count { it.address.size == 4 } ?: 0
+            "type=$type validated=$validated metered=$metered dnsCount=$dnsCount"
         } catch (_: Exception) {
             "unknown"
         }
@@ -516,15 +549,17 @@ class AdBlockVpnService : VpnService() {
               log-file: '${AppLog.hevLogPath() ?: "stderr"}'
               log-level: warn
         """.trimIndent()
+        runCatching { File(filesDir, "hev.log").writeText("") }
         val file = File(filesDir, "hev-socks5-tunnel.yml")
         file.writeText(config)
         return file
     }
 
     /**
-     * Resolvers for allowed DNS queries, evaluated per query: the current
-     * underlying network's own IPv4 DNS servers first (respects the user's
-     * network), then public fallbacks. A stale resolver after a Wi-Fi <->
+     * Resolvers for allowed DNS queries, evaluated per query: only the
+     * current underlying network's own IPv4 DNS servers (respects the
+     * user's network; public fallback is a last resort in SocksServer).
+     * A stale resolver after a Wi-Fi <->
      * mobile switch blackholed all DNS in v0.2.6; fallbacks + cache
      * invalidation on every network change fix that without per-query IPC.
      */
@@ -541,10 +576,27 @@ class AdBlockVpnService : VpnService() {
         } catch (e: Exception) {
             Log.w(TAG, "Could not read system DNS servers", e)
         }
-        servers += InetAddress.getByName("1.1.1.1")
-        servers += InetAddress.getByName("8.8.8.8")
+        // Public fallbacks are SocksServer's last resort only, never
+        // raced in parallel with the network resolver on every query.
         return servers.distinctBy { it.hostAddress }
             .also { cachedDnsServers = it }
+    }
+
+    /** Hashed inspection-bypass entries (no hostnames stored). */
+    private fun loadBypassSnapshot(): Map<String, Long> {
+        val raw = getSharedPreferences(BYPASS_PREFS, Context.MODE_PRIVATE)
+            .getString("entries", "") ?: ""
+        return raw.lineSequence().mapNotNull { line ->
+            val parts = line.split(' ')
+            val expiry = parts.getOrNull(1)?.toLongOrNull()
+            if (parts.size == 2 && expiry != null) parts[0] to expiry else null
+        }.toMap()
+    }
+
+    private fun saveBypassSnapshot(entries: Map<String, Long>) {
+        val raw = entries.entries.joinToString("\n") { "${it.key} ${it.value}" }
+        getSharedPreferences(BYPASS_PREFS, Context.MODE_PRIVATE)
+            .edit().putString("entries", raw).apply()
     }
 
     private fun startForegroundWithNotification() {
@@ -585,6 +637,8 @@ class AdBlockVpnService : VpnService() {
 
     companion object {
         private const val TAG = "AdBlockVpnService"
+        private const val BYPASS_PREFS = "agguard_bypass"
+        private const val HEV_HEALTH_MS = 5L * 60 * 1000
         private const val CHANNEL_ID = "vpn_filtering"
         private const val NOTIFICATION_ID = 1001
         // 198.18.0.0/15 is the RFC 2544 benchmarking range: not routed on the

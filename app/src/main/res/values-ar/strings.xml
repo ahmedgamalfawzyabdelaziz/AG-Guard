@@ -166,7 +166,7 @@
     <string name="settings_cat_family">حماية الأسرة</string>
     <string name="settings_adult_title">حجب المواقع الإباحية</string>
     <string name="settings_adult_note">الصفحات المفتوحة أو المحفوظة في ذاكرة المتصفح قبل تفعيل الحجب تحتاج تحديث الصفحة عشان تتفحص. ولو صفحة ما فيهاش أي إشارة تصنيف، استخدم زر «حجب هذه الصفحة» مرة واحدة وهتفضل محجوبة.</string>
-    <string name="settings_dns_note">ملحوظة: Private DNS في أندرويد وSecure DNS داخل المتصفح يتجاوزان حجب DNS، لكن قواعد SNI وHTTPS تظل تعمل. ولو الشبكة بلا محلّل DNS، يستخدم AG-Guard الاحتياطي 1.1.1.1 و8.8.8.8.</string>
+    <string name="settings_dns_note">ملحوظة: Private DNS في أندرويد وSecure DNS داخل المتصفح يتجاوزان حجب DNS، لكن قواعد SNI وHTTPS تظل تعمل. والمحلّلات العامة (1.1.1.1 / 8.8.8.8) تُستخدم فقط لو الشبكة بلا محلّل أو فشلت كلها. التطبيق IPv4-only؛ حركة IPv6 قد تتجاوز الفلترة على الشبكات الداعمة لها.</string>
     <string name="settings_lists_updating_hint">جارٍ تنزيل القوائم المفعّلة وتطبيقها…</string>
     <string name="settings_lists_updated">تم تحديث قوائم الحجب</string>
     <string name="settings_lists_update_failed">تعذّر تحديث القوائم؛ تحقق من الاتصال وحاول مجددًا</string>
@@ -273,7 +273,7 @@
     <string name="selftest_dns_ok">DNS الخاص مش بيعدي حجب DNS</string>
     <string name="selftest_dns_bad">DNS الخاص مفعّل وممكن يعدي حجب DNS — خلّيه تلقائي/مقفول من إعدادات أندرويد</string>
     <string name="selftest_ipv6_ok">مفيش عنوان IPv6 عام على الشبكة دي</string>
-    <string name="selftest_ipv6_bad">الشبكة فيها IPv6؛ AG-Guard يعمل بـIPv4 فقط ويكتم إجابات IPv6، لكن تأكد إن التطبيقات شغالة</string>
+    <string name="selftest_ipv6_bad">الشبكة فيها IPv6؛ AG-Guard يعمل بـIPv4 فقط، فحركة IPv6 قد تتجاوز الفلترة بالكامل</string>
     <string name="selftest_quic_ok">حجب QUIC شغال (يجبر المتصفح على TCP قابل للفحص)</string>
     <string name="selftest_quic_bad">حجب QUIC مقفول — المتصفحات ممكن تعدي الفحص</string>
     <string name="selftest_https_ok">فحص HTTPS مفعّل</string>

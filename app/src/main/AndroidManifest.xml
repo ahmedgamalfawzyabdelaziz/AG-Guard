@@ -27,6 +27,17 @@
          install deep-link chain look unresolvable on HyperOS. -->
     <queries>
         <package android:name="com.android.settings" />
+        <package android:name="com.google.android.gms" />
+        <package android:name="com.google.android.gsf" />
+        <package android:name="com.android.vending" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.google.android.apps.photos" />
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.google.android.apps.docs" />
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.google.android.calendar" />
+        <package android:name="com.google.android.contacts" />
+        <package android:name="com.google.android.apps.tachyon" />
         <intent>
             <action android:name="android.settings.SETTINGS" />
         </intent>

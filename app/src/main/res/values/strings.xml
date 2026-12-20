@@ -157,7 +157,7 @@
     <string name="settings_cat_family">Family safety</string>
     <string name="settings_adult_title">Block adult sites</string>
     <string name="settings_adult_note">Pages already open or cached before switching this on need a reload to be checked. On a page with no adult signals, use the in-page “Block this page” button once and it stays blocked.</string>
-    <string name="settings_dns_note">Note: Android Private DNS (DoT) and in-browser Secure DNS (DoH) bypass DNS filtering; SNI/HTTPS rules still apply. If the network provides no resolver, AG-Guard falls back to 1.1.1.1 and 8.8.8.8.</string>
+    <string name="settings_dns_note">Note: Android Private DNS (DoT) and in-browser Secure DNS (DoH) bypass DNS filtering; SNI/HTTPS rules still apply. Public resolvers (1.1.1.1 / 8.8.8.8) are used only if the network provides none or all fail. AG-Guard is IPv4-only; IPv6 traffic may bypass filtering on dual-stack networks.</string>
     <string name="settings_lists_updating_hint">Downloading and applying the enabled lists…</string>
     <string name="settings_lists_updated">Filter lists updated</string>
     <string name="settings_lists_update_failed">List update failed; check your connection and try again</string>
@@ -264,7 +264,7 @@
     <string name="selftest_dns_ok">Private DNS is not bypassing DNS filtering</string>
     <string name="selftest_dns_bad">Private DNS is active and can bypass DNS filtering — set it to Automatic/Off in Android settings</string>
     <string name="selftest_ipv6_ok">No global IPv6 address on this network</string>
-    <string name="selftest_ipv6_bad">This network has IPv6; AG-Guard is IPv4-only and suppresses IPv6 DNS answers, but check apps still work</string>
+    <string name="selftest_ipv6_bad">This network has IPv6; AG-Guard is IPv4-only, so IPv6 traffic may bypass filtering entirely</string>
     <string name="selftest_quic_ok">QUIC blocking is on (forces inspectable TCP)</string>
     <string name="selftest_quic_bad">QUIC blocking is off — browsers may bypass inspection</string>
     <string name="selftest_https_ok">HTTPS inspection is active</string>

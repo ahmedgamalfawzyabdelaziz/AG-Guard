@@ -116,4 +116,32 @@ class DnsTest {
         // Truncated / garbage.
         assertFalse(Dns.isValidResponse(query, byteArrayOf(1, 2, 3)))
     }
+
+    @Test
+    fun `response info reads rcode tc ttl and a records`() {
+        val query = buildQuery("example.com")
+        val q = Dns.parseQuery(query)!!
+        val out = ByteArrayOutputStream()
+        out.write(query.copyOf(q.questionEnd))
+        // Patch header: QR+RD+RA, ANCOUNT=1.
+        val bytes = out.toByteArray()
+        bytes[2] = 0x81.toByte(); bytes[3] = 0x80.toByte()
+        bytes[6] = 0; bytes[7] = 1
+        val answer = ByteArrayOutputStream()
+        answer.write(bytes)
+        answer.write(0xC0); answer.write(0x0C) // name pointer
+        answer.write(0); answer.write(1) // A
+        answer.write(0); answer.write(1) // IN
+        answer.write(0); answer.write(0); answer.write(0); answer.write(120)
+        answer.write(0); answer.write(4)
+        answer.write(byteArrayOf(192.toByte(), 0, 2, 7))
+        val info = Dns.responseInfo(answer.toByteArray())!!
+        assertEquals(0, info.rcode)
+        assertFalse(info.truncated)
+        assertEquals(120L, info.minTtlSeconds)
+        assertEquals(listOf("192.0.2.7"), info.aRecords)
+        val servfail = answer.toByteArray()
+        servfail[3] = 0x82.toByte()
+        assertEquals(2, Dns.responseInfo(servfail)!!.rcode)
+    }
 }

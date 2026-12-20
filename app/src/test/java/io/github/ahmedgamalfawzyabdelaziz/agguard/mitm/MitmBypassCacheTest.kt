@@ -64,4 +64,18 @@ class MitmBypassCacheTest {
         assertTrue(cache.shouldBypass("one.github.io"))
         assertFalse(cache.shouldBypass("four.github.io"))
     }
+
+    @Test
+    fun snapshotRestoresWithoutHostnames() {
+        val cache = MitmBypassCache()
+        cache.recordFailure("api.example.com")
+        val snapshot = cache.snapshot()
+        assertTrue(snapshot.keys.none { "example" in it })
+        val restored = MitmBypassCache()
+        restored.restore(snapshot)
+        assertTrue(restored.shouldBypass("api.example.com"))
+        assertFalse(restored.shouldBypass("other.example.com"))
+        restored.restore(mapOf("not-a-hash" to Long.MAX_VALUE))
+        assertFalse(restored.shouldBypass("not-a-hash.example.com"))
+    }
 }
