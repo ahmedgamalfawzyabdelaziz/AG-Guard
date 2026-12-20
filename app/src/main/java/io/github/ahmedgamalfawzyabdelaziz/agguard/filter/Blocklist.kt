@@ -327,6 +327,11 @@ object PushAllowlist {
         "mail.google.com", "imap.gmail.com", "smtp.gmail.com",
         "clients2.google.com", "clients6.google.com",
         "accounts.google.com", "mail-attachment.googleusercontent.com",
+        // Photo service / media hosts (same failed-handshake cost in the
+        // app; its APIs are already covered by googleapis.com above).
+        "photos.google.com", "photos.fife.usercontent.google.com",
+        "lh4.googleusercontent.com", "lh5.googleusercontent.com",
+        "lh6.googleusercontent.com",
     )
 
     fun isNeverInspectHost(host: String): Boolean {

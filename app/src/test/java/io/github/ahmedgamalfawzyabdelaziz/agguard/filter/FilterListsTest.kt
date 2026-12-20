@@ -160,14 +160,25 @@ class FilterListsTest {
         assertTrue(PushAllowlist.isNeverInspectHost("mail.google.com"))
         assertTrue(PushAllowlist.isNeverInspectHost("imap.gmail.com"))
         assertTrue(PushAllowlist.isNeverInspectHost("clients6.google.com"))
+        // Photo service / media hosts skip inspection from the first
+        // connection; its APIs are covered by googleapis.com.
+        assertTrue(PushAllowlist.isNeverInspectHost("photos.google.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("upload.photos.google.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("photos.googleapis.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("photos.fife.usercontent.google.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("lh3.googleusercontent.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("lh4.googleusercontent.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("lh5.googleusercontent.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("lh6.googleusercontent.com"))
         assertFalse(PushAllowlist.isNeverInspectHost("ads.google.com"))
         assertFalse(PushAllowlist.isNeverInspectHost("google.com"))
         assertFalse(PushAllowlist.isNeverInspectHost("gmail.com"))
         val hostileService = Blocklist.merge(
-            listOf(Blocklist.parse(listOf("||play.google.com^"))),
+            listOf(Blocklist.parse(listOf("||play.google.com^", "||photos.google.com^"))),
             PushAllowlist.DOMAINS,
         )
         assertTrue(hostileService.isBlocked("play.google.com"))
+        assertTrue(hostileService.isBlocked("photos.google.com"))
     }
 
     @Test
