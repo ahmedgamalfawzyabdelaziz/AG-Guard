@@ -284,7 +284,7 @@ class MitmEngineTest {
     }
 
     @Test
-    fun `upstream TLS failure falls back to plain and bypasses host`() {
+    fun `upstream TLS failure falls back to plain without bypassing host`() {
         val upstreamServer = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
         val upstreamThread = thread(isDaemon = true) {
             // Accept then immediately close: upstream handshake must fail.
@@ -308,7 +308,8 @@ class MitmEngineTest {
         )
 
         assertEquals(MitmEngine.Outcome.FALLBACK_PLAIN, outcome)
-        assertFalse(mitm.shouldInspect("example.test"))
+        // Upstream/network failure must not disable inspection.
+        assertTrue(mitm.shouldInspect("example.test"))
         assertTrue(blockedHosts.isEmpty())
         pair.close()
         upstream.close()
@@ -323,7 +324,7 @@ class MitmEngineTest {
         // Regression v0.6.6: a Chromium browser document request (Sec-Fetch-Dest,
         // br encoding) to a host with video-host-style scriptlets, upstream
         // answers chunked HTML. Injection must happen and upstream must
-        // see identity encoding.
+        // see gzip/identity encoding.
         val scriptlets = io.github.ahmedgamalfawzyabdelaziz.agguard.filter.ScriptletSet.parse(
             listOf("video-host.example#%#//scriptlet('prevent-window-open')"),
         )
@@ -401,7 +402,7 @@ class MitmEngineTest {
         assertEquals("logs=$engineLogs response=[${response.get()}]", MitmEngine.Outcome.HANDLED, outcome)
         assertTrue("response=[${response.get()}]", response.get().contains("window.open=function"))
         assertEquals(listOf(true), injected.toList())
-        assertTrue("headers=$upstreamHeaders", upstreamHeaders.any { it.equals("Accept-Encoding: identity", true) })
+        assertTrue("headers=$upstreamHeaders", upstreamHeaders.any { it.equals("Accept-Encoding: gzip, identity", true) })
         pair.close()
         upstreamServer.close()
     }
