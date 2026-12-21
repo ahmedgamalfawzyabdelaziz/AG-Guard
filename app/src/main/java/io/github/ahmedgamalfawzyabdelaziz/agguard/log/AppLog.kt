@@ -205,28 +205,50 @@ object AppLog {
         null
     }
 
-    /** Network type + DNS servers of the best non-VPN network (no SSID). */
+    /**
+     * Underlying type/meteredness vs the VPN network's reported
+     * meteredness (no SSID or addresses). A mismatch between the two
+     * is exactly the "hotspot warning on plain Wi-Fi" report: the
+     * tunnel was established on a metered network and stayed locked
+     * metered after switching. meteredSource names the mechanism
+     * (Builder.setMetered(false) = inherit from underlying).
+     */
     private fun networkSummary(context: Context): String = try {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
-        val network = connectivity?.allNetworks?.firstOrNull { candidate ->
-            val caps = connectivity.getNetworkCapabilities(candidate)
-            caps != null &&
+        val networks = connectivity?.allNetworks
+            ?.mapNotNull { network ->
+                connectivity.getNetworkCapabilities(network)?.let { network to it }
+            }
+            ?: emptyList()
+        val underlying = networks
+            .filter { (_, caps) ->
                 caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        } ?: connectivity?.activeNetwork
-        val caps = network?.let { connectivity?.getNetworkCapabilities(it) }
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            }
+            .maxByOrNull { (_, caps) ->
+                (if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) 2 else 0) +
+                    (if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) 1 else 0)
+            }
+        val underlyingCaps = underlying?.second
+        val vpnCaps = networks.firstOrNull { (_, caps) ->
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }?.second
+        val properties = underlying?.first?.let { connectivity?.getLinkProperties(it) }
         val type = when {
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "wifi"
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "mobile"
-            caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "ethernet"
+            underlyingCaps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "wifi"
+            underlyingCaps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "mobile"
+            underlyingCaps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "ethernet"
             else -> "other/none"
         }
-        val properties = network?.let { connectivity?.getLinkProperties(it) }
-        val dns = properties?.dnsServers
-            ?.joinToString(",") { it.hostAddress ?: "?" }
-        val privateDns = properties?.privateDnsServerName
-        "type=$type dnsServers=${properties?.dnsServers?.size ?: 0} privateDns=${if (privateDns != null) "on (bypasses DNS filtering)" else "off/auto"}"
+        fun metered(caps: NetworkCapabilities?): String = when {
+            caps == null -> "none"
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) -> "false"
+            else -> "true"
+        }
+        "type=$type underlyingMetered=${metered(underlyingCaps)} " +
+            "vpnMetered=${metered(vpnCaps)} meteredSource=inherited-underlying " +
+            "dnsServers=${properties?.dnsServers?.size ?: 0} " +
+            "privateDns=${if (properties?.privateDnsServerName != null) "on (bypasses DNS filtering)" else "off/auto"}"
     } catch (_: Exception) {
         "unknown"
     }

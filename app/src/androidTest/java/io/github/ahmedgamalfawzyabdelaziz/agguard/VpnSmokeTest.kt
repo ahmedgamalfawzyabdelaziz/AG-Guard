@@ -100,18 +100,32 @@ class VpnSmokeTest {
             waitForText("الحماية مفعّلة", 10_000) != null,
         )
         // The VPN network must inherit the underlying network's
-        // meteredness (emulator Wi-Fi/Ethernet is unmetered), or
-        // Play treats Wi-Fi as metered and defers downloads.
+        // meteredness in BOTH directions, or system apps treat plain
+        // Wi-Fi as a metered hotspot (tunnel established on mobile
+        // data, then switched) and defer downloads. Builder
+        // .setMetered(true) locks metered regardless of underlying;
+        // setMetered(false) is the inherit setting. The emulator
+        // underlying network is unmetered, so equality here asserts
+        // the Wi-Fi direction; the mobile direction follows from the
+        // same inheritance contract and needs a real device.
         val connectivity =
             context.getSystemService(ConnectivityManager::class.java)
-        waitUntil("VPN network unmetered like underlying", 10_000) {
-            connectivity.allNetworks.any { network ->
-                val caps = connectivity.getNetworkCapabilities(network)
-                caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
-                    caps.hasCapability(
-                        NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
-                    )
+        waitUntil("VPN meteredness matches underlying", 10_000) {
+            val allCaps = connectivity.allNetworks
+                .mapNotNull { connectivity.getNetworkCapabilities(it) }
+            val underlying = allCaps.firstOrNull { caps ->
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             }
+            val vpn = allCaps.firstOrNull { caps ->
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            }
+            underlying != null && vpn != null &&
+                underlying.hasCapability(
+                    NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
+                ) == vpn.hasCapability(
+                    NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
+                )
         }
 
         // Traffic from the shell uid goes through the VPN (only our own
@@ -264,6 +278,10 @@ class VpnSmokeTest {
             "Diagnostics .txt file should be created",
             diagnosticsFile != null && diagnosticsFile.exists() &&
                 diagnosticsFile.name.endsWith(".txt") && diagnosticsFile.length() > 0,
+        )
+        assertTrue(
+            "Diagnostics should report underlying vs VPN meteredness",
+            diagnosticsFile!!.readText().contains("meteredSource=inherited-underlying"),
         )
         assertTrue(
             "Merged blocklist should load at least the starter rules",

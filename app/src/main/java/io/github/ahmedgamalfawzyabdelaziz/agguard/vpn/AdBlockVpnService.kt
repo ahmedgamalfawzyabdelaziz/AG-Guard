@@ -369,21 +369,17 @@ class AdBlockVpnService : VpnService() {
             .addDnsServer(FAKE_DNS_V4)
             .setBlocking(false) // hev polls the TUN fd with epoll; a blocking fd stalls its event loop
         // Android treats a VPN as metered by default (target Q+), so
-        // Play and other apps deferred downloads on Wi-Fi. Inherit
-        // meteredness from the underlying network instead: Wi-Fi
-        // stays unmetered, mobile data stays metered. Setting the
-        // underlying network on the builder (not only after
-        // establish) makes the very first capabilities correct.
+        // Play and other apps deferred downloads on Wi-Fi.
+        // setMetered(false) does NOT mean "always unmetered": per the
+        // API contract it makes the VPN inherit meteredness from its
+        // underlying networks, dynamically. setMetered(true) would
+        // lock it metered regardless of the underlying network, so
+        // starting on mobile data (or before any network settled)
+        // kept Wi-Fi looking metered/hotspot after a switch.
+        // setUnderlyingNetworks (builder + callback below) is what
+        // the inheritance follows.
         if (android.os.Build.VERSION.SDK_INT >= 29) {
-            val caps = underlyingNetwork?.let { network ->
-                getSystemService(ConnectivityManager::class.java)
-                    ?.getNetworkCapabilities(network)
-            }
-            builder.setMetered(
-                caps?.hasCapability(
-                    NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
-                ) != true,
-            )
+            builder.setMetered(false)
         }
         underlyingNetwork?.let { builder.setUnderlyingNetworks(arrayOf(it)) }
         // Our own outbound sockets and DNS resolution must not enter the TUN.
