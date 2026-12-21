@@ -95,6 +95,31 @@ class AppUpdaterTest {
         assertEquals(listOf(0L to 9L), AppUpdater.segments(10, 1))
         assertEquals(3, AppUpdater.segments(3, 8).size)
     }
+    @Test fun seedSegmentsFoldsPartialPrefixIntoSegments() {
+        // A kept .part prefix must resume in parallel, not force
+        // the single-connection path.
+        val dir = java.nio.file.Files.createTempDirectory("seed").toFile()
+        try {
+            val data = ByteArray(1_000) { (it % 251).toByte() }
+            val part = java.io.File(dir, "x.part").apply {
+                writeBytes(data.copyOf(640))
+            }
+            val ranges = AppUpdater.segments(1_000, 4)
+            val files = ranges.indices.map { java.io.File(dir, "x.seg$it") }
+            // Segment 2 already further ahead: must not be rewound.
+            files[2].writeBytes(data.copyOfRange(500, 700))
+            AppUpdater.seedSegments(part, ranges, files)
+            assertEquals(250L, files[0].length())
+            assertEquals(250L, files[1].length())
+            assertEquals(200L, files[2].length())
+            assertEquals(0L, files[3].length())
+            assertTrue(files[0].readBytes().contentEquals(data.copyOfRange(0, 250)))
+            assertTrue(files[1].readBytes().contentEquals(data.copyOfRange(250, 500)))
+            assertTrue(files[2].readBytes().contentEquals(data.copyOfRange(500, 700)))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
     @Test fun sha256KnownVector() {
         assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
             AppUpdater.sha256Hex("abc".toByteArray()))

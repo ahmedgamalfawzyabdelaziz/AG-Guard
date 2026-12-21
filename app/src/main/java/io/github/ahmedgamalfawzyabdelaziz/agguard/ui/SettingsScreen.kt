@@ -114,13 +114,28 @@ fun SettingsScreen(
     lockdownEnabled: Boolean = false,
     onBypassToggle: (String, Boolean) -> Unit,
     exactAlarmsAllowed: Boolean = true,
+    // Banner taps from the root: each increment opens the update
+    // page (and shows live download progress there), from any tab
+    // and from any settings sub-page.
+    openUpdateRequest: Int = 0,
+    onOpenUpdateConsumed: () -> Unit = {},
     stats: io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats.Snapshot =
         io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats.Snapshot(),
     onBackupImported: () -> Unit = {},
 ) {
     var page by remember { mutableStateOf(SettingsPage.HOME) }
     val scrollState = rememberScrollState()
-    LaunchedEffect(page) { scrollState.scrollTo(0) }
+    LaunchedEffect(openUpdateRequest) {
+        if (openUpdateRequest > 0) {
+            page = SettingsPage.UPDATE
+            // Consume it so a later manual entry to Settings does
+            // not jump to the update page again.
+            onOpenUpdateConsumed()
+        }
+    }
+    // Keyed on the request too: tapping the banner while already on
+    // the update page scrolls back to its top instead of no-op.
+    LaunchedEffect(page, openUpdateRequest) { scrollState.scrollTo(0) }
     BackHandler(enabled = page != SettingsPage.HOME) { page = SettingsPage.HOME }
     var showRegenerateDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }

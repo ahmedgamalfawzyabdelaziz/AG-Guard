@@ -90,6 +90,11 @@ fun AgGuardRoot(
     var updateAvailable by remember {
         mutableStateOf(UpdateChecker.cachedAvailable(context))
     }
+    // Incremented by every update-banner tap. SettingsScreen watches
+    // it and opens its update page, so the banner works from every
+    // tab — including Settings itself, where merely switching to the
+    // Settings tab (the old behaviour) visibly did nothing.
+    var openUpdateRequest by remember { mutableStateOf(0) }
 
     // FilterStats updates on EVERY DNS/TCP event; collecting it raw at
     // the root recomposed the whole tree per event under load (the
@@ -529,7 +534,10 @@ fun AgGuardRoot(
                 Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 updateAvailable?.let { version ->
                     androidx.compose.material3.Surface(
-                        onClick = { tab = AppTab.SETTINGS },
+                        onClick = {
+                            tab = AppTab.SETTINGS
+                            openUpdateRequest++
+                        },
                         color = Color(0xFF123A4A),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -715,6 +723,8 @@ fun AgGuardRoot(
                                 }
                             },
                             exactAlarmsAllowed = exactAlarmsAllowed,
+                            openUpdateRequest = openUpdateRequest,
+                            onOpenUpdateConsumed = { openUpdateRequest = 0 },
                             onBackupImported = {
                                 val imported = appSettings.load()
                                 val languageChanged =

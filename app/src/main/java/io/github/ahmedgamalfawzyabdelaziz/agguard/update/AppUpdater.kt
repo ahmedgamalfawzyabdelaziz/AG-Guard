@@ -47,6 +47,7 @@ object AppUpdater {
     private const val MAX_APK_BYTES = 100L * 1024 * 1024
     private const val MAX_REDIRECTS = 5
     private const val PARALLEL_PARTS = 8
+    private const val SEGMENT_ATTEMPTS = 3
     private const val MAX_PARALLEL_BYTES = 32L * 1024 * 1024
 
     private val VERSION_PATTERN = Regex("""\d+\.\d+\.\d+""")
@@ -125,12 +126,17 @@ object AppUpdater {
      * Opens [url] following at most [MAX_REDIRECTS] validated hops.
      * Caller owns and must disconnect the returned connection.
      */
-    private fun open(url: String, rangeStart: Long = 0, rangeEnd: Long = -1): HttpURLConnection {
+    private fun open(
+        url: String,
+        rangeStart: Long = 0,
+        rangeEnd: Long = -1,
+        readTimeoutMs: Int = 60_000,
+    ): HttpURLConnection {
         check(isAllowedInitialUrl(url)) { "Update URL not allowed" }
         var current = url
         repeat(MAX_REDIRECTS + 1) { hop ->
             val conn = URL(current).openConnection() as HttpURLConnection
-            conn.connectTimeout = 15_000; conn.readTimeout = 60_000
+            conn.connectTimeout = 15_000; conn.readTimeout = readTimeoutMs
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             conn.setRequestProperty("User-Agent", "AG-Guard")
@@ -266,6 +272,44 @@ object AppUpdater {
     }
 
     /**
+     * Copies the already-downloaded prefix in [part] into the segment
+     * files it overlaps, so a partial single-connection download can
+     * still resume in parallel instead of forcing the slow path.
+     * A segment that already holds at least the seeded bytes is left
+     * alone (it may be further ahead from a parallel attempt).
+     */
+    internal fun seedSegments(
+        part: File,
+        ranges: List<Pair<Long, Long>>,
+        files: List<File>,
+    ) {
+        if (!part.isFile) return
+        val prefix = part.length()
+        if (prefix <= 0) return
+        java.io.RandomAccessFile(part, "r").use { source ->
+            ranges.forEachIndexed { i, (start, end) ->
+                val overlap = minOf(end + 1, prefix) - start
+                if (overlap <= 0) return@forEachIndexed
+                if (files[i].isFile && files[i].length() >= overlap) {
+                    return@forEachIndexed
+                }
+                source.seek(start)
+                BufferedOutputStream(FileOutputStream(files[i]), 128 * 1024)
+                    .use { output ->
+                        val buf = ByteArray(128 * 1024)
+                        var left = overlap
+                        while (left > 0) {
+                            val n = source.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
+                            if (n < 0) break
+                            output.write(buf, 0, n)
+                            left -= n
+                        }
+                    }
+            }
+        }
+    }
+
+    /**
      * Downloads the APK as parallel Range segments, each into its
      * own segment file in [dir]. A single TCP connection to the
      * release-asset host can be far slower than the device's link
@@ -273,15 +317,19 @@ object AppUpdater {
      * segments use the available bandwidth. Segment files survive
      * interruption, so a later attempt resumes every segment from
      * the bytes already on disk instead of restarting at zero.
-     * Returns the segment files in order, or null when the server
-     * does not honour Range so the caller falls back to the
-     * single-connection download (segment files are kept either
-     * way for a future parallel attempt).
+     * Each segment retries transient failures in place (resuming
+     * from its own file) instead of discarding all parallel
+     * progress into a slow single-connection restart. Returns the
+     * segment files in order, or null only when the server does
+     * not honour Range so the caller falls back to the
+     * single-connection download; transient failure after retries
+     * throws, keeping the segments for a fast parallel resume.
      */
     private fun downloadParallel(
         info: UpdateInfo,
         total: Long,
         dir: File,
+        part: File,
         isCancelled: () -> Boolean,
         onBytes: (Long) -> Unit,
     ): List<File>? {
@@ -289,6 +337,7 @@ object AppUpdater {
         val files = ranges.indices.map { i ->
             File(dir, "AG-Guard-${info.version}.apk.seg$i")
         }
+        seedSegments(part, ranges, files)
         // Bytes already on disk count toward progress immediately.
         var kept = 0L
         ranges.forEachIndexed { i, (start, end) ->
@@ -298,38 +347,74 @@ object AppUpdater {
             kept += have
         }
         onBytes(kept) // first call: kept bytes, before any new byte
+        val rangeRefused = java.util.concurrent.atomic.AtomicBoolean(false)
         val pool = Executors.newFixedThreadPool(ranges.size)
         try {
             val futures = ranges.mapIndexed { i, (start, end) ->
                 pool.submit(Callable<Boolean> {
                     val expected = end - start + 1
-                    val have = if (files[i].isFile) files[i].length() else 0L
-                    if (have == expected) return@Callable true
-                    val conn = open(info.apkUrl, start + have, end)
-                    try {
-                        if (conn.responseCode != 206) return@Callable false
-                        if (conn.contentLengthLong != expected - have) {
-                            return@Callable false
+                    repeat(SEGMENT_ATTEMPTS) { attempt ->
+                        if (isCancelled()) return@Callable false
+                        val have = if (files[i].isFile) files[i].length() else 0L
+                        if (have == expected) return@Callable true
+                        try {
+                            // Short read timeout per segment: a stalled
+                            // segment retries in seconds, not a minute.
+                            val conn = open(
+                                info.apkUrl, start + have, end,
+                                readTimeoutMs = 20_000,
+                            )
+                            try {
+                                if (conn.responseCode != 206) {
+                                    rangeRefused.set(true)
+                                    return@Callable false
+                                }
+                                if (conn.contentLengthLong != expected - have) {
+                                    throw java.io.IOException(
+                                        "Segment length mismatch",
+                                    )
+                                }
+                                conn.inputStream.use { input ->
+                                    BufferedOutputStream(
+                                        FileOutputStream(files[i], have > 0),
+                                        128 * 1024,
+                                    ).use { output ->
+                                        copyCapped(input, expected, have,
+                                            { buf, n ->
+                                                output.write(buf, 0, n)
+                                                onBytes(n.toLong())
+                                            }, { _, _ -> }, isCancelled)
+                                    }
+                                }
+                                if (files[i].length() == expected) {
+                                    return@Callable true
+                                }
+                            } finally { conn.disconnect() }
+                        } catch (e: Exception) {
+                            if (isCancelled()) return@Callable false
+                            // Transient (stall, reset, HTTP error):
+                            // resume this segment from its file.
+                            if (attempt == SEGMENT_ATTEMPTS - 1) throw e
                         }
-                        conn.inputStream.use { input ->
-                            BufferedOutputStream(
-                                FileOutputStream(files[i], have > 0),
-                                128 * 1024,
-                            ).use { output ->
-                                copyCapped(input, expected, have,
-                                    { buf, n ->
-                                        output.write(buf, 0, n)
-                                        onBytes(n.toLong())
-                                    }, { _, _ -> }, isCancelled)
-                            }
-                        }
-                        files[i].length() == expected
-                    } finally { conn.disconnect() }
+                    }
+                    files[i].length() == expected
                 })
             }
-            val done = futures.map { runCatching { it.get() }.getOrDefault(false) }
+            var failure: Exception? = null
+            val done = futures.map { future ->
+                try {
+                    future.get()
+                } catch (e: Exception) {
+                    if (failure == null) failure = e
+                    false
+                }
+            }
             check(!isCancelled()) { "Update download cancelled" }
-            return if (done.all { it }) files else null
+            if (done.all { it }) return files
+            if (rangeRefused.get()) return null
+            // Keep the segments: the next attempt resumes in
+            // parallel instead of restarting on one connection.
+            throw failure ?: IllegalStateException("Update segment failed")
         } finally { pool.shutdownNow() }
     }
 
@@ -376,20 +461,34 @@ object AppUpdater {
                 }
             }
         }
-        val startedAt = System.nanoTime()
         val sessionBytes = AtomicLong(0)
         val reportLock = Any()
         var lastReport = 0L
+        var lastReportBytes = 0L
+        var speedEma = 0L
         fun report(downloaded: Long, total: Long) = synchronized(reportLock) {
             val now = System.nanoTime()
             if (now - lastReport < 250_000_000L && downloaded != total) return@synchronized
+            // Recent-window speed (smoothed), not the session average:
+            // the average hid stalls and the probe/checksum time.
+            if (lastReport > 0L) {
+                val seconds = (now - lastReport) / 1_000_000_000.0
+                if (seconds > 0.05) {
+                    val instant =
+                        ((sessionBytes.get() - lastReportBytes) / seconds).toLong()
+                    speedEma = if (speedEma == 0L) instant
+                    else (speedEma + instant) / 2
+                }
+            }
             lastReport = now
-            val elapsed = (now - startedAt) / 1_000_000_000.0
-            val speed = if (elapsed > 0.2) (sessionBytes.get() / elapsed).toLong() else 0L
-            onProgress(downloaded, total, speed)
+            lastReportBytes = sessionBytes.get()
+            onProgress(downloaded, total, speedEma)
         }
         var downloadedParallel = false
-        if (resumeFrom == 0L) {
+        // Parallel even with a partial file: seedSegments folds the
+        // kept prefix into the segments. Gating this on resumeFrom
+        // == 0 forced every resumed download onto one connection.
+        run {
             // Probe the asset size with a 1-byte Range request; a
             // 206 reply also proves parallel segments will work.
             val probeTotal = runCatching {
@@ -404,15 +503,19 @@ object AppUpdater {
                 report(0, probeTotal)
                 // Kept segment bytes are progress, not session speed.
                 var keptBytes = -1L
-                val parts = runCatching {
-                    downloadParallel(info, probeTotal, dir, isCancelled) { n ->
-                        if (keptBytes < 0) keptBytes = n
-                        else sessionBytes.addAndGet(n)
-                        report(keptBytes + sessionBytes.get(), probeTotal)
-                    }
-                }.getOrNull()
+                // Null only when Range is refused; a transient
+                // segment failure throws and keeps its segments for
+                // a parallel resume instead of a slow restart.
+                val parts = downloadParallel(
+                    info, probeTotal, dir, part, isCancelled,
+                ) { n ->
+                    if (keptBytes < 0) keptBytes = n
+                    else sessionBytes.addAndGet(n)
+                    report(keptBytes + sessionBytes.get(), probeTotal)
+                }
                 check(!isCancelled()) { "Update download cancelled" }
                 if (parts != null) {
+                    digest.reset() // assembly hashes the whole file
                     BufferedOutputStream(FileOutputStream(part), 128 * 1024)
                         .use { output ->
                             val buf = ByteArray(128 * 1024)
@@ -431,8 +534,8 @@ object AppUpdater {
                     report(probeTotal, probeTotal)
                     downloadedParallel = true
                 } else {
-                    // Range not honoured or a segment failed: the
-                    // single-connection path below still works.
+                    // Range not honoured: the single-connection
+                    // path below still works.
                     sessionBytes.set(0)
                 }
             }
