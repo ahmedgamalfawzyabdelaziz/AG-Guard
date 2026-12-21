@@ -750,7 +750,7 @@ object FilterLists {
             adultReportedPages = (prefs(context)
                 .getStringSet("adult_reported_pages", emptySet())
                 ?: emptySet()).take(MAX_ADULT_REPORTS)
-            Blocklist.merge(parts, userAllowlist(context) + PushAllowlist.SERVICE_DOMAINS)
+            Blocklist.merge(parts, userAllowlist(context) + PushAllowlist.LIST_PROTECTED_DOMAINS)
         } catch (_: OutOfMemoryError) {
             AppLog.log(
                 "FilterLists",

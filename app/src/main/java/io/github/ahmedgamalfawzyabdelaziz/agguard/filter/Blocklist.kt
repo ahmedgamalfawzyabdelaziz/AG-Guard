@@ -318,12 +318,34 @@ class BlocklistHolder(initial: Blocklist = Blocklist.EMPTY) {
 }
 
 /**
- * Push-notification infrastructure that must NEVER be blocked or inspected,
- * regardless of filter lists (push notifications must not be delayed by filtering).
- * Merged into every snapshot as exceptions; also bypasses HTTPS inspection.
+ * Two SEPARATE, explicit host policies. They must not be conflated:
+ *
+ * 1. [LIST_PROTECTED_DOMAINS] — precise core-service hosts that a
+ *    downloaded filter list must never cut at DNS/SNI level. Merged
+ *    into every snapshot as exceptions. Blocking one of these breaks
+ *    a first-party app (store, mail, photos, sync, push), so a list
+ *    entry naming it (or a parent) loses.
+ * 2. [NEVER_INSPECT_DOMAINS] — hosts HTTPS inspection must never
+ *    touch, because the apps pin certificates / ignore user CAs and
+ *    every attempt only buys a failed handshake + retry. This list
+ *    is wider: it also covers hosts that stay fully blockable by
+ *    lists (messaging, video web/app hosts, some APIs).
+ *
+ * Both lists name PRECISE hosts, never a whole shared suffix such as
+ * googleapis.com / gstatic.com / googleusercontent.com: those
+ * suffixes also carry ad, tracking, logging and user-content hosts
+ * (see [ALWAYS_BLOCKABLE]) that must stay blockable. The only
+ * suffix-wide entries are rotating media/download CDNs whose exact
+ * hostnames cannot be enumerated (googlevideo.com, ytimg.com,
+ * ggpht.com, gvt1.com, gvt2.com — video segments, thumbnails,
+ * profile images, update downloads); blocking them breaks playback
+ * and downloads outright. Matching is exact-or-subdomain, so a
+ * look-alike ending in the same string gets nothing. Adult lists
+ * and the user's own allowlist are separate layers, unchanged.
  */
 object PushAllowlist {
-    val DOMAINS: List<String> = listOf(
+    /** Push infrastructure: never blocked, never inspected. */
+    val PUSH_DOMAINS: List<String> = listOf(
         "mtalk.google.com",
         "alt1-mtalk.google.com", "alt2-mtalk.google.com",
         "alt3-mtalk.google.com", "alt4-mtalk.google.com",
@@ -335,57 +357,108 @@ object PushAllowlist {
         "fcmregistrations.googleapis.com",
     )
 
-    fun isPushHost(host: String): Boolean {
-        val domain = Blocklist.normalize(host) ?: return false
-        return DOMAINS.any { domain == it || domain.endsWith(".$it") }
-    }
+    fun isPushHost(host: String): Boolean = matches(PUSH_DOMAINS, host)
 
     /**
-     * Hosts that must never be MITM-inspected: push infra, a major messaging service
-     * (messaging apps pin certificates and gain nothing from inspection),
-     * and Google APIs (API traffic gains nothing from inspection). These pin certificates / ignore user CAs, so every
-     * inspection attempt only bought a failed handshake + retry before
-     * the bypass cache learned the host, repeated per subdomain and
-     * every TTL expiry. googleapis.com is API traffic (speech,
-     * assistant, Play services), never web pages, so URL rules lose
-     * nothing. Core service hosts are also protected from list
-     * blocking (see SERVICE_DOMAINS); other never-inspect hosts keep
-     * DNS/SNI domain blocking.
+     * Ad / tracking / logging / user-content hosts under suffixes that
+     * also carry core services. Explicitly excluded from list
+     * protection (and from never-inspect where noted in tests) so a
+     * future widening cannot silently unblock them: filter lists keep
+     * full DNS/SNI blocking power over every host here.
      */
+    val ALWAYS_BLOCKABLE: List<String> = listOf(
+        "firebaselogging.googleapis.com",
+        "firebaselogging-pa.googleapis.com",
+        "storage.googleapis.com",
+        "youtubei.googleapis.com",
+        "play-fe.googleapis.com",
+        "googleadservices.com",
+        "googlesyndication.com",
+        "doubleclick.net",
+        "google-analytics.com",
+        "googletagmanager.com",
+    )
+
     /**
-     * Core first-party service hosts: never inspected AND protected from
-     * downloaded-list blocking. The apps ignore user CAs, so inspection
-     * only bought failed handshakes; and a list entry (or a widened
-     * modifier rule) must not silently cut store/mail/photos/maps/media
-     * service traffic. Adult lists and the user's own allowlist are
-     * separate layers and still apply as before.
+     * Precise core-service hosts protected from downloaded-list
+     * blocking. Every entry is a host a first-party app actually
+     * needs (auth, store, mail, photos, drive, sync, maps, media,
+     * static, downloads, push); anything not needed for that stays
+     * blockable. Subdomains of an entry inherit protection (e.g.
+     * upload.photos.google.com), which service hosts rely on.
      */
-    val SERVICE_DOMAINS: List<String> = DOMAINS + listOf(
-        "googleapis.com", "gstatic.com", "googleusercontent.com",
-        "googlevideo.com", "ytimg.com", "ggpht.com",
-        "gvt1.com", "gvt2.com", "dl.google.com",
+    val LIST_PROTECTED_DOMAINS: List<String> = PUSH_DOMAINS + listOf(
+        // Auth / account / sync
+        "accounts.google.com", "oauth2.googleapis.com",
+        "securetoken.googleapis.com", "identitytoolkit.googleapis.com",
+        "people.googleapis.com",
+        // Store / app APIs / updates / downloads
         "play.google.com", "android.clients.google.com",
+        "play-lh.googleusercontent.com",
+        "dl.google.com", "gvt1.com", "gvt2.com",
+        "update.googleapis.com", "safebrowsing.googleapis.com",
+        // Mail
+        "mail.google.com", "imap.gmail.com", "smtp.gmail.com",
+        "gmail.googleapis.com",
+        // Web-app API frontends (mail/drive/docs clients)
         "clients1.google.com", "clients2.google.com",
         "clients3.google.com", "clients4.google.com",
         "clients5.google.com", "clients6.google.com",
-        "accounts.google.com", "mail.google.com",
-        "imap.gmail.com", "smtp.gmail.com",
-        "photos.google.com", "photos.fife.usercontent.google.com",
+        // Photos / media
+        "photos.google.com", "photos.googleapis.com",
+        "photos.fife.usercontent.google.com",
+        "lh3.googleusercontent.com", "lh4.googleusercontent.com",
+        "lh5.googleusercontent.com", "lh6.googleusercontent.com",
+        // Drive / docs / calendar / contacts / maps / meet / notes
         "drive.google.com", "docs.google.com", "calendar.google.com",
         "contacts.google.com", "maps.google.com", "meet.google.com",
         "keep.google.com", "tasks.google.com", "gemini.google.com",
-        "www.google.com",
+        "www.googleapis.com", "drive.googleapis.com",
+        "docs.googleapis.com", "maps.googleapis.com",
+        "docs.googleusercontent.com", "drive.usercontent.google.com",
+        "mt0.google.com", "mt1.google.com",
+        "mt2.google.com", "mt3.google.com",
+        // Search / speech / static assets
+        "www.google.com", "speech.googleapis.com",
+        "ssl.gstatic.com", "www.gstatic.com", "fonts.gstatic.com",
+        "fonts.googleapis.com", "maps.gstatic.com",
+        // Rotating media CDNs (see class doc): video, thumbnails,
+        // profile images. Exact hosts rotate per session/region.
+        "googlevideo.com", "ytimg.com", "ggpht.com",
     )
 
-    private val NEVER_INSPECT = SERVICE_DOMAINS + listOf(
+    /**
+     * Hosts HTTPS inspection must never touch: every list-protected
+     * host, plus blockable-but-uninspectable hosts. Video web/app
+     * hosts stay here deliberately for speed (the app ignores user
+     * CAs; inspecting the web hosts would also slow the app path,
+     * which shares them) — domain blocking still applies to them.
+     */
+    val NEVER_INSPECT_DOMAINS: List<String> = LIST_PROTECTED_DOMAINS + listOf(
         "whatsapp.net", "whatsapp.com",
-        // Video app/web hosts pin or ignore user CAs in the app; domain
-        // blocking still applies to these (not list-protected).
         "youtube.com", "youtube-nocookie.com", "youtu.be",
+        // App/API hosts that pin or ignore user CAs but stay
+        // blockable by lists (not list-protected).
+        "youtubei.googleapis.com", "play-fe.googleapis.com",
+        "play.googleapis.com", "youtube.googleapis.com",
+        "translate.googleapis.com", "texttospeech.googleapis.com",
+        "instantmessaging.googleapis.com",
+        // Thumbnail hosts used inside apps.
+        "t0.gstatic.com", "t1.gstatic.com",
+        "t2.gstatic.com", "t3.gstatic.com",
+        "encrypted-tbn0.gstatic.com",
     )
 
-    fun isNeverInspectHost(host: String): Boolean {
+    fun isListProtectedHost(host: String): Boolean {
+        if (matches(ALWAYS_BLOCKABLE, host)) return false
+        return matches(LIST_PROTECTED_DOMAINS, host)
+    }
+
+    fun isNeverInspectHost(host: String): Boolean =
+        matches(NEVER_INSPECT_DOMAINS, host)
+
+    private fun matches(domains: List<String>, host: String): Boolean {
         val domain = Blocklist.normalize(host) ?: return false
-        return NEVER_INSPECT.any { domain == it || domain.endsWith(".$it") }
+        return domains.any { domain == it || domain.endsWith(".$it") }
     }
 }

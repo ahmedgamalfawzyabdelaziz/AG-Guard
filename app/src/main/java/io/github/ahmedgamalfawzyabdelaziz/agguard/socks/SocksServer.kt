@@ -76,6 +76,15 @@ class SocksServer(
      */
     private val upstreamDnsServers: () -> List<InetAddress>,
     private val upstreamDnsPort: Int = 53,
+    /**
+     * Public resolvers tried only when the network resolvers give no
+     * good answer (timeout, SERVFAIL, REFUSED, truncated). Injectable
+     * so tests can point them at loopback.
+     */
+    private val publicDnsServers: () -> List<InetAddress> = {
+        listOf("1.1.1.1", "8.8.8.8")
+            .mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
+    },
     /** HTTPS inspection gate, evaluated per TCP/443 connection. */
     private val inspectionActive: () -> Boolean = { false },
     /** Local CA for leaf issuance; null disables MITM for that connection. */
@@ -1178,14 +1187,24 @@ class SocksServer(
             .filter { it.address.size == 4 }
             .distinctBy { it.hostAddress }
             .sortedByDescending { it.hostAddress == lastGoodDnsServer }
-        var response = raceDns(payload, networkServers)
+        // A fast SERVFAIL/REFUSED/truncated answer from the network
+        // resolver is a failure, not an answer: try the public
+        // fallback instead of returning the error (and raceDns
+        // returns as soon as every resolver has answered, so this
+        // never waits out the full timeout for nothing). The error
+        // is returned honestly only when no fallback does better.
+        val networkRace = raceDns(payload, networkServers)
+        var response = networkRace.good
         if (response == null) {
-            val fallbacks = listOf("1.1.1.1", "8.8.8.8")
-                .mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
+            val fallbacks = runCatching { publicDnsServers() }
+                .getOrDefault(emptyList())
+                .filter { it.address.size == 4 }
+                .distinctBy { it.hostAddress }
                 .filter { server ->
                     networkServers.none { it.hostAddress == server.hostAddress }
                 }
-            if (fallbacks.isNotEmpty()) response = raceDns(payload, fallbacks)
+            val fallbackRace = raceDns(payload, fallbacks)
+            response = fallbackRace.good ?: fallbackRace.error ?: networkRace.error
         }
         if (response == null) {
             if (dnsFailureStreak.incrementAndGet() >= 3) {
@@ -1225,15 +1244,21 @@ class SocksServer(
         return response
     }
 
+    /** Outcome of one resolver race: a good answer, or the best error. */
+    private data class DnsRace(val good: ByteArray?, val error: ByteArray?)
+
     /**
      * Races [servers]; a SERVFAIL/REFUSED/truncated answer does not
-     * beat a slower good one — it is kept only as last resort.
+     * beat a slower good one — it is kept only as last resort. The
+     * race ends as soon as every resolver has answered, so a fast
+     * error from the only resolver returns immediately instead of
+     * waiting out the full timeout before the caller can fall back.
      */
-    private fun raceDns(payload: ByteArray, servers: List<InetAddress>): ByteArray? {
-        if (servers.isEmpty()) return null
+    private fun raceDns(payload: ByteArray, servers: List<InetAddress>): DnsRace {
+        if (servers.isEmpty()) return DnsRace(null, null)
         val selector = java.nio.channels.Selector.open()
         val channels = ArrayList<java.nio.channels.DatagramChannel>()
-        var fallback: ByteArray? = null
+        var error: ByteArray? = null
         try {
             for (server in servers) {
                 val channel = java.nio.channels.DatagramChannel.open()
@@ -1248,8 +1273,9 @@ class SocksServer(
                     channels += channel
                 }.onFailure { channel.close() }
             }
+            var pending = channels.size
             val deadline = System.currentTimeMillis() + DNS_TIMEOUT_MS
-            while (channels.isNotEmpty()) {
+            while (pending > 0) {
                 val remaining = deadline - System.currentTimeMillis()
                 if (remaining <= 0 || selector.select(remaining) == 0) break
                 val iterator = selector.selectedKeys().iterator()
@@ -1266,18 +1292,35 @@ class SocksServer(
                     val good = info != null && !info.truncated &&
                         (info.rcode == 0 || info.rcode == 3)
                     if (!good) {
-                        if (fallback == null) fallback = data
+                        if (error == null) error = data
+                        // This resolver has answered; once all have,
+                        // no good answer can still arrive.
+                        runCatching { key.cancel() }
+                        pending--
                         continue
                     }
                     lastGoodDnsServer = (key.attachment() as InetAddress).hostAddress
-                    return data
+                    return DnsRace(data, error)
                 }
             }
         } finally {
             channels.forEach { runCatching { it.close() } }
             runCatching { selector.close() }
         }
-        return fallback
+        return DnsRace(null, error)
+    }
+
+    /**
+     * Drops cached DNS answers, the IP->host map and the last-good
+     * resolver. The owner calls this on every underlying-network
+     * switch (Wi-Fi <-> mobile data) and link-properties change:
+     * answers and resolver choice from the old network must not
+     * slow or cut lookups on the new one.
+     */
+    fun invalidateDnsCache() {
+        dnsCache.clear()
+        ipHostCache.clear()
+        lastGoodDnsServer = null
     }
 
     /** QUIC stays blocked except to never-inspect service hosts. */

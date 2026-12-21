@@ -370,6 +370,164 @@ class SocksServerTest {
         }
     }
 
+    /** Fake resolver on [address]:[port] answering every query with [rcode]. */
+    private class FakeResolver(
+        address: String,
+        port: Int,
+        @Volatile var rcode: Int,
+    ) {
+        val socket = DatagramSocket(port, InetAddress.getByName(address))
+        val queries = java.util.concurrent.atomic.AtomicInteger(0)
+
+        init {
+            thread(isDaemon = true) {
+                val buffer = ByteArray(2048)
+                while (!socket.isClosed) {
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    try {
+                        socket.receive(packet)
+                    } catch (_: Exception) {
+                        break
+                    }
+                    queries.incrementAndGet()
+                    val response = packet.data.copyOf(packet.length)
+                    response[2] = 0x81.toByte()
+                    response[3] = (0x80 or rcode).toByte()
+                    socket.send(
+                        DatagramPacket(
+                            response, response.size, packet.address, packet.port,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun dnsServer(
+        network: List<String>,
+        public: List<String>,
+        port: Int,
+    ): SocksServer = SocksServer(
+        blocklist = BlocklistHolder(Blocklist.EMPTY),
+        credentials = credentials,
+        protectSocket = { true },
+        protectDatagram = { true },
+        upstreamDnsServers = { network.map { InetAddress.getByName(it) } },
+        upstreamDnsPort = port,
+        publicDnsServers = { public.map { InetAddress.getByName(it) } },
+    ).also { it.start() }
+
+    /** One DNS query through [target]'s UDP relay; returns rcode + elapsed ms. */
+    private fun udpDns(target: SocksServer, qname: String): Pair<Int, Long> {
+        Socket("127.0.0.1", target.boundPort).use { control ->
+            control.soTimeout = 5000
+            val output = control.getOutputStream()
+            val input = control.getInputStream()
+            val user = credentials.username.toByteArray(Charsets.US_ASCII)
+            val pass = credentials.password.toByteArray(Charsets.US_ASCII)
+            output.write(byteArrayOf(0x05, 0x01, 0x02)); output.flush()
+            input.read(); input.read()
+            output.write(
+                byteArrayOf(0x01, user.size.toByte()) + user +
+                    byteArrayOf(pass.size.toByte()) + pass,
+            )
+            output.flush()
+            input.read(); input.read()
+            output.write(byteArrayOf(0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
+            output.flush()
+            val reply = ByteArray(10)
+            var read = 0
+            while (read < 10) {
+                val n = input.read(reply, read, 10 - read)
+                assertTrue(n > 0)
+                read += n
+            }
+            val relayPort = ((reply[8].toInt() and 0xFF) shl 8) or
+                (reply[9].toInt() and 0xFF)
+            DatagramSocket().use { udp ->
+                udp.soTimeout = 5000
+                val query = buildDnsQuery(qname)
+                val header = byteArrayOf(0, 0, 0, 0x01, 198.toByte(), 18, 0, 2, 0, 53)
+                val packet = header + query
+                val started = System.currentTimeMillis()
+                udp.send(
+                    DatagramPacket(
+                        packet, packet.size,
+                        InetAddress.getByName("127.0.0.1"), relayPort,
+                    ),
+                )
+                val buffer = ByteArray(2048)
+                val response = DatagramPacket(buffer, buffer.size)
+                udp.receive(response)
+                val elapsed = System.currentTimeMillis() - started
+                return (buffer[10 + 3].toInt() and 0x0F) to elapsed
+            }
+        }
+    }
+
+    @Test
+    fun `fast servfail from network resolver falls back to public quickly`() {
+        val network = FakeResolver("127.0.0.1", 0, rcode = 2) // SERVFAIL
+        val public = FakeResolver("127.0.0.2", network.socket.localPort, rcode = 0)
+        val target = dnsServer(
+            listOf("127.0.0.1"), listOf("127.0.0.2"), network.socket.localPort,
+        )
+        try {
+            val (rcode, elapsed) = udpDns(target, "example.com")
+            assertEquals(0, rcode) // good answer from the public fallback
+            assertTrue("elapsed=${elapsed}ms", elapsed < 1_500)
+            assertEquals(1, network.queries.get())
+            assertEquals(1, public.queries.get())
+            // REFUSED behaves the same way.
+            network.rcode = 5
+            val (rcode2, elapsed2) = udpDns(target, "example.org")
+            assertEquals(0, rcode2)
+            assertTrue("elapsed=${elapsed2}ms", elapsed2 < 1_500)
+        } finally {
+            target.stop()
+            network.socket.close()
+            public.socket.close()
+        }
+    }
+
+    @Test
+    fun `servfail with no working fallback returns the error honestly`() {
+        val network = FakeResolver("127.0.0.1", 0, rcode = 2)
+        val target = dnsServer(
+            listOf("127.0.0.1"), emptyList(), network.socket.localPort,
+        )
+        try {
+            val (rcode, elapsed) = udpDns(target, "example.com")
+            assertEquals(2, rcode) // SERVFAIL, not a fabricated answer
+            assertTrue("elapsed=${elapsed}ms", elapsed < 1_500)
+        } finally {
+            target.stop()
+            network.socket.close()
+        }
+    }
+
+    @Test
+    fun `invalidateDnsCache forces a fresh upstream lookup`() {
+        val network = FakeResolver("127.0.0.1", 0, rcode = 0)
+        val target = dnsServer(
+            listOf("127.0.0.1"), emptyList(), network.socket.localPort,
+        )
+        try {
+            assertEquals(0, udpDns(target, "example.com").first)
+            assertEquals(1, network.queries.get())
+            // Second lookup is served from cache (network-switch
+            // invalidation is what must break this).
+            assertEquals(0, udpDns(target, "example.com").first)
+            assertEquals(1, network.queries.get())
+            target.invalidateDnsCache()
+            assertEquals(0, udpDns(target, "example.com").first)
+            assertEquals(2, network.queries.get())
+        } finally {
+            target.stop()
+            network.socket.close()
+        }
+    }
+
     private fun buildDnsQuery(qname: String): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(0x12); out.write(0x34)

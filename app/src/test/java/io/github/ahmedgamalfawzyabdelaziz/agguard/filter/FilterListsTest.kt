@@ -137,7 +137,7 @@ class FilterListsTest {
         val hostile = Blocklist.parse(
             listOf("||google.com^", "||googleapis.com^", "||mtalk.google.com^"),
         )
-        val merged = Blocklist.merge(listOf(hostile), PushAllowlist.DOMAINS)
+        val merged = Blocklist.merge(listOf(hostile), PushAllowlist.PUSH_DOMAINS)
         assertFalse(merged.isBlocked("mtalk.google.com"))
         assertFalse(merged.isBlocked("alt1-mtalk.google.com"))
         assertFalse(merged.isBlocked("fcm.googleapis.com"))
@@ -161,7 +161,7 @@ class FilterListsTest {
         assertTrue(PushAllowlist.isNeverInspectHost("imap.gmail.com"))
         assertTrue(PushAllowlist.isNeverInspectHost("clients6.google.com"))
         // Photo service / media hosts skip inspection from the first
-        // connection; its APIs are covered by googleapis.com.
+        // connection; its API host is named precisely.
         assertTrue(PushAllowlist.isNeverInspectHost("photos.google.com"))
         assertTrue(PushAllowlist.isNeverInspectHost("upload.photos.google.com"))
         assertTrue(PushAllowlist.isNeverInspectHost("photos.googleapis.com"))
@@ -184,7 +184,7 @@ class FilterListsTest {
                     ),
                 ),
             ),
-            PushAllowlist.SERVICE_DOMAINS,
+            PushAllowlist.LIST_PROTECTED_DOMAINS,
         )
         assertFalse(hostileService.isBlocked("play.google.com"))
         assertFalse(hostileService.isBlocked("photos.google.com"))
@@ -196,6 +196,136 @@ class FilterListsTest {
         assertTrue(PushAllowlist.isNeverInspectHost("i.ytimg.com"))
         assertTrue(PushAllowlist.isNeverInspectHost("drive.google.com"))
         assertFalse(PushAllowlist.isNeverInspectHost("play.google.com.evil.example"))
+    }
+
+    @Test
+    fun `never-inspect and list protection are separate precise policies`() {
+        // No whole shared suffix is protected or uninspectable: the
+        // suffixes also carry ad/tracking/logging/user-content hosts.
+        for (suffix in listOf(
+            "googleapis.com", "gstatic.com", "googleusercontent.com",
+            "google.com", "gmail.com",
+        )) {
+            assertFalse(suffix, PushAllowlist.isListProtectedHost(suffix))
+            assertFalse(suffix, PushAllowlist.isNeverInspectHost(suffix))
+            assertFalse(
+                suffix,
+                PushAllowlist.LIST_PROTECTED_DOMAINS.contains(suffix),
+            )
+            assertFalse(
+                suffix,
+                PushAllowlist.NEVER_INSPECT_DOMAINS.contains(suffix),
+            )
+        }
+        // Ad/tracking/logging/storage hosts stay blockable by lists,
+        // even when a hostile-to-services list names the parents.
+        // Hostile entries buried in an all-lists-scale rule set.
+        val filler = (0 until 50_000).map { "||ads$it.example.com^" }
+        val merged = Blocklist.merge(
+            listOf(
+                Blocklist.parse(
+                    filler + listOf(
+                        "||googleapis.com^", "||gstatic.com^",
+                        "||googleusercontent.com^", "||google.com^",
+                        "||firebaselogging.googleapis.com^",
+                        "||storage.googleapis.com^",
+                        "||youtubei.googleapis.com^",
+                        "||play-fe.googleapis.com^",
+                        "||doubleclick.net^", "||googleadservices.com^",
+                        "||ads.google.com^",
+                    ),
+                ),
+            ),
+            PushAllowlist.LIST_PROTECTED_DOMAINS,
+        )
+        for (host in listOf(
+            "firebaselogging.googleapis.com",
+            "firebaselogging-pa.googleapis.com",
+            "storage.googleapis.com",
+            "youtubei.googleapis.com",
+            "play-fe.googleapis.com",
+            "doubleclick.net", "ads.doubleclick.net",
+            "googleadservices.com", "ads.google.com",
+        )) {
+            assertTrue(host, merged.isBlocked(host))
+            assertFalse(host, PushAllowlist.isListProtectedHost(host))
+        }
+        // Logging/storage are also inspectable; app API hosts are
+        // never-inspect (speed/handshakes) yet still list-blockable:
+        // the two policies are independent.
+        assertFalse(
+            PushAllowlist.isNeverInspectHost("firebaselogging.googleapis.com"),
+        )
+        assertFalse(PushAllowlist.isNeverInspectHost("storage.googleapis.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("youtubei.googleapis.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("play-fe.googleapis.com"))
+        // Precise core-service hosts survive the same hostile list:
+        // not blocked, not inspected.
+        for (host in listOf(
+            "play.google.com", "android.clients.google.com",
+            "mail.google.com", "imap.gmail.com", "gmail.googleapis.com",
+            "photos.google.com", "photos.googleapis.com",
+            "lh3.googleusercontent.com", "play-lh.googleusercontent.com",
+            "drive.google.com", "www.googleapis.com",
+            "accounts.google.com", "oauth2.googleapis.com",
+            "fcm.googleapis.com", "mtalk.google.com",
+            "ssl.gstatic.com", "fonts.googleapis.com",
+            "rr1.googlevideo.com", "i.ytimg.com", "yt3.ggpht.com",
+            "dl.google.com", "speech.googleapis.com",
+        )) {
+            assertFalse(host, merged.isBlocked(host))
+            assertTrue(host, PushAllowlist.isListProtectedHost(host))
+            assertTrue(host, PushAllowlist.isNeverInspectHost(host))
+        }
+        // Look-alikes ending in the same string get no protection.
+        for (host in listOf(
+            "play.google.com.evil.example",
+            "evilplay.google.com.evil.example",
+            "notgooglevideo.com.evil.example",
+            "fakel3.googleusercontent.com.evil.example",
+        )) {
+            assertFalse(host, PushAllowlist.isListProtectedHost(host))
+            assertFalse(host, PushAllowlist.isNeverInspectHost(host))
+        }
+        // Explicit exclusion list is honoured by construction: no
+        // protected entry is an always-blockable host or its parent.
+        for (blocked in PushAllowlist.ALWAYS_BLOCKABLE) {
+            assertFalse(
+                blocked,
+                PushAllowlist.LIST_PROTECTED_DOMAINS.any {
+                    blocked == it || blocked.endsWith(".$it")
+                },
+            )
+        }
+    }
+
+    @Test
+    fun `youtube stays uninspected for speed but domain-blockable`() {
+        // Deliberate product decision: video web/app hosts are never
+        // inspected (shared with the app, which ignores user CAs;
+        // speed first), while lists can still block the domain and
+        // the media path is list-protected so playback cannot be cut.
+        for (host in listOf(
+            "youtube.com", "www.youtube.com", "m.youtube.com",
+            "youtube-nocookie.com", "youtu.be",
+            "youtubei.googleapis.com",
+        )) {
+            assertTrue(host, PushAllowlist.isNeverInspectHost(host))
+            assertFalse(host, PushAllowlist.isListProtectedHost(host))
+        }
+        val merged = Blocklist.merge(
+            listOf(
+                Blocklist.parse(
+                    listOf("||youtube.com^", "||googlevideo.com^"),
+                ),
+            ),
+            PushAllowlist.LIST_PROTECTED_DOMAINS,
+        )
+        assertTrue(merged.isBlocked("www.youtube.com"))
+        assertFalse(merged.isBlocked("rr1---sn-example.googlevideo.com"))
+        assertTrue(
+            PushAllowlist.isNeverInspectHost("rr1---sn-example.googlevideo.com"),
+        )
     }
 
     @Test

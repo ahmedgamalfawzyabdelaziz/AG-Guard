@@ -470,7 +470,8 @@ class AdBlockVpnService : VpnService() {
      * change the best network is re-picked (never blindly the callback's
      * network), outbound binding + underlying networks are updated, and the
      * change is logged. DNS resolvers are read per query in SocksServer, so
-     * they follow the switch immediately; the IPv4-only TUN needs no
+     * they follow the switch immediately, and its answer cache is
+     * invalidated on every switch; the IPv4-only TUN needs no
      * rebuild on a network switch.
      */
     private fun registerNetworkCallback() {
@@ -486,20 +487,26 @@ class AdBlockVpnService : VpnService() {
             override fun onLinkPropertiesChanged(
                 network: Network,
                 properties: android.net.LinkProperties,
-            ) = refresh()
+            ) = refresh(dnsMayHaveChanged = true)
 
             override fun onLost(network: Network) = refresh()
 
-            private fun refresh() {
+            private fun refresh(dnsMayHaveChanged: Boolean = false) {
                 val best = findUnderlyingNetwork()
                 val changed = best != underlyingNetwork
                 if (changed) {
                     underlyingNetwork = best
-                    cachedDnsServers = null
                     AppLog.log(
                         TAG,
                         "Network changed: ${describeNetwork(best)}; IPv4-only mode",
                     )
+                }
+                if (changed || dnsMayHaveChanged) {
+                    // Resolver list AND cached answers belong to the
+                    // old network; drop both so lookups on the new
+                    // network are neither stale nor slowed.
+                    cachedDnsServers = null
+                    socksServer?.invalidateDnsCache()
                 }
                 // Re-assert on every callback, even for the same
                 // network: its meteredness can flip (Wi-Fi marked
