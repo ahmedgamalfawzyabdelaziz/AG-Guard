@@ -1,226 +1,227 @@
 job: build-and-release
-status: success
-commit: d697c6df7ea315b19b14b3a96717970fd72aebce
+status: failure
+commit: 1a685b85555bb408dad8da937a555e554b8083e8
 ref: refs/heads/main
-version: 0.11.2
-run_id: 50741745380
+version: 0.11.3
+run_id: 50748067525
 run_attempt: 1
-timestamp_utc: 2026-12-21T06:29:22Z
+timestamp_utc: 2026-12-21T07:13:11Z
 
 --- tail of release.log (last 200 lines) ---
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:generateReleaseResValues
+> Task :app:checkReleaseAarMetadata
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:mergeReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:parseReleaseLocalResources
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:verifyHevSubmodule
+> Task :app:preReleaseUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileReleaseUnitTest
+> Task :app:javaPreCompileRelease
+> Task :app:processReleaseManifestForPackage
+> Task :app:processReleaseResources
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/AgGuardApp.kt:36:42 'static field TRIM_MEMORY_RUNNING_CRITICAL: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/log/AppLog.kt:211:37 'val allNetworks: (Array<Network!>..Array<out Network!>)' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/vpn/AdBlockVpnService.kt:425:43 'val allNetworks: (Array<Network!>..Array<out Network!>)' is deprecated. Deprecated in Java.
+
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:processReleaseJavaRes
 > Task :app:bundleReleaseClassesToCompileJar
 > Task :app:bundleReleaseClassesToRuntimeJar
-> Task :app:processReleaseJavaRes
 > Task :app:compileReleaseUnitTestKotlin
 > Task :app:compileReleaseUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processReleaseUnitTestJavaRes
-> Task :app:testReleaseUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797834292891.json
 
-BUILD SUCCESSFUL in 1m 2s
+> Task :app:testReleaseUnitTest
+
+SocksServerTest > full udp sessions evict never replied instead of rejecting live flow FAILED
+    java.net.SocketTimeoutException at SocksServerTest.kt:408
+
+182 tests completed, 1 failed
+
+> Task :app:testReleaseUnitTest FAILED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797837118512.json
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:testReleaseUnitTest'.
+> There were failing tests. See the report at: file:///home/runner/work/AG-Guard/AG-Guard/app/build/reports/tests/testReleaseUnitTest/index.html
+
+* Try:
+> Run with --scan to get full insights.
+
+BUILD FAILED in 1m 16s
 24 actionable tasks: 24 executed
-To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
-Daemon will be stopped at the end of the build 
-> Task :app:cleanTestReleaseUnitTest
-> Task :app:buildKotlinToolingMetadata UP-TO-DATE
-> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :app:preBuild UP-TO-DATE
-> Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:checkReleaseAarMetadata UP-TO-DATE
-> Task :app:generateReleaseResValues UP-TO-DATE
-> Task :app:mapReleaseSourceSetPaths UP-TO-DATE
-> Task :app:generateReleaseResources UP-TO-DATE
-> Task :app:mergeReleaseResources UP-TO-DATE
-> Task :app:packageReleaseResources UP-TO-DATE
-> Task :app:parseReleaseLocalResources UP-TO-DATE
-> Task :app:createReleaseCompatibleScreenManifests UP-TO-DATE
-> Task :app:extractDeepLinksRelease UP-TO-DATE
-> Task :app:processReleaseMainManifest UP-TO-DATE
-> Task :app:processReleaseManifest UP-TO-DATE
-> Task :app:processReleaseManifestForPackage UP-TO-DATE
-> Task :app:processReleaseResources UP-TO-DATE
-> Task :app:compileReleaseKotlin UP-TO-DATE
-> Task :app:javaPreCompileRelease UP-TO-DATE
-> Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:verifyHevSubmodule
-> Task :app:bundleReleaseClassesToRuntimeJar UP-TO-DATE
-> Task :app:bundleReleaseClassesToCompileJar UP-TO-DATE
-> Task :app:compileReleaseUnitTestKotlin UP-TO-DATE
-> Task :app:preReleaseUnitTestBuild UP-TO-DATE
-> Task :app:javaPreCompileReleaseUnitTest UP-TO-DATE
-> Task :app:compileReleaseUnitTestJavaWithJavac NO-SOURCE
-> Task :app:processReleaseJavaRes UP-TO-DATE
-> Task :app:processReleaseUnitTestJavaRes UP-TO-DATE
-> Task :app:testReleaseUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797834354666.json
 
-BUILD SUCCESSFUL in 22s
-25 actionable tasks: 3 executed, 22 up-to-date
-To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
-Daemon will be stopped at the end of the build 
-> Task :app:buildKotlinToolingMetadata UP-TO-DATE
-> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :app:preBuild UP-TO-DATE
-> Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:checkReleaseAarMetadata UP-TO-DATE
-> Task :app:generateReleaseResValues UP-TO-DATE
-> Task :app:mapReleaseSourceSetPaths
-> Task :app:generateReleaseResources UP-TO-DATE
-> Task :app:packageReleaseResources UP-TO-DATE
-> Task :app:parseReleaseLocalResources UP-TO-DATE
-> Task :app:createReleaseCompatibleScreenManifests
-> Task :app:extractDeepLinksRelease UP-TO-DATE
-> Task :app:processReleaseMainManifest UP-TO-DATE
-> Task :app:mergeReleaseResources
-> Task :app:processReleaseManifest
-> Task :app:processReleaseManifestForPackage UP-TO-DATE
-> Task :app:javaPreCompileRelease UP-TO-DATE
-> Task :app:extractProguardFiles
-> Task :app:processReleaseResources
-> Task :app:configureNdkBuildRelease[arm64-v8a]
-> Task :app:compileReleaseKotlin UP-TO-DATE
-> Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:generateReleaseLintVitalReportModel
-> Task :app:buildNdkBuildRelease[arm64-v8a]
-> Task :app:configureNdkBuildRelease[armeabi-v7a]
-> Task :app:buildNdkBuildRelease[armeabi-v7a]
-> Task :app:configureNdkBuildRelease[x86_64]
-> Task :app:lintVitalAnalyzeRelease
-> Task :app:buildNdkBuildRelease[x86_64]
-> Task :app:mergeReleaseJniLibFolders
-> Task :app:lintVitalReportRelease
-> Task :app:lintVitalRelease
-> Task :app:mergeReleaseNativeLibs
-> Task :app:checkReleaseDuplicateClasses
-> Task :app:stripReleaseDebugSymbols
-> Task :app:dexBuilderRelease
-> Task :app:desugarReleaseFileDependencies
-> Task :app:mergeReleaseStartupProfile
-> Task :app:extractReleaseNativeSymbolTables
-> Task :app:mergeReleaseArtProfile
-> Task :app:mergeReleaseNativeDebugMetadata
-> Task :app:mergeReleaseGlobalSynthetics
-> Task :app:mergeReleaseShaders
-> Task :app:compileReleaseShaders NO-SOURCE
-> Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseAssets
-> Task :app:compressReleaseAssets
-> Task :app:extractReleaseVersionControlInfo
-> Task :app:processReleaseJavaRes UP-TO-DATE
-> Task :app:collectReleaseDependencies
-> Task :app:sdkReleaseDependencyData
-> Task :app:validateSigningRelease
-> Task :app:writeReleaseAppMetadata
-> Task :app:writeReleaseSigningConfigVersions
-> Task :app:optimizeReleaseResources
-> Task :app:verifyHevSubmodule
-> Task :app:mergeReleaseJavaResource
-> Task :app:mergeExtDexRelease
-> Task :app:mergeDexRelease
-> Task :app:compileReleaseArtProfile
-> Task :app:packageRelease
-> Task :app:createReleaseApkListingFileRedirect
-> Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1797834377857.json
-
-BUILD SUCCESSFUL in 1m 5s
-56 actionable tasks: 44 executed, 12 up-to-date
-SIZE unminified universal: 10704350 bytes
-To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
-Daemon will be stopped at the end of the build 
-> Task :app:buildKotlinToolingMetadata UP-TO-DATE
-> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
-> Task :app:preBuild UP-TO-DATE
-> Task :app:preReleaseBuild UP-TO-DATE
-> Task :app:checkReleaseAarMetadata UP-TO-DATE
-> Task :app:generateReleaseResValues UP-TO-DATE
-> Task :app:mapReleaseSourceSetPaths
-> Task :app:generateReleaseResources UP-TO-DATE
-> Task :app:packageReleaseResources UP-TO-DATE
-> Task :app:parseReleaseLocalResources UP-TO-DATE
-> Task :app:createReleaseCompatibleScreenManifests UP-TO-DATE
-> Task :app:extractDeepLinksRelease UP-TO-DATE
-> Task :app:processReleaseMainManifest UP-TO-DATE
-> Task :app:processReleaseManifest UP-TO-DATE
-> Task :app:processReleaseManifestForPackage UP-TO-DATE
-> Task :app:javaPreCompileRelease UP-TO-DATE
-> Task :app:extractProguardFiles UP-TO-DATE
-> Task :app:mergeReleaseResources
-> Task :app:configureNdkBuildRelease[arm64-v8a]
-> Task :app:buildNdkBuildRelease[arm64-v8a]
-> Task :app:configureNdkBuildRelease[armeabi-v7a]
-> Task :app:buildNdkBuildRelease[armeabi-v7a]
-> Task :app:configureNdkBuildRelease[x86_64]
-> Task :app:buildNdkBuildRelease[x86_64]
-> Task :app:mergeReleaseJniLibFolders UP-TO-DATE
-> Task :app:mergeReleaseNativeLibs UP-TO-DATE
-> Task :app:processReleaseResources
-> Task :app:compileReleaseKotlin UP-TO-DATE
-> Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:generateReleaseLintVitalReportModel
-> Task :app:stripReleaseDebugSymbols UP-TO-DATE
-> Task :app:extractReleaseNativeSymbolTables UP-TO-DATE
-> Task :app:mergeReleaseNativeDebugMetadata UP-TO-DATE
-> Task :app:checkReleaseDuplicateClasses UP-TO-DATE
-> Task :app:mergeReleaseArtProfile UP-TO-DATE
-> Task :app:mergeReleaseGeneratedProguardFiles
-> Task :app:processReleaseJavaRes UP-TO-DATE
-> Task :app:mergeReleaseJavaResource UP-TO-DATE
-> Task :app:mergeReleaseStartupProfile UP-TO-DATE
-> Task :app:mergeReleaseShaders UP-TO-DATE
-> Task :app:compileReleaseShaders NO-SOURCE
-> Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseAssets UP-TO-DATE
-> Task :app:compressReleaseAssets UP-TO-DATE
-> Task :app:extractReleaseVersionControlInfo UP-TO-DATE
-> Task :app:collectReleaseDependencies UP-TO-DATE
-> Task :app:sdkReleaseDependencyData UP-TO-DATE
-> Task :app:validateSigningRelease UP-TO-DATE
-> Task :app:writeReleaseAppMetadata UP-TO-DATE
-> Task :app:writeReleaseSigningConfigVersions UP-TO-DATE
-> Task :app:verifyHevSubmodule
-> Task :app:convertLinkedResourcesToProtoRelease
-> Task :app:expandReleaseArtProfileWildcards
-> Task :app:lintVitalAnalyzeRelease
-> Task :app:minifyReleaseWithR8
-> Task :app:lintVitalReportRelease
-> Task :app:lintVitalRelease
-> Task :app:compileReleaseArtProfile
-> Task :app:shrinkReleaseRes
-> Task :app:convertShrunkResourcesToBinaryRelease
-> Task :app:optimizeReleaseResources
-> Task :app:packageRelease
-> Task :app:createReleaseApkListingFileRedirect
-> Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1797834443694.json
-
-BUILD SUCCESSFUL in 1m 55s
-57 actionable tasks: 24 executed, 33 up-to-date
-SIZE minified universal: 3165382 bytes
-SIZE minified arm64-v8a: 2557874 bytes
-package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='77' versionName='0.11.2' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
-APK signer SHA-256 (app/build/outputs/apk/release/app-arm64-v8a-release.apk): 39cbb4948390311e9e63d46a2cfb42c03c6d806108f732fcae6e968d74631bb5
-package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='77' versionName='0.11.2' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
-APK signer SHA-256 (app/build/outputs/apk/release/app-universal-release.apk): 39cbb4948390311e9e63d46a2cfb42c03c6d806108f732fcae6e968d74631bb5
-Signer matches pinned private release certificate.
-total 5.5M
--rw-r--r-- 1 runner runner 2.5M Dec 21 06:29 AG-Guard-0.11.2-arm64-v8a.apk
--rw-r--r-- 1 runner runner   96 Dec 21 06:29 AG-Guard-0.11.2-arm64-v8a.apk.sha256
--rw-r--r-- 1 runner runner 3.1M Dec 21 06:29 AG-Guard-0.11.2-universal.apk
--rw-r--r-- 1 runner runner   96 Dec 21 06:29 AG-Guard-0.11.2-universal.apk.sha256
+--- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServerTest.xml ---
+dgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Exception in thread "socks-udp-relay" java.net.SocketException: Socket is closed
+	at java.base/sun.nio.ch.DatagramSocketAdaptor.setSoTimeout(DatagramSocketAdaptor.java:294)
+	at java.base/java.net.DatagramSocket.setSoTimeout(DatagramSocket.java:755)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.udpRelayLoop(SocksServer.kt:1013)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer.handleUdpAssociate$lambda$74(SocksServer.kt:995)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+]]></system-err>
+</testsuite>
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-21T06:26:05" hostname="runnervmee2he" time="0.011">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-21T07:12:58" hostname="runnervmee2he" time="0.011">
   <properties/>
   <testcase name="empty stream yields no head and no raw bytes" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
-  <testcase name="oversized head is bounded and lossless" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.004"/>
+  <testcase name="oversized head is bounded and lossless" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.005"/>
   <testcase name="parses origin-form request with host header" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
   <testcase name="http2 preface is not treated as http1" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
   <testcase name="non-HTTP payload is rejected after first line with raw preserved" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
-  <testcase name="block decision uses SNI host and Host header" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.004"/>
-  <testcase name="host header wins over absolute-form authority" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
-  <testcase name="raw bytes are exactly what was consumed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
+  <testcase name="block decision uses SNI host and Host header" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
+  <testcase name="host header wins over absolute-form authority" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
+  <testcase name="raw bytes are exactly what was consumed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
   <testcase name="absolute-form target supplies host and path" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
@@ -228,35 +229,24 @@ total 5.5M
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-21T06:26:03" hostname="runnervmee2he" time="0.313">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-21T07:12:55" hostname="runnervmee2he" time="0.408">
   <properties/>
-  <testcase name="push infrastructure never blocked" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.005"/>
+  <testcase name="push infrastructure never blocked" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.006"/>
   <testcase name="adult report validates host and matches segment boundary" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
   <testcase name="tracking protection is the light easyprivacy list" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
   <testcase name="rule counting rejects html error pages and count collapse" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
   <testcase name="next check delay arms for oldest list going stale" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <testcase name="adult report store is fifo capped" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.005"/>
-  <testcase name="never-inspect and list protection are separate precise policies" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.191"/>
-  <testcase name="compact domain set handles both lists scale" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.105"/>
-  <testcase name="stevenblack hosts parsing" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <testcase name="hagezi popupads list is default on and parses" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
+  <testcase name="adult report store is fifo capped" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.008"/>
+  <testcase name="never-inspect and list protection are separate precise policies" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.247"/>
+  <testcase name="compact domain set handles both lists scale" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.139"/>
+  <testcase name="stevenblack hosts parsing" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
+  <testcase name="hagezi popupads list is default on and parses" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
   <testcase name="adult list is opt-in and parses" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <testcase name="merge user allowlist always wins" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <testcase name="download redirect stays https on the list host" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.002"/>
+  <testcase name="merge user allowlist always wins" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
+  <testcase name="download redirect stays https on the list host" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
   <testcase name="youtube stays uninspected for speed but domain-blockable" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
-  <testcase name="staleness logic" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <testcase name="adguard dns syntax parsing" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>
-
---- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest.xml ---
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-21T06:26:02" hostname="runnervmee2he" time="0.002">
-  <properties/>
-  <testcase name="fragment intents target encryption and credentials" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" time="0.0"/>
-  <testcase name="download file name and mime are picker friendly" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" time="0.001"/>
-  <testcase name="settings candidates are deepest first and well formed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" time="0.001"/>
+  <testcase name="staleness logic" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
+  <testcase name="adguard dns syntax parsing" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
