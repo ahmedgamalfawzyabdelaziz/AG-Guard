@@ -370,6 +370,145 @@ class SocksServerTest {
         }
     }
 
+
+    private fun associate(target: SocksServer = server): Pair<Socket, Int> {
+        val control = Socket("127.0.0.1", target.boundPort)
+        control.soTimeout = 5000
+        val output = control.getOutputStream()
+        val input = control.getInputStream()
+        val user = credentials.username.toByteArray(Charsets.US_ASCII)
+        val pass = credentials.password.toByteArray(Charsets.US_ASCII)
+        output.write(byteArrayOf(0x05, 0x01, 0x02)); output.flush()
+        input.read(); input.read()
+        output.write(byteArrayOf(0x01, user.size.toByte()) + user +
+            byteArrayOf(pass.size.toByte()) + pass); output.flush()
+        input.read(); input.read()
+        output.write(byteArrayOf(0x05, 0x03, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
+        output.flush()
+        val reply = ByteArray(10)
+        var read = 0
+        while (read < 10) {
+            val n = input.read(reply, read, 10 - read)
+            assertTrue(n > 0); read += n
+        }
+        assertEquals(SocksProtocol.REP_SUCCESS, reply[1].toInt() and 0xFF)
+        return control to (((reply[8].toInt() and 0xFF) shl 8) or (reply[9].toInt() and 0xFF))
+    }
+
+    private fun udpSend(udp: DatagramSocket, relayPort: Int, destPort: Int, payload: ByteArray) {
+        val header = byteArrayOf(0, 0, 0, 0x01, 127, 0, 0, 1,
+            (destPort shr 8).toByte(), destPort.toByte())
+        val packet = header + payload
+        udp.send(DatagramPacket(packet, packet.size, InetAddress.getByName("127.0.0.1"), relayPort))
+    }
+
+    private fun udpReceivePayload(udp: DatagramSocket): ByteArray {
+        val buffer = ByteArray(2048)
+        val response = DatagramPacket(buffer, buffer.size)
+        udp.receive(response)
+        return response.data.copyOfRange(10, response.length)
+    }
+
+    private class UdpEcho {
+        val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val sourcePorts = java.util.concurrent.ConcurrentLinkedQueue<Int>()
+        init {
+            thread(isDaemon = true) {
+                val buffer = ByteArray(2048)
+                while (!socket.isClosed) {
+                    val packet = DatagramPacket(buffer, buffer.size)
+                    try { socket.receive(packet) } catch (_: Exception) { break }
+                    sourcePorts += packet.port
+                    socket.send(DatagramPacket(packet.data, packet.length, packet.address, packet.port))
+                }
+            }
+        }
+    }
+
+    private fun evictServer(): SocksServer = SocksServer(
+        blocklist = BlocklistHolder(Blocklist.EMPTY),
+        credentials = credentials,
+        protectSocket = { true },
+        protectDatagram = { true },
+        upstreamDnsServers = { listOf(InetAddress.getByName("127.0.0.1")) },
+        udpNeverRepliedEvictMs = 0,
+    ).also { it.start() }
+
+    @Test
+    fun `network switch closes udp sessions and association recreates`() {
+        val echo = UdpEcho()
+        try {
+            val (control, relayPort) = associate()
+            control.use {
+                DatagramSocket().use { udp ->
+                    udp.soTimeout = 5000
+                    udpSend(udp, relayPort, echo.socket.localPort, "one".toByteArray())
+                    assertEquals("one", String(udpReceivePayload(udp)))
+                    server.closeStaleUdpSessions()
+                    assertTrue(SocksServer.lastDiagnostics.contains("udpNetworkClosed="))
+                    udpSend(udp, relayPort, echo.socket.localPort, "two".toByteArray())
+                    assertEquals("two", String(udpReceivePayload(udp)))
+                    val ports = echo.sourcePorts.toList()
+                    assertEquals(2, ports.size)
+                    assertTrue("session must be recreated", ports[0] != ports[1])
+                }
+            }
+        } finally { echo.socket.close() }
+    }
+
+    @Test
+    fun `full udp sessions evict never replied instead of rejecting live flow`() {
+        val target = evictServer()
+        val echo = UdpEcho()
+        val silent = List(64) { DatagramSocket(0, InetAddress.getByName("127.0.0.1")) }
+        try {
+            val (control, relayPort) = associate(target)
+            control.use {
+                DatagramSocket().use { udp ->
+                    udp.soTimeout = 5000
+                    silent.forEach { udpSend(udp, relayPort, it.localPort, byteArrayOf(1)) }
+                    val deadline = System.currentTimeMillis() + 5000
+                    while (!SocksServer.lastDiagnostics.contains("udpSessions=64/64") &&
+                        System.currentTimeMillis() < deadline) Thread.sleep(20)
+                    assertTrue(SocksServer.lastDiagnostics.contains("udpSessions=64/64"))
+                    udpSend(udp, relayPort, echo.socket.localPort, "live".toByteArray())
+                    assertEquals("live", String(udpReceivePayload(udp)))
+                    assertTrue(SocksServer.lastDiagnostics.contains("udpEvicted="))
+                }
+            }
+        } finally {
+            silent.forEach { it.close() }; echo.socket.close(); target.stop()
+        }
+    }
+
+    @Test
+    fun `replied udp sessions are never evicted`() {
+        val target = evictServer()
+        val echoes = List(64) { UdpEcho() }
+        val extra = UdpEcho()
+        try {
+            val (control, relayPort) = associate(target)
+            control.use {
+                DatagramSocket().use { udp ->
+                    udp.soTimeout = 5000
+                    echoes.forEachIndexed { i, echo ->
+                        udpSend(udp, relayPort, echo.socket.localPort, "m$i".toByteArray())
+                        assertEquals("m$i", String(udpReceivePayload(udp)))
+                    }
+                    udp.soTimeout = 700
+                    udpSend(udp, relayPort, extra.socket.localPort, "x".toByteArray())
+                    var timedOut = false
+                    try { udpReceivePayload(udp) } catch (_: java.net.SocketTimeoutException) {
+                        timedOut = true
+                    }
+                    assertTrue("65th flow must be rejected, not evict a replied session", timedOut)
+                }
+            }
+        } finally {
+            echoes.forEach { it.socket.close() }; extra.socket.close(); target.stop()
+        }
+    }
+
     /** Fake resolver on [address]:[port] answering every query with [rcode]. */
     private class FakeResolver(
         address: String,

@@ -96,6 +96,8 @@ class SocksServer(
     private val saveBypassSnapshot: (Map<String, Long>) -> Unit = {},
     /** Network resolvers look stale; owner should drop its cache. */
     private val onDnsResolversStale: () -> Unit = {},
+    /** Age after which a never-replied UDP session may be evicted under pressure. */
+    private val udpNeverRepliedEvictMs: Long = UDP_NEVER_REPLIED_EVICT_MS,
 ) {
     data class Credentials(val username: String, val password: String) {
         companion object {
@@ -130,6 +132,9 @@ class SocksServer(
     private val connectionPermits = Semaphore(MAX_CONNECTIONS)
     private val udpSessionPermits = Semaphore(MAX_UDP_SESSIONS)
     private val rejectedTasks = java.util.concurrent.atomic.AtomicInteger(0)
+    private val udpEvicted = java.util.concurrent.atomic.AtomicInteger(0)
+    private val udpNetworkClosed = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var udpGeneration = 0
 
     // Setup pool: SOCKS handshake, DNS resolve, upstream connect, SNI
     // peek only — short-lived work. MITM relays have their own pool
@@ -223,7 +228,8 @@ class SocksServer(
                 "udpQueued=${udpExecutor.queue.size} " +
                 "udpSessions=${MAX_UDP_SESSIONS - udpSessionPermits.availablePermits()}/$MAX_UDP_SESSIONS " +
                 "udpAssociations=${MAX_UDP_ASSOCIATIONS - udpAssociatePermits.availablePermits()}/$MAX_UDP_ASSOCIATIONS " +
-                "rejectedTasks=${rejectedTasks.get()}"
+                "rejectedTasks=${rejectedTasks.get()} udpEvicted=${udpEvicted.get()} " +
+                "udpNetworkClosed=${udpNetworkClosed.get()}"
     }
     private val openSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val openDatagrams = ConcurrentHashMap.newKeySet<DatagramSocket>()
@@ -894,7 +900,44 @@ class SocksServer(
         val replySource: InetAddress,
         val replySourcePort: Int,
         @Volatile var lastUsedMs: Long,
-    )
+        val owner: ConcurrentHashMap<String, UdpSession>,
+        val key: String,
+        val createdMs: Long,
+    ) {
+        @Volatile var hasReplied = false
+        val closed = AtomicBoolean(false)
+    }
+
+    private val udpSessions = ConcurrentHashMap.newKeySet<UdpSession>()
+
+    /** Idempotent: only the CAS winner releases the session permit. */
+    private fun closeSession(session: UdpSession): Boolean {
+        if (!session.closed.compareAndSet(false, true)) return false
+        session.owner.remove(session.key, session)
+        udpSessions -= session
+        openDatagrams -= session.upstream
+        runCatching { session.upstream.close() }
+        udpSessionPermits.release()
+        publishDiagnostics()
+        return true
+    }
+
+    /**
+     * Underlying network changed: connected upstream sockets bound to
+     * the old network cannot migrate and would blackhole while holding
+     * session permits (2026-12-21 saturation burst). Close sessions
+     * only; associations survive and the next datagram recreates a
+     * session bound to the new network.
+     */
+    fun closeStaleUdpSessions() {
+        udpGeneration++
+        var closed = 0
+        udpSessions.toList().forEach { if (closeSession(it)) closed++ }
+        if (closed > 0) {
+            udpNetworkClosed.addAndGet(closed)
+            publishDiagnostics()
+        }
+    }
 
     private val udpAssociatePermits = Semaphore(MAX_UDP_ASSOCIATIONS)
 
@@ -951,7 +994,7 @@ class SocksServer(
             try {
                 udpRelayLoop(relaySocket, sessions)
             } finally {
-                sessions.values.forEach { runCatching { it.upstream.close() } }
+                sessions.values.toList().forEach { closeSession(it) }
                 openDatagrams -= relaySocket
                 runCatching { relaySocket.close() }
                 openSockets -= client
@@ -1092,9 +1135,28 @@ class SocksServer(
             return it
         }
         if (!udpSessionPermits.tryAcquire()) {
-            noteRejected("udp session (limit reached)")
-            return null
+            // Pressure: evict the oldest never-replied session instead
+            // of rejecting a live flow (call/game starting as the
+            // network returns). Age since creation, not idle: sends to
+            // a dead destination keep refreshing lastUsedMs.
+            var acquired = false
+            repeat(4) {
+                if (acquired) return@repeat
+                val now = System.currentTimeMillis()
+                val victim = udpSessions
+                    .filter { !it.hasReplied && now - it.createdMs >= udpNeverRepliedEvictMs }
+                    .minByOrNull { it.createdMs } ?: return@repeat
+                if (closeSession(victim)) {
+                    udpEvicted.incrementAndGet()
+                    acquired = udpSessionPermits.tryAcquire()
+                }
+            }
+            if (!acquired) {
+                noteRejected("udp session (limit reached)")
+                return null
+            }
         }
+        val generation = udpGeneration
         val upstream = DatagramSocket()
         runCatching { upstream.connect(destAddress, destPort) }
         if (!protectDatagram(upstream)) {
@@ -1103,7 +1165,8 @@ class SocksServer(
             return null
         }
         runCatching { bindDatagramToNetwork(upstream) }
-        val session = UdpSession(upstream, replySource, replySourcePort, System.currentTimeMillis())
+        val nowMs = System.currentTimeMillis()
+        val session = UdpSession(upstream, replySource, replySourcePort, nowMs, sessions, key, nowMs)
         val existing = sessions.putIfAbsent(key, session)
         if (existing != null) {
             upstream.close()
@@ -1112,6 +1175,13 @@ class SocksServer(
             return existing
         }
         openDatagrams += upstream
+        udpSessions += session
+        if (generation != udpGeneration) {
+            // Network switched while binding: this socket is bound to
+            // the old network. Drop; the client retransmits.
+            closeSession(session)
+            return null
+        }
         try {
             udpSessionExecutor.execute {
             val buffer = ByteArray(MAX_UDP_DATAGRAM)
@@ -1119,6 +1189,7 @@ class SocksServer(
                 while (running.get() && !upstream.isClosed) {
                     val packet = DatagramPacket(buffer, buffer.size)
                     upstream.receive(packet)
+                    session.hasReplied = true
                     session.lastUsedMs = System.currentTimeMillis()
                     val header = SocksProtocol.buildUdpHeader(session.replySource, session.replySourcePort)
                     val out = ByteArray(header.size + packet.length)
@@ -1129,19 +1200,12 @@ class SocksServer(
             } catch (_: IOException) {
                 // Session closed or relay gone.
             } finally {
-                sessions.remove(key, session)
-                openDatagrams -= upstream
-                runCatching { upstream.close() }
-                udpSessionPermits.release()
-                publishDiagnostics()
+                closeSession(session)
             }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             noteRejected("udp session (pool saturated)")
-            sessions.remove(key, session)
-            openDatagrams -= upstream
-            runCatching { upstream.close() }
-            udpSessionPermits.release()
+            closeSession(session)
             return null
         }
         publishDiagnostics()
@@ -1150,13 +1214,8 @@ class SocksServer(
 
     private fun sweepSessions(sessions: ConcurrentHashMap<String, UdpSession>) {
         val cutoff = System.currentTimeMillis() - UDP_SESSION_IDLE_MS
-        sessions.entries.removeIf { (_, session) ->
-            if (session.lastUsedMs < cutoff) {
-                runCatching { session.upstream.close() }
-                true
-            } else {
-                false
-            }
+        sessions.values.toList().forEach { session ->
+            if (session.lastUsedMs < cutoff) closeSession(session)
         }
     }
 
@@ -1452,5 +1511,6 @@ class SocksServer(
         private const val LONG_CONNECTION_MS = 120_000L
         private const val UDP_SESSION_IDLE_MS = 600_000L
         private const val UDP_SESSION_SWEEP_MS = 10_000
+        private const val UDP_NEVER_REPLIED_EVICT_MS = 10_000L
     }
 }

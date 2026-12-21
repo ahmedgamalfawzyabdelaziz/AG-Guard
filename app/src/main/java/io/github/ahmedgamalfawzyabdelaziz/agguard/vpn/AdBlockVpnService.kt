@@ -501,6 +501,12 @@ class AdBlockVpnService : VpnService() {
                         "Network changed: ${describeNetwork(best)}; IPv4-only mode",
                     )
                 }
+                if (changed) {
+                    // UDP upstreams are connected+bound to the old
+                    // network; close them so permits free immediately
+                    // instead of blackholing until idle reaping.
+                    socksServer?.closeStaleUdpSessions()
+                }
                 if (changed || dnsMayHaveChanged) {
                     // Resolver list AND cached answers belong to the
                     // old network; drop both so lookups on the new
