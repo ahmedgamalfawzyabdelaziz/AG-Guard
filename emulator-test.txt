@@ -1,11 +1,11 @@
 job: emulator-test
 status: success
-commit: 685b7e3ffb6340fef52e4aa6fb1037706a797649
+commit: f0386b5425524f636055c9c6ca702e6b531ceb45
 ref: refs/heads/main
-version: 0.11.0
-run_id: 50673028949
+version: 0.11.1
+run_id: 50738162827
 run_attempt: 1
-timestamp_utc: 2026-12-20T20:07:10Z
+timestamp_utc: 2026-12-21T05:56:03Z
 
 --- tail of emulator-test.log (last 200 lines) ---
 === sdkmanager: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager (sdk_root=/usr/local/lib/android/sdk) ===
@@ -29,7 +29,7 @@ vendor.img
 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64: error while loading shared libraries: libpulse.so.0: cannot open shared object file: No such file or directory
 === apt-get install libpulse0 ===
 Selecting previously unselected package libasyncns0:amd64.
-(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214874 files and directories currently installed.)
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214573 files and directories currently installed.)
 Preparing to unpack .../0-libasyncns0_0.8-7_amd64v3.deb ...
 Unpacking libasyncns0:amd64 (0.8-7) ...
 Selecting previously unselected package libflac14:amd64.
@@ -92,15 +92,16 @@ Daemon will be stopped at the end of the build
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
-> Task :app:mergeReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
+> Task :app:mergeReleaseResources
 > Task :app:parseReleaseLocalResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :app:javaPreCompileRelease
 > Task :app:verifyHevSubmodule
 > Task :app:preReleaseAndroidTestBuild SKIPPED
-> Task :app:javaPreCompileRelease
 > Task :app:checkReleaseAndroidTestAarMetadata
 > Task :app:generateReleaseAndroidTestResValues
 > Task :app:mapReleaseAndroidTestSourceSetPaths
@@ -108,29 +109,26 @@ Daemon will be stopped at the end of the build
 > Task :app:mergeReleaseAndroidTestResources
 > Task :app:processReleaseAndroidTestManifest
 > Task :app:javaPreCompileReleaseAndroidTest
-> Task :app:processReleaseManifestForPackage
 > Task :app:processReleaseAndroidTestResources
 > Task :app:checkReleaseDuplicateClasses
-> Task :app:mergeReleaseArtProfile
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
 > Task :app:mergeReleaseAssets
 > Task :app:compressReleaseAssets
+> Task :app:processReleaseResources
 > Task :app:extractReleaseVersionControlInfo
 > Task :app:collectReleaseDependencies
-> Task :app:processReleaseResources
 > Task :app:sdkReleaseDependencyData
 > Task :app:configureNdkBuildRelease[arm64-v8a]
 > Task :app:buildNdkBuildRelease[arm64-v8a]
 > Task :app:configureNdkBuildRelease[armeabi-v7a]
+> Task :app:convertLinkedResourcesToProtoRelease
 > Task :app:buildNdkBuildRelease[armeabi-v7a]
 > Task :app:configureNdkBuildRelease[x86_64]
-> Task :app:compileReleaseKotlin
-> Task :app:convertLinkedResourcesToProtoRelease
-
 > Task :app:compileReleaseKotlin
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/AgGuardApp.kt:36:42 'static field TRIM_MEMORY_RUNNING_CRITICAL: Int' is deprecated. Deprecated in Java.
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/log/AppLog.kt:211:37 'val allNetworks: (Array<Network!>..Array<out Network!>)' is deprecated. Deprecated in Java.
@@ -139,18 +137,19 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:buildNdkBuildRelease[x86_64]
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:mergeReleaseGeneratedProguardFiles
-> Task :app:processReleaseJavaRes
 > Task :app:bundleReleaseClassesToCompileJar
+> Task :app:processReleaseJavaRes
 > Task :app:mergeReleaseJniLibFolders
-> Task :app:mergeReleaseNativeLibs
-> Task :app:stripReleaseDebugSymbols
+> Task :app:expandReleaseArtProfileWildcards
 > Task :app:validateSigningRelease
 > Task :app:writeReleaseAppMetadata
+> Task :app:mergeReleaseNativeLibs
 > Task :app:writeReleaseSigningConfigVersions
 > Task :app:mergeReleaseAndroidTestShaders
 > Task :app:compileReleaseAndroidTestShaders NO-SOURCE
 > Task :app:generateReleaseAndroidTestAssets UP-TO-DATE
 > Task :app:mergeReleaseAndroidTestAssets
+> Task :app:stripReleaseDebugSymbols
 > Task :app:compressReleaseAndroidTestAssets
 > Task :app:checkReleaseAndroidTestDuplicateClasses
 > Task :app:mergeReleaseAndroidTestJniLibFolders
@@ -163,7 +162,6 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:compileReleaseAndroidTestKotlin
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github/ahmedgamalfawzyabdelaziz/agguard/VpnSmokeTest.kt:108:26 'val allNetworks: (Array<Network!>..Array<out Network!>)' is deprecated. Deprecated in Java.
 
-> Task :app:expandReleaseArtProfileWildcards
 > Task :app:compileReleaseAndroidTestJavaWithJavac NO-SOURCE
 > Task :app:processReleaseAndroidTestJavaRes
 > Task :app:mergeReleaseAndroidTestJavaResource
@@ -183,18 +181,11 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github
 Starting 1 tests on emulator-5554 - 16
 
 emulator-5554 - 16 Tests 0/1 completed. (0 skipped) (0 failed)
-emulator-5554 - 16 Tests 1/1 completed. (0 skipped) (0 failed)
 Finished 1 tests on emulator-5554 - 16
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1797796997362.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1797832336633.json
 
-BUILD SUCCESSFUL in 3m 55s
+BUILD SUCCESSFUL in 3m 50s
 74 actionable tasks: 74 executed
-
---- tail of app/build/outputs/androidTest-results/connected/release/TEST-emulator-5554 ---
-
---- tail of - ---
-
---- tail of 16-_app-.xml ---
 
 --- tail of app/build/outputs/androidTest-results/connected/release/emulator-5554 ---
 
@@ -207,4 +198,10 @@ BUILD SUCCESSFUL in 3m 55s
 --- tail of - ---
 
 --- tail of 16/aapt.2.ok.txt ---
+
+--- tail of app/build/outputs/androidTest-results/connected/release/emulator-5554 ---
+
+--- tail of - ---
+
+--- tail of 16/logcat-io.github.ahmedgamalfawzyabdelaziz.agguard.VpnSmokeTest-startFiltering_trafficFlows_stopResponds.txt ---
 
