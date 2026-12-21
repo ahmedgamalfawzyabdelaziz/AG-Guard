@@ -196,9 +196,12 @@ class SocksServer(
 
     // Long-lived UDP session receivers, one thread per session, capped
     // by udpSessionPermits so they can never starve anything else.
+    // Pool is slightly larger than the permit cap: an evicted session
+    // frees its permit before its receiver thread exits, and the live
+    // session taking its place must still get a thread immediately.
     private val udpSessionExecutor = java.util.concurrent.ThreadPoolExecutor(
         0,
-        MAX_UDP_SESSIONS,
+        MAX_UDP_SESSIONS + 8,
         60L,
         java.util.concurrent.TimeUnit.SECONDS,
         java.util.concurrent.SynchronousQueue(),
@@ -1010,7 +1013,7 @@ class SocksServer(
 
     private fun udpRelayLoop(relaySocket: DatagramSocket, sessions: ConcurrentHashMap<String, UdpSession>) {
         val buffer = ByteArray(MAX_UDP_DATAGRAM)
-        relaySocket.soTimeout = UDP_SESSION_SWEEP_MS
+        runCatching { relaySocket.soTimeout = UDP_SESSION_SWEEP_MS }
         var lockedSender: Pair<InetAddress, Int>? = null
         var lastActivityMs = System.currentTimeMillis()
         while (running.get() && !relaySocket.isClosed) {
