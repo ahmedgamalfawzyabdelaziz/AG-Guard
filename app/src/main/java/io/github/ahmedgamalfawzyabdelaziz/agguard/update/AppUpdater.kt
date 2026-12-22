@@ -183,6 +183,7 @@ object AppUpdater {
         sink: (ByteArray, Int) -> Unit,
         onProgress: (downloaded: Long, total: Long) -> Unit,
         isCancelled: () -> Boolean = { false },
+        guardedWrite: (() -> Unit) -> Boolean = { write -> write(); true },
     ): Long {
         val buffer = ByteArray(128 * 1024)
         var total = alreadyHave
@@ -192,7 +193,13 @@ object AppUpdater {
             if (read < 0) break
             total += read
             check(total <= maxBytes) { "Update download too large" }
-            sink(buffer, read)
+            // The sink write itself is generation-guarded: checking
+            // isCancelled before the read is not enough, because a
+            // cancel+restart during the read would let this (old)
+            // download write into the new one's files.
+            check(guardedWrite { sink(buffer, read) }) {
+                "Update download cancelled"
+            }
             onProgress(total, maxBytes)
         }
         return total
@@ -282,6 +289,7 @@ object AppUpdater {
         part: File,
         ranges: List<Pair<Long, Long>>,
         files: List<File>,
+        guardedWrite: (() -> Unit) -> Boolean = { write -> write(); true },
     ) {
         if (!part.isFile) return
         val prefix = part.length()
@@ -293,18 +301,28 @@ object AppUpdater {
                 if (files[i].isFile && files[i].length() >= overlap) {
                     return@forEachIndexed
                 }
-                source.seek(start)
-                BufferedOutputStream(FileOutputStream(files[i]), 128 * 1024)
-                    .use { output ->
-                        val buf = ByteArray(128 * 1024)
-                        var left = overlap
-                        while (left > 0) {
-                            val n = source.read(buf, 0, minOf(buf.size.toLong(), left).toInt())
-                            if (n < 0) break
-                            output.write(buf, 0, n)
-                            left -= n
+                // Opening truncates the segment file, so the whole
+                // copy (open, write, close-flush) is one guarded
+                // write: a superseded download must not truncate a
+                // segment the new download is already using.
+                val seeded = guardedWrite {
+                    source.seek(start)
+                    BufferedOutputStream(FileOutputStream(files[i]), 128 * 1024)
+                        .use { output ->
+                            val buf = ByteArray(128 * 1024)
+                            var left = overlap
+                            while (left > 0) {
+                                val n = source.read(
+                                    buf, 0,
+                                    minOf(buf.size.toLong(), left).toInt(),
+                                )
+                                if (n < 0) break
+                                output.write(buf, 0, n)
+                                left -= n
+                            }
                         }
-                    }
+                }
+                if (!seeded) return
             }
         }
     }
@@ -331,19 +349,25 @@ object AppUpdater {
         dir: File,
         part: File,
         isCancelled: () -> Boolean,
+        guardedWrite: (() -> Unit) -> Boolean,
         onBytes: (Long) -> Unit,
     ): List<File>? {
         val ranges = segments(total, PARALLEL_PARTS)
         val files = ranges.indices.map { i ->
             File(dir, "AG-Guard-${info.version}.apk.seg$i")
         }
-        seedSegments(part, ranges, files)
+        seedSegments(part, ranges, files, guardedWrite)
         // Bytes already on disk count toward progress immediately.
         var kept = 0L
         ranges.forEachIndexed { i, (start, end) ->
             val expected = end - start + 1
             var have = if (files[i].isFile) files[i].length() else 0L
-            if (have > expected) { files[i].delete(); have = 0L }
+            if (have > expected) {
+                check(guardedWrite { files[i].delete() }) {
+                    "Update download cancelled"
+                }
+                have = 0L
+            }
             kept += have
         }
         onBytes(kept) // first call: kept bytes, before any new byte
@@ -375,15 +399,26 @@ object AppUpdater {
                                     )
                                 }
                                 conn.inputStream.use { input ->
-                                    BufferedOutputStream(
-                                        FileOutputStream(files[i], have > 0),
-                                        128 * 1024,
-                                    ).use { output ->
+                                    var output: BufferedOutputStream? = null
+                                    check(guardedWrite {
+                                        output = BufferedOutputStream(
+                                            FileOutputStream(files[i], have > 0),
+                                            128 * 1024,
+                                        )
+                                    }) { "Update download cancelled" }
+                                    output!!.use { out ->
                                         copyCapped(input, expected, have,
                                             { buf, n ->
-                                                output.write(buf, 0, n)
+                                                out.write(buf, 0, n)
+                                                // Flush inside the guard:
+                                                // a buffered tail flushed
+                                                // on close after a restart
+                                                // would append stale bytes
+                                                // to the new download.
+                                                out.flush()
                                                 onBytes(n.toLong())
-                                            }, { _, _ -> }, isCancelled)
+                                            }, { _, _ -> }, isCancelled,
+                                            guardedWrite)
                                     }
                                 }
                                 if (files[i].length() == expected) {
@@ -431,6 +466,7 @@ object AppUpdater {
         context: Context,
         info: UpdateInfo,
         isCancelled: () -> Boolean = { false },
+        guardedWrite: (() -> Unit) -> Boolean = { write -> write(); true },
         onProgress: (Long, Long, Long) -> Unit = { _, _, _ -> },
     ): File {
         check(VERSION_PATTERN.matches(info.version)) { "Bad update version" }
@@ -447,8 +483,14 @@ object AppUpdater {
             .first().lowercase()
         check(SHA256_PATTERN.matches(expected)) { "Bad published checksum" }
 
+        check(!isCancelled()) { "Update download cancelled" }
         var resumeFrom = if (part.isFile) part.length() else 0L
-        if (resumeFrom > MAX_APK_BYTES) { part.delete(); resumeFrom = 0L }
+        if (resumeFrom > MAX_APK_BYTES) {
+            check(guardedWrite { part.delete() }) {
+                "Update download cancelled"
+            }
+            resumeFrom = 0L
+        }
         val digest = MessageDigest.getInstance("SHA-256")
         if (resumeFrom > 0) {
             // Hash the kept prefix so the final digest covers the
@@ -507,7 +549,7 @@ object AppUpdater {
                 // segment failure throws and keeps its segments for
                 // a parallel resume instead of a slow restart.
                 val parts = downloadParallel(
-                    info, probeTotal, dir, part, isCancelled,
+                    info, probeTotal, dir, part, isCancelled, guardedWrite,
                 ) { n ->
                     if (keptBytes < 0) keptBytes = n
                     else sessionBytes.addAndGet(n)
@@ -516,21 +558,34 @@ object AppUpdater {
                 check(!isCancelled()) { "Update download cancelled" }
                 if (parts != null) {
                     digest.reset() // assembly hashes the whole file
-                    BufferedOutputStream(FileOutputStream(part), 128 * 1024)
-                        .use { output ->
-                            val buf = ByteArray(128 * 1024)
-                            for (segment in parts) {
-                                FileInputStream(segment).use { input ->
-                                    while (true) {
-                                        val n = input.read(buf)
-                                        if (n < 0) break
+                    var assembly: BufferedOutputStream? = null
+                    check(guardedWrite {
+                        assembly = BufferedOutputStream(
+                            FileOutputStream(part), 128 * 1024,
+                        )
+                    }) { "Update download cancelled" }
+                    assembly!!.use { output ->
+                        val buf = ByteArray(128 * 1024)
+                        for (segment in parts) {
+                            FileInputStream(segment).use { input ->
+                                while (true) {
+                                    check(!isCancelled()) {
+                                        "Update download cancelled"
+                                    }
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    check(guardedWrite {
                                         digest.update(buf, 0, n)
                                         output.write(buf, 0, n)
-                                    }
+                                        output.flush()
+                                    }) { "Update download cancelled" }
                                 }
-                                segment.delete()
+                            }
+                            check(guardedWrite { segment.delete() }) {
+                                "Update download cancelled"
                             }
                         }
+                    }
                     report(probeTotal, probeTotal)
                     downloadedParallel = true
                 } else {
@@ -546,8 +601,14 @@ object AppUpdater {
                 when {
                     conn.responseCode == 416 -> {
                         // Kept part no longer matches the asset; restart.
-                        conn.disconnect(); part.delete()
-                        return downloadAndVerify(context, info, isCancelled, onProgress)
+                        conn.disconnect()
+                        check(guardedWrite { part.delete() }) {
+                            "Update download cancelled"
+                        }
+                        return downloadAndVerify(
+                            context, info, isCancelled, guardedWrite,
+                            onProgress,
+                        )
                     }
                     resumeFrom > 0 && conn.responseCode != 206 -> {
                         // Server ignored Range: start over from zero.
@@ -561,20 +622,27 @@ object AppUpdater {
                 }
                 report(resumeFrom, total)
                 conn.inputStream.use { input ->
-                    BufferedOutputStream(
-                        FileOutputStream(part, resumeFrom > 0), 128 * 1024,
-                    ).use { output ->
+                    var output: BufferedOutputStream? = null
+                    check(guardedWrite {
+                        output = BufferedOutputStream(
+                            FileOutputStream(part, resumeFrom > 0),
+                            128 * 1024,
+                        )
+                    }) { "Update download cancelled" }
+                    output!!.use { out ->
                         copyCapped(
                             input,
                             if (total >= 0) total else MAX_APK_BYTES,
                             resumeFrom,
                             { buf, n ->
                                 digest.update(buf, 0, n)
-                                output.write(buf, 0, n)
+                                out.write(buf, 0, n)
+                                out.flush() // inside the guard, as above
                                 sessionBytes.addAndGet(n.toLong())
                             },
                             { downloaded, _ -> report(downloaded, total) },
                             isCancelled,
+                            guardedWrite,
                         )
                     }
                 }
@@ -585,10 +653,16 @@ object AppUpdater {
             .joinToString("") { "%02x".format(it) }
         if (actual != expected) {
             // Corrupt or stale partial: never resume from it again.
-            part.delete()
+            // Guarded: a superseded download must not delete the
+            // new download's partial file.
+            guardedWrite { part.delete() }
             error("SHA-256 mismatch")
         }
-        check(part.renameTo(file)) { "Could not finalize update file" }
+        var renamed = false
+        check(guardedWrite { renamed = part.renameTo(file) }) {
+            "Update download cancelled"
+        }
+        check(renamed) { "Could not finalize update file" }
         try {
             val current = identity(context, null)
             val downloaded = identity(context, file)
@@ -600,7 +674,7 @@ object AppUpdater {
                 "Update is not newer than the installed app"
             }
         } catch (e: Exception) {
-            runCatching { file.delete() }
+            runCatching { guardedWrite { file.delete() } }
             throw e
         }
         return file

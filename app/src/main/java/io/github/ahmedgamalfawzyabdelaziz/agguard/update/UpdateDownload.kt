@@ -2,7 +2,7 @@ package io.github.ahmedgamalfawzyabdelaziz.agguard.update
 
 import android.content.Context
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -12,6 +12,15 @@ import kotlinx.coroutines.flow.StateFlow
  * progress, so the work runs on its own thread and the UI only
  * observes [state]. Only an explicit [cancel] stops it; partial
  * segment files stay on disk so a later start resumes them.
+ *
+ * Cancel-then-start-immediately is generation-guarded: each start
+ * and each cancel bumps the generation, a worker only writes files
+ * through [guardedWrite] for its own generation (checked and
+ * written atomically under the same lock start/cancel take), and
+ * only the current generation may publish state. A cancelled
+ * worker that wakes up late therefore cannot write into the new
+ * download's segment/.part files or overwrite its progress — the
+ * two downloads can never corrupt each other.
  */
 object UpdateDownload {
 
@@ -30,7 +39,7 @@ object UpdateDownload {
     private val _state = MutableStateFlow<State>(State.Idle)
     val state: StateFlow<State> = _state
 
-    private val cancelled = AtomicBoolean(false)
+    private val generation = AtomicLong(0)
     private val lock = Any()
     private var worker: Thread? = null
 
@@ -38,36 +47,68 @@ object UpdateDownload {
     fun start(context: Context, info: UpdateInfo) {
         synchronized(lock) {
             if (shouldKeep(_state.value, info.version)) return
-            cancelled.set(false)
+            val gen = generation.incrementAndGet()
             _state.value = State.Running(info.version, 0, -1, 0)
             val appContext = context.applicationContext
             worker = Thread({
                 try {
                     val apk = AppUpdater.downloadAndVerify(
                         appContext, info,
-                        isCancelled = { cancelled.get() },
+                        isCancelled = { generation.get() != gen },
+                        guardedWrite = { write -> guardedWrite(gen, write) },
                     ) { done, total, speed ->
-                        if (!cancelled.get()) {
+                        if (generation.get() == gen) {
                             _state.value =
                                 State.Running(info.version, done, total, speed)
                         }
                     }
-                    _state.value = if (cancelled.get()) State.Idle
-                    else State.Ready(info.version, apk)
+                    synchronized(lock) {
+                        if (generation.get() == gen) {
+                            _state.value = State.Ready(info.version, apk)
+                        }
+                    }
                 } catch (e: Exception) {
                     // Explicit cancel keeps partial files for resume
-                    // and is not a failure to report.
-                    _state.value = if (cancelled.get()) State.Idle
-                    else State.Failed(info.version)
+                    // and is not a failure to report. A superseded
+                    // generation publishes nothing at all.
+                    synchronized(lock) {
+                        if (generation.get() == gen) {
+                            _state.value = State.Failed(info.version)
+                        }
+                    }
                 }
             }, "agguard-update-download").apply { isDaemon = true; start() }
         }
     }
 
+    /**
+     * Runs [write] only while [gen] is still the current
+     * generation, atomically against cancel/start: either the
+     * write completes before the generation moves, or it never
+     * happens. Returns false when superseded.
+     */
+    internal fun guardedWrite(gen: Long, write: () -> Unit): Boolean =
+        synchronized(lock) {
+            if (generation.get() != gen) {
+                false
+            } else {
+                write()
+                true
+            }
+        }
+
+    /** Current generation, for tests of the guard above. */
+    internal fun currentGeneration(): Long = generation.get()
+
     /** The only way a download stops before finishing. */
     fun cancel() {
-        cancelled.set(true)
-        if (_state.value is State.Running) _state.value = State.Idle
+        synchronized(lock) {
+            // Bump first: the old worker is superseded before the
+            // UI shows Idle, so an immediate start can never revive
+            // it (the shared-boolean bug this replaces).
+            generation.incrementAndGet()
+            if (_state.value is State.Running) _state.value = State.Idle
+        }
     }
 
     /** Pure decision, unit-tested: starting again must not restart. */

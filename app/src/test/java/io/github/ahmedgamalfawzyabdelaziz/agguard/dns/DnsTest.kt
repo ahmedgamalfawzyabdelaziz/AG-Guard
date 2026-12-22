@@ -144,4 +144,40 @@ class DnsTest {
         servfail[3] = 0x82.toByte()
         assertEquals(2, Dns.responseInfo(servfail)!!.rcode)
     }
+
+    @Test
+    fun `local and private names never count as public`() {
+        val local = listOf(
+            "router", "nas", "localhost", "printer.local",
+            "host.home.arpa", "server.internal", "pc.lan",
+            "tv.home", "box.localdomain", "wiki.intranet",
+            "mail.corp", "sub.localhost",
+            // Reverse lookups for private/reserved addresses.
+            "1.0.168.192.in-addr.arpa", "5.0.0.10.in-addr.arpa",
+            "9.16.172.in-addr.arpa", "1.0.0.127.in-addr.arpa",
+            "4.3.254.169.in-addr.arpa", "1.64.100.in-addr.arpa",
+            "7.2.0.192.in-addr.arpa", "1.1.168.192.in-addr.arpa.",
+            "b.a.9.8.7.6.5.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa",
+            "", "a..b",
+        )
+        for (name in local) {
+            assertTrue(name, Dns.isLocalOrPrivateName(name))
+        }
+    }
+
+    @Test
+    fun `ordinary public names stay public`() {
+        val public = listOf(
+            "youtube.com", "www.youtube.com", "googlevideo.com",
+            "r1---sn-abc.googlevideo.com", "example.com",
+            "local.example.com", "example.local.com",
+            "myhome.com", "home.example.com", "notlocal.net",
+            // Reverse lookups for public addresses.
+            "8.8.8.8.in-addr.arpa", "1.1.1.1.in-addr.arpa",
+            "4.3.2.1.in-addr.arpa", "9.32.172.in-addr.arpa",
+        )
+        for (name in public) {
+            assertFalse(name, Dns.isLocalOrPrivateName(name))
+        }
+    }
 }

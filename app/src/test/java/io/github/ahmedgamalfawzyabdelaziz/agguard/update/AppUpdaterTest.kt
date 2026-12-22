@@ -143,6 +143,62 @@ class AppUpdaterTest {
             UpdateDownload.State.Failed("0.10.8"), "0.10.8"))
     }
 
+    @Test fun cancelledGenerationCannotWriteAfterImmediateRestart() {
+        // Cancel + start at once, repeatedly: the superseded
+        // generation's guarded writes must never run, the new
+        // generation's must. (Start bumps the generation exactly
+        // like cancel does; the guard is what is under test.)
+        repeat(50) {
+            val old = UpdateDownload.currentGeneration()
+            UpdateDownload.cancel()
+            val current = UpdateDownload.currentGeneration()
+            var oldWrote = false
+            assertFalse(UpdateDownload.guardedWrite(old) { oldWrote = true })
+            assertFalse(oldWrote)
+            var newWrote = false
+            assertTrue(UpdateDownload.guardedWrite(current) { newWrote = true })
+            assertTrue(newWrote)
+        }
+    }
+
+    @Test fun copyCappedStopsWritingWhenSupersededMidStream() {
+        // Generation flips after the first chunk (cancel+restart
+        // during a read): no further sink write may happen.
+        val data = ByteArray(400_000) { 3 }
+        var writes = 0
+        var written = 0L
+        try {
+            AppUpdater.copyCapped(
+                data.inputStream(), 1_000_000, 0,
+                { _, n -> written += n },
+                { _, _ -> },
+                { false },
+                { write -> if (++writes == 1) { write(); true } else false },
+            )
+            org.junit.Assert.fail("expected cancellation")
+        } catch (e: IllegalStateException) {
+            assertEquals(128L * 1024, written)
+        }
+    }
+
+    @Test fun seedSegmentsSupersededDoesNotTruncateSegment() {
+        val dir = java.nio.file.Files.createTempDirectory("seed-guard").toFile()
+        try {
+            val data = ByteArray(1_000) { (it % 251).toByte() }
+            val part = java.io.File(dir, "x.part").apply { writeBytes(data) }
+            val ranges = AppUpdater.segments(1_000, 4)
+            val files = ranges.indices.map { java.io.File(dir, "x.seg$it") }
+            files[0].writeBytes(data.copyOf(250))
+            // Superseded generation: seeding must not touch files.
+            AppUpdater.seedSegments(part, ranges, files) { false }
+            assertEquals(250L, files[0].length())
+            assertTrue(files[0].readBytes().contentEquals(data.copyOf(250)))
+            assertEquals(0L, files[1].length())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun releasesBehindCountsNewerTags() {
         val json = """[{"tag_name":"v0.10.3"},{"tag_name":"v0.10.2"},
             {"tag_name":"v0.10.1"},{"tag_name":"v0.9.9"}]"""

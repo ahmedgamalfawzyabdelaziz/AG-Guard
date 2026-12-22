@@ -185,6 +185,71 @@ object Dns {
         return out
     }
 
+    // Suffixes that only ever name devices on the local network.
+    // A query for one of these must stay with the network's own
+    // resolver: sending it to a public fallback leaks local device
+    // names and can never produce a useful answer anyway.
+    private val LOCAL_SUFFIXES = listOf(
+        "local", "home.arpa", "internal", "lan", "home",
+        "localdomain", "intranet", "corp", "localhost",
+    )
+
+    /**
+     * True when [qname] can only refer to the local/private network:
+     * a single label (router, nas, localhost), a local-only suffix
+     * (.local/.lan/.home.arpa/...), or a reverse lookup for a
+     * non-public address. Ordinary multi-label public names are
+     * false. Malformed names count as local so they never leak to a
+     * public resolver by accident.
+     */
+    fun isLocalOrPrivateName(qname: String): Boolean {
+        val name = qname.trim().trimEnd('.').lowercase()
+        if (name.isEmpty()) return true
+        val labels = name.split('.')
+        if (labels.any { it.isEmpty() }) return true
+        if (labels.size == 1) return true
+        if (LOCAL_SUFFIXES.any { name == it || name.endsWith(".$it") }) {
+            return true
+        }
+        // IPv6 reverse lookups are local-only here: the app is
+        // IPv4-only, so no public fallback answer could be used.
+        if (name == "ip6.arpa" || name.endsWith(".ip6.arpa")) return true
+        if (name == "in-addr.arpa" || name.endsWith(".in-addr.arpa")) {
+            return isPrivateReverseName(labels.dropLast(2))
+        }
+        return false
+    }
+
+    /**
+     * Reverse-name labels before in-addr.arpa, least significant
+     * first (1.0.168.192 = 192.168.0.1). True when the address is
+     * private/reserved, or when the known prefix could still be
+     * one (a partial subnet name) — privacy errs on the safe side.
+     */
+    private fun isPrivateReverseName(reversed: List<String>): Boolean {
+        if (reversed.isEmpty() || reversed.size > 4) return true
+        val octets = reversed.reversed().map { label ->
+            label.toIntOrNull()?.takeIf { it in 0..255 && label.all { c -> c.isDigit() } }
+                ?: return true
+        }
+        val a = octets[0]
+        val b = octets.getOrNull(1)
+        return when {
+            a == 0 || a == 10 || a == 127 -> true
+            a == 100 -> b == null || b in 64..127 // CGNAT 100.64/10
+            a == 169 -> b == null || b == 254 // link-local
+            a == 172 -> b == null || b in 16..31 // RFC1918
+            a == 192 -> b == null || b == 168 || b == 0 ||
+                (b == 88 && (octets.getOrNull(2) ?: 99) == 99) // 192.88.99/24
+            a == 198 -> b == null || b == 18 || b == 19 || // benchmarking
+                (b == 51 && (octets.getOrNull(2) ?: 100) == 100) // TEST-NET-2
+            a == 203 -> b == null ||
+                (b == 0 && (octets.getOrNull(2) ?: 113) == 113) // TEST-NET-3
+            a >= 224 -> true // multicast / reserved / broadcast
+            else -> false
+        }
+    }
+
     /** QTYPE for AAAA (IPv6 address) queries. */
     const val QTYPE_AAAA = 28
 

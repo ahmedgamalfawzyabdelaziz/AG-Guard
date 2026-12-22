@@ -514,6 +514,7 @@ class SocksServerTest {
         address: String,
         port: Int,
         @Volatile var rcode: Int,
+        @Volatile var delayMs: Long = 0,
     ) {
         val socket = DatagramSocket(port, InetAddress.getByName(address))
         val queries = java.util.concurrent.atomic.AtomicInteger(0)
@@ -529,6 +530,7 @@ class SocksServerTest {
                         break
                     }
                     queries.incrementAndGet()
+                    if (delayMs > 0) Thread.sleep(delayMs)
                     val response = packet.data.copyOf(packet.length)
                     response[2] = 0x81.toByte()
                     response[3] = (0x80 or rcode).toByte()
@@ -556,8 +558,26 @@ class SocksServerTest {
         publicDnsServers = { public.map { InetAddress.getByName(it) } },
     ).also { it.start() }
 
+    private fun dnsServer(
+        network: () -> List<String>,
+        public: List<String>,
+        port: Int,
+    ): SocksServer = SocksServer(
+        blocklist = BlocklistHolder(Blocklist.EMPTY),
+        credentials = credentials,
+        protectSocket = { true },
+        protectDatagram = { true },
+        upstreamDnsServers = { network().map { InetAddress.getByName(it) } },
+        upstreamDnsPort = port,
+        publicDnsServers = { public.map { InetAddress.getByName(it) } },
+    ).also { it.start() }
+
     /** One DNS query through [target]'s UDP relay; returns rcode + elapsed ms. */
-    private fun udpDns(target: SocksServer, qname: String): Pair<Int, Long> {
+    private fun udpDns(
+        target: SocksServer,
+        qname: String,
+        timeoutMs: Int = 5000,
+    ): Pair<Int, Long> {
         Socket("127.0.0.1", target.boundPort).use { control ->
             control.soTimeout = 5000
             val output = control.getOutputStream()
@@ -584,7 +604,7 @@ class SocksServerTest {
             val relayPort = ((reply[8].toInt() and 0xFF) shl 8) or
                 (reply[9].toInt() and 0xFF)
             DatagramSocket().use { udp ->
-                udp.soTimeout = 5000
+                udp.soTimeout = timeoutMs
                 val query = buildDnsQuery(qname)
                 val header = byteArrayOf(0, 0, 0, 0x01, 198.toByte(), 18, 0, 2, 0, 53)
                 val packet = header + query
@@ -664,6 +684,143 @@ class SocksServerTest {
         } finally {
             target.stop()
             network.socket.close()
+        }
+    }
+
+    @Test
+    fun `local name servfail and refused never reach public fallback`() {
+        val network = FakeResolver("127.0.0.1", 0, rcode = 2) // SERVFAIL
+        val public = FakeResolver("127.0.0.2", network.socket.localPort, rcode = 0)
+        val target = dnsServer(
+            listOf("127.0.0.1"), listOf("127.0.0.2"), network.socket.localPort,
+        )
+        try {
+            // Honest network error, zero public queries.
+            assertEquals(2, udpDns(target, "printer.local").first)
+            assertEquals(0, public.queries.get())
+            network.rcode = 5 // REFUSED
+            assertEquals(5, udpDns(target, "nas.lan").first)
+            assertEquals(0, public.queries.get())
+            assertEquals(5, udpDns(target, "router").first)
+            assertEquals(0, public.queries.get())
+            assertEquals(5, udpDns(target, "1.0.168.192.in-addr.arpa").first)
+            assertEquals(0, public.queries.get())
+        } finally {
+            target.stop()
+            network.socket.close()
+            public.socket.close()
+        }
+    }
+
+    @Test
+    fun `local name with no network resolver still never goes public`() {
+        val public = FakeResolver("127.0.0.2", 0, rcode = 0)
+        val target = dnsServer(
+            emptyList(), listOf("127.0.0.2"), public.socket.localPort,
+        )
+        try {
+            var timedOut = false
+            try {
+                udpDns(target, "printer.local", timeoutMs = 800)
+            } catch (_: java.net.SocketTimeoutException) {
+                timedOut = true
+            }
+            assertTrue("no fabricated answer for a local name", timedOut)
+            assertEquals(0, public.queries.get())
+        } finally {
+            target.stop()
+            public.socket.close()
+        }
+    }
+
+    @Test
+    fun `nxdomain is a valid answer and does not fall back`() {
+        val network = FakeResolver("127.0.0.1", 0, rcode = 3) // NXDOMAIN
+        val public = FakeResolver("127.0.0.2", network.socket.localPort, rcode = 0)
+        val target = dnsServer(
+            listOf("127.0.0.1"), listOf("127.0.0.2"), network.socket.localPort,
+        )
+        try {
+            assertEquals(3, udpDns(target, "example.com").first)
+            assertEquals(0, public.queries.get())
+        } finally {
+            target.stop()
+            network.socket.close()
+            public.socket.close()
+        }
+    }
+
+    @Test
+    fun `lookup crossing a switch does not pollute the dns cache`() {
+        val oldNet = FakeResolver("127.0.0.1", 0, rcode = 0, delayMs = 600)
+        val newNet = FakeResolver("127.0.0.2", oldNet.socket.localPort, rcode = 0)
+        val current = java.util.concurrent.atomic.AtomicReference(
+            listOf("127.0.0.1"),
+        )
+        val target = dnsServer(
+            { current.get() }, emptyList(), oldNet.socket.localPort,
+        )
+        try {
+            val first = java.util.concurrent.atomic.AtomicReference<Pair<Int, Long>?>()
+            val worker = thread(isDaemon = true) {
+                first.set(udpDns(target, "example.com"))
+            }
+            // Wait until the lookup is in flight on the old network,
+            // then switch: invalidate + new resolvers.
+            val deadline = System.currentTimeMillis() + 5000
+            while (oldNet.queries.get() == 0 &&
+                System.currentTimeMillis() < deadline) Thread.sleep(10)
+            assertEquals(1, oldNet.queries.get())
+            current.set(listOf("127.0.0.2"))
+            target.invalidateDnsCache()
+            worker.join(5000)
+            assertEquals(0, first.get()!!.first)
+            // The stale answer must not be cached: the next lookup
+            // reaches the new network's resolver, then caches there.
+            assertEquals(0, udpDns(target, "example.com").first)
+            assertEquals(1, newNet.queries.get())
+            assertEquals(0, udpDns(target, "example.com").first)
+            assertEquals(1, newNet.queries.get())
+        } finally {
+            target.stop()
+            oldNet.socket.close()
+            newNet.socket.close()
+        }
+    }
+
+    @Test
+    fun `failed lookup crossing a switch retries once on new resolvers`() {
+        val oldNet = FakeResolver("127.0.0.1", 0, rcode = 2, delayMs = 600)
+        val newNet = FakeResolver("127.0.0.2", oldNet.socket.localPort, rcode = 0)
+        val public = FakeResolver("127.0.0.3", oldNet.socket.localPort, rcode = 0)
+        val current = java.util.concurrent.atomic.AtomicReference(
+            listOf("127.0.0.1"),
+        )
+        val target = dnsServer(
+            { current.get() }, listOf("127.0.0.3"), oldNet.socket.localPort,
+        )
+        try {
+            val first = java.util.concurrent.atomic.AtomicReference<Pair<Int, Long>?>()
+            val worker = thread(isDaemon = true) {
+                first.set(udpDns(target, "example.com"))
+            }
+            val deadline = System.currentTimeMillis() + 5000
+            while (oldNet.queries.get() == 0 &&
+                System.currentTimeMillis() < deadline) Thread.sleep(10)
+            assertEquals(1, oldNet.queries.get())
+            current.set(listOf("127.0.0.2"))
+            target.invalidateDnsCache()
+            worker.join(5000)
+            // One retry on the new network succeeds; the public
+            // fallback is never needed.
+            assertEquals(0, first.get()!!.first)
+            assertEquals(1, newNet.queries.get())
+            assertEquals(0, public.queries.get())
+        } finally {
+            target.stop()
+            oldNet.socket.close()
+            newNet.socket.close()
+            public.socket.close()
         }
     }
 

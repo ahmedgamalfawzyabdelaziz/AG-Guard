@@ -145,6 +145,41 @@ class AdBlockVpnService : VpnService() {
     @Volatile
     private var cachedDnsServers: List<InetAddress>? = null
 
+    // Generation guard for the resolver cache, same pattern as
+    // SocksServer's DNS generation: a read that started before a
+    // network switch must not store the old network's resolvers
+    // into the cache the switch just cleared.
+    private val dnsServersGeneration =
+        java.util.concurrent.atomic.AtomicInteger(0)
+    private val dnsServersLock = Any()
+
+    private fun invalidateCachedDnsServers() {
+        synchronized(dnsServersLock) {
+            dnsServersGeneration.incrementAndGet()
+            cachedDnsServers = null
+        }
+    }
+
+    // UDP sessions close only on a confirmed switch: a momentary
+    // preference flap (weak Wi-Fi losing validation, then back)
+    // must not kill a live call/game, while a real switch still
+    // frees stale sessions promptly (v0.11.3 saturation).
+    private var pendingUdpClose: Runnable? = null
+    private val udpSwitchConfirmer = UdpSwitchConfirmer(
+        schedule = { delayMs, task ->
+            pendingUdpClose?.let { listUpdateHandler.removeCallbacks(it) }
+            val runnable = Runnable { task() }
+            pendingUdpClose = runnable
+            listUpdateHandler.postDelayed(runnable, delayMs)
+        },
+        cancelScheduled = {
+            pendingUdpClose?.let { listUpdateHandler.removeCallbacks(it) }
+            pendingUdpClose = null
+        },
+        closeStale = { socksServer?.closeStaleUdpSessions() },
+        currentBest = { underlyingNetwork },
+    )
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             AppSettings.setFilteringWasOn(this, false)
@@ -251,7 +286,7 @@ class AdBlockVpnService : VpnService() {
                 },
                 loadBypassSnapshot = { loadBypassSnapshot() },
                 saveBypassSnapshot = { saveBypassSnapshot(it) },
-                onDnsResolversStale = { cachedDnsServers = null },
+                onDnsResolversStale = { invalidateCachedDnsServers() },
             )
             server.start()
             socksServer = server
@@ -330,7 +365,8 @@ class AdBlockVpnService : VpnService() {
         }
         networkCallback = null
         underlyingNetwork = null
-        cachedDnsServers = null
+        udpSwitchConfirmer.reset()
+        invalidateCachedDnsServers()
         // Stop must ALWAYS restore internet promptly (2026-12-19: the
         // toggle appeared dead and traffic stayed blackholed). Give the
         // native stop a bounded wait on its own daemon thread, then
@@ -408,34 +444,43 @@ class AdBlockVpnService : VpnService() {
         return builder.establish()
     }
 
-    /**
-     * Best current non-VPN internet network, or null. Preference: validated
-     * + unmetered (Wi-Fi) > validated (mobile) > unmetered > any. Picking
-     * "the first" or whichever network last fired a callback bound outbound
-     * sockets to the wrong network when Wi-Fi and mobile were both up.
-     */
-    private fun findUnderlyingNetwork(): Network? {
+    /** All current non-VPN internet networks, best or not. */
+    private fun candidateNetworks(): List<Network> {
         return try {
             val connectivity = getSystemService(ConnectivityManager::class.java)
-                ?: return null
-            val candidates = connectivity.allNetworks.filter { network ->
+                ?: return emptyList()
+            connectivity.allNetworks.filter { network ->
                 val caps = connectivity.getNetworkCapabilities(network)
                 caps != null &&
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
                     caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             }
-            fun score(network: Network): Int {
-                val caps = connectivity.getNetworkCapabilities(network) ?: return -1
-                var value = 0
-                if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) value += 2
-                if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) value += 1
-                return value
-            }
-            candidates.maxByOrNull { score(it) }
         } catch (_: Exception) {
-            null
+            emptyList()
         }
     }
+
+    /**
+     * Best of [candidates], or null. Preference: validated
+     * + unmetered (Wi-Fi) > validated (mobile) > unmetered > any. Picking
+     * "the first" or whichever network last fired a callback bound outbound
+     * sockets to the wrong network when Wi-Fi and mobile were both up.
+     */
+    private fun bestOf(candidates: List<Network>): Network? {
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+            ?: return null
+        fun score(network: Network): Int {
+            val caps = connectivity.getNetworkCapabilities(network) ?: return -1
+            var value = 0
+            if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) value += 2
+            if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) value += 1
+            return value
+        }
+        return candidates.maxByOrNull { score(it) }
+    }
+
+    private fun findUnderlyingNetwork(): Network? =
+        bestOf(candidateNetworks())
 
     /** Human-readable network summary for diagnostics (no SSID/location). */
     private fun describeNetwork(network: Network?): String {
@@ -488,8 +533,10 @@ class AdBlockVpnService : VpnService() {
             override fun onLost(network: Network) = refresh()
 
             private fun refresh(dnsMayHaveChanged: Boolean = false) {
-                val best = findUnderlyingNetwork()
-                val changed = best != underlyingNetwork
+                val previous = underlyingNetwork
+                val candidates = candidateNetworks()
+                val best = bestOf(candidates)
+                val changed = best != previous
                 if (changed) {
                     underlyingNetwork = best
                     AppLog.log(
@@ -497,17 +544,28 @@ class AdBlockVpnService : VpnService() {
                         "Network changed: ${describeNetwork(best)}; IPv4-only mode",
                     )
                 }
-                if (changed) {
-                    // UDP upstreams are connected+bound to the old
-                    // network; close them so permits free immediately
-                    // instead of blackholing until idle reaping.
-                    socksServer?.closeStaleUdpSessions()
-                }
+                // UDP upstreams are connected+bound to the old
+                // network and cannot migrate, but a preference flap
+                // (weak Wi-Fi momentarily losing validation, then
+                // returning) is not a switch: closing every session
+                // there freezes a live call/game for nothing. The
+                // confirmer closes at once when the old network is
+                // truly gone, and after a short confirmation window
+                // when preference stays away; a flap back cancels.
+                // New flows bind to the new network immediately
+                // either way, and eviction still protects capacity
+                // during the window, so v0.11.3 saturation cannot
+                // return through this delay.
+                udpSwitchConfirmer.onRefresh(
+                    previous = previous,
+                    best = best,
+                    candidates = candidates.toSet(),
+                )
                 if (changed || dnsMayHaveChanged) {
                     // Resolver list AND cached answers belong to the
                     // old network; drop both so lookups on the new
                     // network are neither stale nor slowed.
-                    cachedDnsServers = null
+                    invalidateCachedDnsServers()
                     socksServer?.invalidateDnsCache()
                 }
                 // Re-assert on every callback, even for the same
@@ -574,6 +632,7 @@ class AdBlockVpnService : VpnService() {
      */
     private fun upstreamDnsServers(): List<InetAddress> {
         cachedDnsServers?.let { return it }
+        val generation = dnsServersGeneration.get()
         val servers = ArrayList<InetAddress>()
         try {
             val connectivity = getSystemService(ConnectivityManager::class.java)
@@ -587,8 +646,16 @@ class AdBlockVpnService : VpnService() {
         }
         // Public fallbacks are SocksServer's last resort only, never
         // raced in parallel with the network resolver on every query.
-        return servers.distinctBy { it.hostAddress }
-            .also { cachedDnsServers = it }
+        // Store only if no switch invalidated the cache while the
+        // link properties were being read; the caller still gets
+        // this list, and its generation retry refetches fresh ones.
+        val distinct = servers.distinctBy { it.hostAddress }
+        synchronized(dnsServersLock) {
+            if (generation == dnsServersGeneration.get()) {
+                cachedDnsServers = distinct
+            }
+        }
+        return distinct
     }
 
     /** Hashed inspection-bypass entries (no hostnames stored). */
@@ -695,5 +762,76 @@ class AdBlockVpnService : VpnService() {
                     ?.cancel(NOTIFICATION_ID)
             }
         }
+    }
+}
+
+/**
+ * Decides when a preferred-network change is a real switch worth
+ * closing UDP sessions for, versus a momentary flap. Pure state
+ * machine (networks are opaque identities) so it is unit-testable
+ * without Android: the service supplies scheduling and the close.
+ *
+ * Rules:
+ * - Old network no longer a candidate at all: real loss, close now.
+ * - Preference moves away but the old network is still present:
+ *   wait [CONFIRM_MS]; if preference returns to it first (flap),
+ *   cancel and keep every session; if it stays away, close.
+ * - The old network vanishing during the wait closes at once.
+ * - Further moves during the wait keep the original deadline, so
+ *   sessions bound to any pre-switch network still get closed.
+ */
+internal class UdpSwitchConfirmer(
+    private val schedule: (delayMs: Long, task: () -> Unit) -> Unit,
+    private val cancelScheduled: () -> Unit,
+    private val closeStale: () -> Unit,
+    private val currentBest: () -> Any?,
+) {
+    private var pendingFrom: Any? = null
+
+    @Synchronized
+    fun onRefresh(previous: Any?, best: Any?, candidates: Set<Any>) {
+        val pending = pendingFrom
+        when {
+            // Old network truly gone (now, or during the wait):
+            // its sessions can never work again.
+            pending != null && pending !in candidates -> confirmNow()
+            previous != null && best != previous &&
+                previous !in candidates -> confirmNow()
+            // Flap back to the network sessions are bound to.
+            pending != null && best == pending -> reset()
+            // Preference moved away, old network still present:
+            // start (or keep) the confirmation window.
+            previous != null && best != previous && pending == null -> {
+                pendingFrom = previous
+                schedule(CONFIRM_MS) {
+                    synchronized(this@UdpSwitchConfirmer) {
+                        val from = pendingFrom
+                        pendingFrom = null
+                        if (from != null && currentBest() != from) {
+                            closeStale()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun confirmNow() {
+        reset()
+        closeStale()
+    }
+
+    @Synchronized
+    fun reset() {
+        pendingFrom = null
+        cancelScheduled()
+    }
+
+    companion object {
+        // Long enough for a weak-Wi-Fi validation flap to return,
+        // short enough that a real switch frees stale sessions
+        // before they can starve new flows (eviction covers the
+        // window at capacity).
+        const val CONFIRM_MS = 4_000L
     }
 }

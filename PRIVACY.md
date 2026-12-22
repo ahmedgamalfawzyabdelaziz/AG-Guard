@@ -14,6 +14,9 @@ AG-Guard مصمم ليعمل كله على هاتفك:
   تُحفظ محليًا حتى 7 أيام حتى لا يتكرر فشل المصافحة بعد كل إعادة تشغيل.
 - استعلامات DNS المسموحة تذهب لمحلّل شبكتك أولًا؛ ولا تُرسل لمحلّلات
   عامة (1.1.1.1 / 8.8.8.8) إلا إذا لم توفّر الشبكة محلّلًا أو فشلت كلها.
+  الأسماء المحلية/الخاصة (جهاز على شبكتك، ‎.local/.lan/.home.arpa‎
+  وأمثالها، والبحث العكسي عن عنوان خاص) لا تُرسل لمحلّل عام أبدًا،
+  حتى لو فشل محلّل الشبكة أو غاب.
   Private DNS (DoT) وSecure DNS داخل المتصفح (DoH) قد يتجاوزان حجب DNS.
   التطبيق IPv4-only: على شبكة IPv6 حقيقية قد تمر حركة IPv6 خارج الفلترة.
 - الاتصالات الصادرة الوحيدة من التطبيق نفسه:
@@ -51,7 +54,10 @@ AG-Guard is designed to run entirely on your phone:
   7 days so the handshake failure does not repeat after every restart.
 - Allowed DNS queries go to your network's resolver first; public
   resolvers (1.1.1.1 / 8.8.8.8) are contacted only when the network
-  provides none or all of them fail. Private DNS (DoT) and in-browser
+  provides none or all of them fail. Local/private names (a device
+  on your network, .local/.lan/.home.arpa and the like, reverse
+  lookups for private addresses) are never sent to a public
+  resolver, even when the network resolver fails or is absent. Private DNS (DoT) and in-browser
   Secure DNS (DoH) can bypass DNS blocking. The app is IPv4-only: on a
   genuinely dual-stack network, IPv6 traffic may pass outside filtering.
 - The app's only outgoing connections of its own:

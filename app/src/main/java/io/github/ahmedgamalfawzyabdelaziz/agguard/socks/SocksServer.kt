@@ -127,6 +127,16 @@ class SocksServer(
     private data class DnsCacheEntry(val response: ByteArray, val expiryMs: Long)
     private val dnsCache = ConcurrentHashMap<String, DnsCacheEntry>()
     private val ipHostCache = ConcurrentHashMap<String, Pair<String, Long>>()
+
+    // Network generation for DNS, on the udpGeneration pattern: a
+    // lookup that started before a switch must not write its (old
+    // network's) answer into the cache the switch just cleared, nor
+    // resurrect the old last-good resolver / failure streak. The
+    // lock makes "check generation + write cache" atomic against
+    // invalidateDnsCache; it is held only for map operations.
+    private val dnsGeneration =
+        java.util.concurrent.atomic.AtomicInteger(0)
+    private val dnsCacheLock = Any()
     private val longConnectionDrops = java.util.concurrent.atomic.AtomicInteger(0)
     private var serverChannel: ServerSocketChannel? = null
     private val connectionPermits = Semaphore(MAX_CONNECTIONS)
@@ -1227,16 +1237,28 @@ class SocksServer(
      * Resolves one allowed DNS query. Policy: the network's own
      * resolvers first (raced, RCODE/TC-aware); public fallbacks are
      * contacted only when the network provides none or all of them
-     * fail — never in parallel with every query. Answers are cached
-     * briefly (bounded, in-memory) and A records feed the QUIC
-     * never-inspect map. Repeated failure invalidates the owner's
-     * resolver cache so a stale network self-heals.
+     * fail — never in parallel with every query, and never for a
+     * local/private name (single label, .local/.lan/.home.arpa/...,
+     * private reverse lookup): those stay with the network resolver
+     * and fail honestly instead of leaking to a public resolver.
+     * Answers are cached briefly (bounded, in-memory) and A records
+     * feed the QUIC never-inspect map. Repeated failure invalidates
+     * the owner's resolver cache so a stale network self-heals.
+     *
+     * A lookup captures the DNS network generation at start. If the
+     * network switches mid-lookup, its answer is still returned to
+     * the waiting app but never cached, and its side effects
+     * (last-good resolver, failure streak) are dropped; a failed
+     * lookup retries exactly once with the new network's resolvers
+     * before any public fallback, so leaving Wi-Fi range does not
+     * strand lookups on the old network's dead resolvers.
      */
     private fun resolveDns(payload: ByteArray, query: Dns.Query): ByteArray? {
         val cacheKey = "${query.qname}/${query.qtype}/${query.qclass}"
         val now = System.currentTimeMillis()
+        var generation = dnsGeneration.get()
         dnsCache[cacheKey]?.let { entry ->
-            if (entry.expiryMs > now) {
+            if (entry.expiryMs > now && generation == dnsGeneration.get()) {
                 val copy = entry.response.copyOf()
                 copy[0] = payload[0]; copy[1] = payload[1]
                 return copy
@@ -1244,63 +1266,94 @@ class SocksServer(
             dnsCache.remove(cacheKey, entry)
         }
         val startedMs = now
-        val networkServers = runCatching { upstreamDnsServers() }
-            .getOrDefault(emptyList())
-            .filter { it.address.size == 4 }
-            .distinctBy { it.hostAddress }
-            .sortedByDescending { it.hostAddress == lastGoodDnsServer }
+        fun networkServers(): List<InetAddress> =
+            runCatching { upstreamDnsServers() }
+                .getOrDefault(emptyList())
+                .filter { it.address.size == 4 }
+                .distinctBy { it.hostAddress }
+                .sortedByDescending { it.hostAddress == lastGoodDnsServer }
         // A fast SERVFAIL/REFUSED/truncated answer from the network
         // resolver is a failure, not an answer: try the public
         // fallback instead of returning the error (and raceDns
         // returns as soon as every resolver has answered, so this
         // never waits out the full timeout for nothing). The error
-        // is returned honestly only when no fallback does better.
-        val networkRace = raceDns(payload, networkServers)
+        // is returned honestly only when no fallback does better —
+        // and for local names there is no fallback at all.
+        var servers = networkServers()
+        var networkRace = raceDns(payload, servers, generation)
         var response = networkRace.good
-        if (response == null) {
-            val fallbacks = runCatching { publicDnsServers() }
-                .getOrDefault(emptyList())
-                .filter { it.address.size == 4 }
-                .distinctBy { it.hostAddress }
-                .filter { server ->
-                    networkServers.none { it.hostAddress == server.hostAddress }
-                }
-            val fallbackRace = raceDns(payload, fallbacks)
-            response = fallbackRace.good ?: fallbackRace.error ?: networkRace.error
+        if (response == null && generation != dnsGeneration.get()) {
+            // Switched mid-lookup: one retry on the new network's
+            // resolvers, never a loop.
+            generation = dnsGeneration.get()
+            servers = networkServers()
+            networkRace = raceDns(payload, servers, generation)
+            response = networkRace.good
         }
         if (response == null) {
-            if (dnsFailureStreak.incrementAndGet() >= 3) {
-                dnsFailureStreak.set(0)
-                lastGoodDnsServer = null
-                runCatching { onDnsResolversStale() }
+            response = if (Dns.isLocalOrPrivateName(query.qname)) {
+                networkRace.error
+            } else {
+                val fallbacks = runCatching { publicDnsServers() }
+                    .getOrDefault(emptyList())
+                    .filter { it.address.size == 4 }
+                    .distinctBy { it.hostAddress }
+                    .filter { server ->
+                        servers.none { it.hostAddress == server.hostAddress }
+                    }
+                val fallbackRace = raceDns(payload, fallbacks, generation)
+                fallbackRace.good ?: fallbackRace.error ?: networkRace.error
             }
-            val failures = dnsFailureLogs.incrementAndGet()
-            if (failures <= 3 || failures % 50 == 0) {
-                AppLog.log(
-                    "SocksServer",
-                    "DNS forward failed via ${networkServers.size} network " +
-                        "resolver(s) (total failures: $failures)",
-                )
+        }
+        val current = generation == dnsGeneration.get()
+        if (response == null) {
+            if (current) {
+                if (dnsFailureStreak.incrementAndGet() >= 3) {
+                    dnsFailureStreak.set(0)
+                    synchronized(dnsCacheLock) {
+                        if (generation == dnsGeneration.get()) {
+                            lastGoodDnsServer = null
+                        }
+                    }
+                    runCatching { onDnsResolversStale() }
+                }
+                val failures = dnsFailureLogs.incrementAndGet()
+                if (failures <= 3 || failures % 50 == 0) {
+                    AppLog.log(
+                        "SocksServer",
+                        "DNS forward failed via ${servers.size} network " +
+                            "resolver(s) (total failures: $failures)",
+                    )
+                }
             }
             return null
         }
-        dnsFailureStreak.set(0)
-        FilterStats.dnsLatency(System.currentTimeMillis() - startedMs)
+        if (current) {
+            dnsFailureStreak.set(0)
+            FilterStats.dnsLatency(System.currentTimeMillis() - startedMs)
+        }
         val info = Dns.responseInfo(response)
         if (info != null && info.rcode == 0 && !info.truncated) {
             val ttlMs = ((info.minTtlSeconds ?: 60)
                 .coerceIn(10, 300)) * 1000
-            if (dnsCache.size >= MAX_DNS_CACHE) {
-                dnsCache.keys.take(MAX_DNS_CACHE / 4)
-                    .forEach { dnsCache.remove(it) }
-            }
-            dnsCache[cacheKey] = DnsCacheEntry(response, now + ttlMs)
-            if (ipHostCache.size >= MAX_DNS_CACHE) {
-                ipHostCache.keys.take(MAX_DNS_CACHE / 4)
-                    .forEach { ipHostCache.remove(it) }
-            }
-            for (ip in info.aRecords) {
-                ipHostCache[ip] = query.qname to (now + ttlMs)
+            // Check-and-write under the same lock invalidate takes:
+            // a pre-switch answer can never land in the cleared cache.
+            synchronized(dnsCacheLock) {
+                if (generation == dnsGeneration.get()) {
+                    if (dnsCache.size >= MAX_DNS_CACHE) {
+                        dnsCache.keys.take(MAX_DNS_CACHE / 4)
+                            .forEach { dnsCache.remove(it) }
+                    }
+                    dnsCache[cacheKey] =
+                        DnsCacheEntry(response, now + ttlMs)
+                    if (ipHostCache.size >= MAX_DNS_CACHE) {
+                        ipHostCache.keys.take(MAX_DNS_CACHE / 4)
+                            .forEach { ipHostCache.remove(it) }
+                    }
+                    for (ip in info.aRecords) {
+                        ipHostCache[ip] = query.qname to (now + ttlMs)
+                    }
+                }
             }
         }
         return response
@@ -1316,7 +1369,11 @@ class SocksServer(
      * error from the only resolver returns immediately instead of
      * waiting out the full timeout before the caller can fall back.
      */
-    private fun raceDns(payload: ByteArray, servers: List<InetAddress>): DnsRace {
+    private fun raceDns(
+        payload: ByteArray,
+        servers: List<InetAddress>,
+        generation: Int,
+    ): DnsRace {
         if (servers.isEmpty()) return DnsRace(null, null)
         val selector = java.nio.channels.Selector.open()
         val channels = ArrayList<java.nio.channels.DatagramChannel>()
@@ -1361,7 +1418,15 @@ class SocksServer(
                         pending--
                         continue
                     }
-                    lastGoodDnsServer = (key.attachment() as InetAddress).hostAddress
+                    // Only a current-generation win may name the
+                    // last-good resolver; a pre-switch answer must
+                    // not resurrect the old network's resolver.
+                    synchronized(dnsCacheLock) {
+                        if (generation == dnsGeneration.get()) {
+                            lastGoodDnsServer =
+                                (key.attachment() as InetAddress).hostAddress
+                        }
+                    }
                     return DnsRace(data, error)
                 }
             }
@@ -1380,9 +1445,15 @@ class SocksServer(
      * slow or cut lookups on the new one.
      */
     fun invalidateDnsCache() {
-        dnsCache.clear()
-        ipHostCache.clear()
-        lastGoodDnsServer = null
+        synchronized(dnsCacheLock) {
+            // Generation first: lookups already in flight on the old
+            // network see the change before the maps empty, so none
+            // of them can write back into the cleared cache.
+            dnsGeneration.incrementAndGet()
+            dnsCache.clear()
+            ipHostCache.clear()
+            lastGoodDnsServer = null
+        }
     }
 
     /** QUIC stays blocked except to never-inspect service hosts. */
