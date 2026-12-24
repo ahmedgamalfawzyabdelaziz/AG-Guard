@@ -8,7 +8,7 @@
 # gradle/actions/setup-gradle, NOT ./gradlew. The wrapper jar is a binary
 # that cannot be pushed through every tool used to maintain this repo, so
 # CI must not depend on it. gradlew/gradlew.bat stay in the repo for local
-# development (run `gradle wrapper --gradle-version 8.9` once locally if
+# development (run `gradle wrapper --gradle-version 8.14.9` once locally if
 # gradle/wrapper/gradle-wrapper.jar is missing from your checkout).
 #
 # Signing: the four AG_GUARD_* secrets are required; CI refuses to
@@ -55,12 +55,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle 8.14.9
         uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.14.9"
 
-      - name: Install Android SDK platform 35, build-tools and NDK
+      - name: Install Android SDK platform 36, build-tools and NDK
         shell: bash
         run: |
           set -euo pipefail
@@ -71,8 +71,8 @@ jobs:
           fi
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
-            "platforms;android-35" \
-            "build-tools;35.0.0" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
             "ndk;27.2.12479018"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
@@ -195,12 +195,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle 8.9
+      - name: Set up Gradle 8.14.9
         uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
         with:
-          gradle-version: "8.9"
+          gradle-version: "8.14.9"
 
-      - name: Install Android SDK platform 35, build-tools and NDK
+      - name: Install Android SDK platform 36, build-tools and NDK
         shell: bash
         run: |
           set -euo pipefail
@@ -214,11 +214,11 @@ jobs:
             exit 1
           fi
           # Accept licenses non-interactively, then install exact versions
-          # the project pins (compileSdk 35, ndkVersion in build.gradle.kts).
+          # the project pins (compileSdk 36, ndkVersion in build.gradle.kts).
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
-            "platforms;android-35" \
-            "build-tools;35.0.0" \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
             "ndk;27.2.12479018"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
@@ -305,8 +305,8 @@ jobs:
           test -f "$ARM"; test -f "$UNI"
           echo "SIZE minified universal: $(stat -c%s "$UNI") bytes" | tee -a release.log
           echo "SIZE minified arm64-v8a: $(stat -c%s "$ARM") bytes" | tee -a release.log
-          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner"
-          AAPT="$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt"
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner"
+          AAPT="$ANDROID_SDK_ROOT/build-tools/36.0.0/aapt"
           for SRC in "$ARM" "$UNI"; do
             "$AAPT" dump badging "$SRC" | head -1 | tee -a release.log
             APK_FP="$("$APKSIGNER" verify --print-certs "$SRC" | grep -i 'SHA-256 digest' | head -1 | sed 's/.*: //' | tr -d ': ' | tr 'A-F' 'a-f')"

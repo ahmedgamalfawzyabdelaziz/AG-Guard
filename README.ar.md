@@ -230,7 +230,7 @@ NDK 27.2.12479018، وGit.
 بدون الخطوة الأولى سيفشل `assembleDebug` برسالة واضحة (بدل إنتاج APK
 ناقص بلا محرك الشبكة)، بينما تعمل اختبارات الوحدة وترجمة Kotlin.
 
-`minSdk = 26` (Android 8.0)، و`targetSdk = 35`. الـ ABIs المدعومة:
+`minSdk = 26` (Android 8.0)، و`targetSdk = 36`. الـ ABIs المدعومة:
 `armeabi-v7a` و`arm64-v8a` و`x86_64` (للمحاكي)، مع محاذاة صفحات 16KB.
 
 ### الصلاحيات في AndroidManifest ولماذا
@@ -287,11 +287,11 @@ APK قابلًا للتثبيت على الهاتف للتجربة.
   `fastlane/metadata/android/` تحضيرًا لأي نشر مستقبلي مثل F-Droid —
   لم يُقدَّم التطبيق لأي متجر بعد، والعوائق المعروفة موثقة في
   [fastlane/README.md](fastlane/README.md).
-- الـ workflow يستخدم أمر `gradle` المثبّت في CI (إصدار 8.9) لا
+- الـ workflow يستخدم أمر `gradle` المثبّت في CI (إصدار 8.14.9) لا
   `./gradlew`، لأن `gradle/wrapper/gradle-wrapper.jar` ملف ثنائي لا
   يمر عبر كل أدوات صيانة الريبو. سكربتات `gradlew` باقية للبناء المحلي؛
   إن غاب الـ wrapper jar من نسختك شغّل مرة واحدة:
-  `gradle wrapper --gradle-version 8.9`.
+  `gradle wrapper --gradle-version 8.14.9`.
 
 ## تاريخ المراحل (اكتملت كلها)
 

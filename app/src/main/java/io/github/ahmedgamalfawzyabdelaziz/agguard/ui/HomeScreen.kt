@@ -1,5 +1,6 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.ui
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -154,17 +155,23 @@ fun HomeScreen(
             onClick = { if (running) onStop() else onStart() },
         )
 
-        Text(
-            text = stringResource(
-                if (running) R.string.home_protection_on else R.string.home_protection_off,
-            ),
-            fontSize = 28.sp,
-            letterSpacing = 1.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (running) BrandGreen else BrandMuted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { heading() },
-        )
+        Crossfade(
+            targetState = running,
+            animationSpec = tween(350),
+            label = "protection-status",
+        ) { isRunning ->
+            Text(
+                text = stringResource(
+                    if (isRunning) R.string.home_protection_on else R.string.home_protection_off,
+                ),
+                fontSize = 28.sp,
+                letterSpacing = 1.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isRunning) BrandGreen else BrandMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
         Text(
             text = stringResource(
                 if (running) R.string.home_status_running_sub else R.string.home_status_stopped_sub,

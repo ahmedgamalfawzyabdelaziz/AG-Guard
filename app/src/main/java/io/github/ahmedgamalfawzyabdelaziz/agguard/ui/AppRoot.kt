@@ -8,6 +8,17 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +43,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -486,6 +500,12 @@ fun AgGuardRoot(
                                             ) Badge()
                                         },
                                     ) {
+                                    val iconScale by animateFloatAsState(
+                                        targetValue = if (selected) 1.15f else 1f,
+                                        animationSpec = tween(200),
+                                        label = "tab-icon-scale",
+                                    )
+                                    Box(modifier = Modifier.scale(iconScale)) {
                                     TabIcon(
                                         kind = iconKind,
                                         color = when {
@@ -497,6 +517,7 @@ fun AgGuardRoot(
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                         },
                                     )
+                                    }
                                     }
                                 },
                                 label = { Text(stringResource(labelRes)) },
@@ -532,6 +553,11 @@ fun AgGuardRoot(
                 // status bar on every tab (it previously sat at y=0,
                 // overlapping the clock and icons).
                 Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                AnimatedVisibility(
+                    visible = updateAvailable != null,
+                    enter = expandVertically(tween(250)) + fadeIn(tween(250)),
+                    exit = shrinkVertically(tween(200)) + fadeOut(tween(200)),
+                ) {
                 updateAvailable?.let { version ->
                     androidx.compose.material3.Surface(
                         onClick = {
@@ -552,6 +578,7 @@ fun AgGuardRoot(
                         )
                     }
                 }
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -567,7 +594,22 @@ fun AgGuardRoot(
                         ),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    when (tab) {
+                    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    AnimatedContent(
+                        targetState = tab,
+                        transitionSpec = {
+                            // Slide toward the tapped tab; mirrored in RTL
+                            // so motion follows the visual tab order.
+                            val forward = targetState.ordinal > initialState.ordinal
+                            val direction = if (forward xor rtl) 1 else -1
+                            (slideInHorizontally(tween(280)) { width -> direction * width / 4 } +
+                                fadeIn(tween(280))) togetherWith
+                                (slideOutHorizontally(tween(280)) { width -> -direction * width / 4 } +
+                                    fadeOut(tween(200)))
+                        },
+                        label = "tab-transition",
+                    ) { currentTab ->
+                    when (currentTab) {
                         AppTab.HOME -> HomeScreen(
                             stats = stats,
                             caStatus = caStatus,
@@ -744,6 +786,7 @@ fun AgGuardRoot(
                                 if (languageChanged) onLanguageChanged()
                             },
                         )
+                    }
                     }
                 }
                 }

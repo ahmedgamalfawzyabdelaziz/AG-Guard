@@ -14,7 +14,7 @@ val hevPresent = File(hevDir, "Android.mk").exists()
 
 android {
     namespace = "io.github.ahmedgamalfawzyabdelaziz.agguard"
-    compileSdk = 35
+    compileSdk = 36
     // Instrumented gate tests the shipped minified release build.
     testBuildType = "release"
     ndkVersion = "27.2.12479018"
@@ -22,12 +22,12 @@ android {
     defaultConfig {
         applicationId = "io.github.ahmedgamalfawzyabdelaziz.agguard"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 80
+        targetSdk = 36
+        versionCode = 81
         // Single source of truth for the release version: CI tags the
         // GitHub Release v<versionName> and names the APK
         // AG-Guard-<versionName>.apk. Bump both fields for every release.
-        versionName = "0.11.5"
+        versionName = "0.12.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

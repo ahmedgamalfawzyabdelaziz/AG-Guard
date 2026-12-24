@@ -1,0 +1,1 @@
+Conservative library and build-tool update (AGP 8.13.2, Kotlin 2.3.21, current Compose, Android 16 target) with minSdk still 26 and the hev core unchanged. Visual transitions between tabs, on the update banner and protection status, in the same identity; short motions that settle, no added battery use.

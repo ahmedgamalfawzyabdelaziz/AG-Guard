@@ -1,5 +1,8 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.selection.toggleable
@@ -18,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -215,11 +219,15 @@ fun StatusRow(text: String, ok: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val dotColor = if (ok) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outline
-        }
+        val dotColor by animateColorAsState(
+            targetValue = if (ok) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outline
+            },
+            animationSpec = tween(300),
+            label = "status-dot",
+        )
         Canvas(modifier = Modifier.size(10.dp)) {
             drawCircle(color = dotColor, radius = size.minDimension / 2f)
         }
@@ -240,6 +248,11 @@ fun RatioRing(
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val arcColor = MaterialTheme.colorScheme.primary
+    val animatedFraction by animateFloatAsState(
+        targetValue = fraction.coerceIn(0f, 1f),
+        animationSpec = tween(600),
+        label = "ratio-ring",
+    )
     Box(
         modifier = modifier
             .size(132.dp)
@@ -267,7 +280,7 @@ fun RatioRing(
                 size = arcSize,
                 style = Stroke(width = stroke, cap = StrokeCap.Round),
             )
-            val sweep = fraction.coerceIn(0f, 1f) * 360f
+            val sweep = animatedFraction * 360f
             if (sweep > 0f) {
                 drawArc(
                     color = arcColor,
