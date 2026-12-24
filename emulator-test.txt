@@ -1,11 +1,11 @@
 job: emulator-test
 status: failure
 commit: d85bb45e0e35c9233c0806f3695619b747c39d22
-ref: refs/tags/v0.12.0
+ref: refs/heads/main
 version: 0.12.0
-run_id: 51522444253
+run_id: 51522440382
 run_attempt: 1
-timestamp_utc: 2026-12-24T06:02:10Z
+timestamp_utc: 2026-12-24T06:02:48Z
 
 --- tail of emulator-test.log (last 200 lines) ---
 === sdkmanager: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager (sdk_root=/usr/local/lib/android/sdk) ===
@@ -29,7 +29,7 @@ vendor.img
 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64: error while loading shared libraries: libpulse.so.0: cannot open shared object file: No such file or directory
 === apt-get install libpulse0 ===
 Selecting previously unselected package libasyncns0:amd64.
-(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214573 files and directories currently installed.)
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214874 files and directories currently installed.)
 Preparing to unpack .../0-libasyncns0_0.8-7_amd64v3.deb ...
 Unpacking libasyncns0:amd64 (0.8-7) ...
 Selecting previously unselected package libflac14:amd64.
@@ -94,23 +94,23 @@ For more details see https://docs.gradle.org/8.14.9/release-notes.html
 
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798092104094.json
+
+> Configure project :app
+e: file:///home/runner/work/AG-Guard/AG-Guard/app/build.gradle.kts:110:9: Using 'jvmTarget: String' is an error. Please migrate to the compilerOptions DSL. More details are here: https://kotl.in/u1r8ln
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798092115492.json
 
 FAILURE: Build failed with an exception.
 
 * Where:
-Build file '/home/runner/work/AG-Guard/AG-Guard/build.gradle.kts' line: 1
+Build file '/home/runner/work/AG-Guard/AG-Guard/app/build.gradle.kts' line: 110
 
 * What went wrong:
-Plugin [id: 'org.jetbrains.kotlin.android', version: '2.3.21', apply: false] was not found in any of the following sources:
+Script compilation error:
 
-- Gradle Core Plugins (plugin is not in 'org.gradle' namespace)
-- Included Builds (No included builds contain this plugin)
-- Plugin Repositories (could not resolve plugin artifact 'org.jetbrains.kotlin.android:org.jetbrains.kotlin.android.gradle.plugin:2.3.21')
-  Searched in the following repositories:
-    Google
-    MavenRepo
-    Gradle Central Plugin Repository
+  Line 110:         jvmTarget = "17"
+                    ^ Using 'jvmTarget: String' is an error. Please migrate to the compilerOptions DSL. More details are here: https://kotl.in/u1r8ln
+
+1 error
 
 * Try:
 > Run with --stacktrace option to get the stack trace.
@@ -118,5 +118,5 @@ Plugin [id: 'org.jetbrains.kotlin.android', version: '2.3.21', apply: false] was
 > Run with --scan to get full insights.
 > Get more help at https://help.gradle.org.
 
-BUILD FAILED in 31s
+BUILD FAILED in 59s
 
