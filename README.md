@@ -67,12 +67,20 @@ Non-technical walkthrough with troubleshooting: [docs/INSTALL.md](docs/INSTALL.m
 
 ## Screenshots
 
-No screenshots are published yet — we don't ship fake ones. Contributors:
-capture from a clean device/emulator with no real domains or personal data
-visible, place them under
+Real app screens with demo data (no real domains or personal data).
+
+<p align="center">
+  <img src="docs/screenshots/en/01-home.png" width="19%" alt="Home — one-tap protection">
+  <img src="docs/screenshots/en/02-dashboard.png" width="19%" alt="Dashboard — clear numbers, no guessing">
+  <img src="docs/screenshots/en/03-filters.png" width="19%" alt="Filters from official sources">
+  <img src="docs/screenshots/en/04-settings.png" width="19%" alt="Settings — ready-made modes">
+  <img src="docs/screenshots/en/05-https.png" width="19%" alt="HTTPS inspection with your local CA">
+</p>
+
+Arabic screenshots are in the [Arabic README](README.ar.md); unframed
+copies for stores live under
 `fastlane/metadata/android/en-US/images/phoneScreenshots/` (Arabic in
-`ar/`) as `1.png`, `2.png`, …, then enable the table in
-[fastlane/README.md](fastlane/README.md).
+`ar/`).
 
 ## Architecture
 

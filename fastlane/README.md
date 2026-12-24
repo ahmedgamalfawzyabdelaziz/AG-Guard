@@ -15,10 +15,12 @@ fastlane/metadata/android/
 Limits respected: title ≤ 30 chars, short description ≤ 80,
 full description ≤ 4000, changelog ≤ 500 per language.
 
-## Screenshots — guidance (none published yet)
+## Screenshots
 
-`images/phoneScreenshots/` is intentionally empty (only `.gitkeep`).
-Do not add mock/fake screenshots. When real ones are captured:
+`images/phoneScreenshots/` holds five real app screens per language
+(home, dashboard, filters, settings, local-certificate screen) rendered
+with demo data — no real domains or personal data. Framed copies for the
+READMEs live in `docs/screenshots/{ar,en}/`. To refresh them:
 
 1. Use a clean device or emulator profile: fresh install, default
    settings, no personal accounts, notifications cleared.
@@ -31,8 +33,7 @@ Do not add mock/fake screenshots. When real ones are captured:
 4. Name them `1.png`, `2.png`, … in display order, portrait, at the
    device's native resolution (min. 320px, max. 3840px per side for
    F-Droid), PNG, no frames or marketing text baked in.
-5. Remove the `.gitkeep` in that folder once real screenshots land, and
-   uncomment the screenshot table in the top-level README.
+5. Keep the top-level README screenshot rows in sync with the new set.
 
 `images/icon.png` (512×512) is rendered from the app's own launcher
 vector (`app/src/main/res/drawable/ic_launcher.xml`) — regenerate it if

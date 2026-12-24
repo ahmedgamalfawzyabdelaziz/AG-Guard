@@ -75,18 +75,22 @@
 - **تحديث من داخل التطبيق** مع تحقق SHA-256 وبصمة توقيع قبل التثبيت،
   وبدون أي توكن داخل التطبيق.
 
-## لقطات الشاشة
+## لقطات من التطبيق
 
-لا توجد لقطات منشورة بعد. للمساهمين: التقطوها من جهاز/محاكي نظيف
-وبدون أي نطاقات حقيقية أو بيانات شخصية في السجل، وضعوها في
-`fastlane/metadata/android/ar/images/phoneScreenshots/` (والإنجليزية في
-`en-US/`) بأسماء `1.png`، `2.png`… ثم فعّلوا الجدول التالي. الإرشاد
-الكامل في [fastlane/README.md](fastlane/README.md) — لا لقطات وهمية.
-<!--
-| الرئيسية | لوحة المعلومات | الإعدادات |
-|---|---|---|
-| ![الرئيسية](fastlane/metadata/android/ar/images/phoneScreenshots/1.png) | ![لوحة المعلومات](fastlane/metadata/android/ar/images/phoneScreenshots/2.png) | ![الإعدادات](fastlane/metadata/android/ar/images/phoneScreenshots/3.png) |
--->
+شاشات حقيقية من التطبيق ببيانات تجريبية (بدون نطاقات حقيقية أو بيانات
+شخصية).
+
+<p align="center">
+  <img src="docs/screenshots/ar/01-home.png" width="19%" alt="الرئيسية — حماية بضغطة واحدة">
+  <img src="docs/screenshots/ar/02-dashboard.png" width="19%" alt="لوحة المعلومات — أرقام واضحة، بلا تخمين">
+  <img src="docs/screenshots/ar/03-filters.png" width="19%" alt="الفلاتر من مصادرها الرسمية">
+  <img src="docs/screenshots/ar/04-settings.png" width="19%" alt="الإعدادات — أوضاع جاهزة لكل استخدام">
+  <img src="docs/screenshots/ar/05-https.png" width="19%" alt="فحص الاتصالات المشفرة بشهادتك المحلية">
+</p>
+
+اللقطات الإنجليزية في [README الإنجليزي](README.md)، والنسخ الخام
+للمتاجر في `fastlane/metadata/android/ar/images/phoneScreenshots/`
+(والإنجليزية في `en-US/`).
 
 ## كيف يعمل؟
 
