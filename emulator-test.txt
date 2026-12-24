@@ -1,11 +1,11 @@
 job: emulator-test
-status: failure
-commit: d85bb45e0e35c9233c0806f3695619b747c39d22
-ref: refs/heads/main
+status: success
+commit: 2ab6979cad5f3ce3ed040649acb8469dff83e92b
+ref: refs/tags/v0.12.0
 version: 0.12.0
-run_id: 51522440382
+run_id: 51523030228
 run_attempt: 1
-timestamp_utc: 2026-12-24T06:02:48Z
+timestamp_utc: 2026-12-24T06:10:14Z
 
 --- tail of emulator-test.log (last 200 lines) ---
 === sdkmanager: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager (sdk_root=/usr/local/lib/android/sdk) ===
@@ -81,42 +81,143 @@ Copyright (C) 2006-2024 The Android Open Source Project and many others.
 This program is a derivative of the QEMU CPU emulator (www.qemu.org).
 
   This software is licensed under the terms of the GNU General Public
-
-Welcome to Gradle 8.14.9!
-
-Here are the highlights of this release:
- - Java 24 support
- - GraalVM Native Image toolchain selection
- - Enhancements to test reporting
- - Build Authoring improvements
-
-For more details see https://docs.gradle.org/8.14.9/release-notes.html
-
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
+> Task :app:buildKotlinToolingMetadata
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:checkReleaseAarMetadata
+> Task :app:processReleaseNavigationResources
+> Task :app:generateReleaseResValues
+> Task :app:compileReleaseNavigationResources
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:mergeReleaseResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :app:parseReleaseLocalResources
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :app:javaPreCompileRelease
+> Task :app:verifyHevSubmodule
+> Task :app:preReleaseAndroidTestBuild SKIPPED
+> Task :app:processReleaseResources
+> Task :app:checkReleaseAndroidTestAarMetadata
+> Task :app:processReleaseAndroidTestNavigationResources
+> Task :app:compileReleaseAndroidTestNavigationResources
+> Task :app:generateReleaseAndroidTestResValues
+> Task :app:mapReleaseAndroidTestSourceSetPaths
+> Task :app:generateReleaseAndroidTestResources
+> Task :app:mergeReleaseAndroidTestResources
+> Task :app:processReleaseAndroidTestManifest
+> Task :app:javaPreCompileReleaseAndroidTest
+> Task :app:processReleaseAndroidTestResources
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseArtProfile
+> Task :app:extractProguardFiles
+> Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:configureNdkBuildRelease[arm64-v8a]
+> Task :app:buildNdkBuildRelease[arm64-v8a]
+> Task :app:configureNdkBuildRelease[armeabi-v7a]
+> Task :app:buildNdkBuildRelease[armeabi-v7a]
+> Task :app:configureNdkBuildRelease[x86_64]
+> Task :app:compileReleaseKotlin
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/AgGuardApp.kt:36:42 'static field TRIM_MEMORY_RUNNING_CRITICAL: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/filter/FilterLists.kt:903:40 Unnecessary non-null assertion (!!) on a non-null receiver of type 'HttpURLConnection'.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/log/AppLog.kt:218:38 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/mitm/MitmEngine.kt:299:30 Unnecessary safe call on a non-null receiver of type 'HttpRequestHead'.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/mitm/MitmEngine.kt:568:42 Elvis operator (?:) always returns the left operand of non-nullable type 'HttpHeadParser.ResponseHead'.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/tls/TlsSni.kt:88:42 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ByteArray'.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/ui/AppSettings.kt:117:26 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/update/AppUpdater.kt:673:29 Unnecessary non-null assertion (!!) on a non-null receiver of type 'AppUpdater.ApkIdentity'.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/update/AppUpdater.kt:673:53 Unnecessary non-null assertion (!!) on a non-null receiver of type 'AppUpdater.ApkIdentity'.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/vpn/AdBlockVpnService.kt:452:26 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
 
-> Configure project :app
-e: file:///home/runner/work/AG-Guard/AG-Guard/app/build.gradle.kts:110:9: Using 'jvmTarget: String' is an error. Please migrate to the compilerOptions DSL. More details are here: https://kotl.in/u1r8ln
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798092115492.json
+> Task :app:buildNdkBuildRelease[x86_64]
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:bundleReleaseClassesToCompileJar
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:processReleaseJavaRes
 
-FAILURE: Build failed with an exception.
+> Task :app:compileReleaseAndroidTestKotlin
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github/ahmedgamalfawzyabdelaziz/agguard/VpnSmokeTest.kt:114:40 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
 
-* Where:
-Build file '/home/runner/work/AG-Guard/AG-Guard/app/build.gradle.kts' line: 110
+> Task :app:mergeReleaseJavaResource
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:compileReleaseAndroidTestJavaWithJavac NO-SOURCE
+> Task :app:produceReleaseComposeMapping
+> Task :app:reportReleaseComposeMappingErrors
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:mergeReleaseNativeLibs
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:mergeReleaseAndroidTestShaders
+> Task :app:compileReleaseAndroidTestShaders NO-SOURCE
+> Task :app:generateReleaseAndroidTestAssets UP-TO-DATE
+> Task :app:stripReleaseDebugSymbols
+> Task :app:mergeReleaseAndroidTestAssets
+> Task :app:compressReleaseAndroidTestAssets
+> Task :app:checkReleaseAndroidTestDuplicateClasses
+> Task :app:processReleaseAndroidTestJavaRes
+> Task :app:mergeReleaseAndroidTestJniLibFolders
+> Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripReleaseAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningReleaseAndroidTest
+> Task :app:writeReleaseAndroidTestSigningConfigVersions
+> Task :app:mergeReleaseAndroidTestJavaResource
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:mergeReleaseComposeMapping
+> Task :app:convertShrunkResourcesToBinaryRelease
+> Task :app:compileReleaseArtProfile
+> Task :app:optimizeReleaseResources
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:minifyReleaseAndroidTestWithR8
+> Task :app:packageReleaseAndroidTest
+> Task :app:createReleaseAndroidTestApkListingFileRedirect
+[EmulatorConsole]: Failed to start Emulator console for 5554
 
-* What went wrong:
-Script compilation error:
+> Task :app:connectedReleaseAndroidTest
+Starting 1 tests on emulator-5554 - 16
 
-  Line 110:         jvmTarget = "17"
-                    ^ Using 'jvmTarget: String' is an error. Please migrate to the compilerOptions DSL. More details are here: https://kotl.in/u1r8ln
+emulator-5554 - 16 Tests 0/1 completed. (0 skipped) (0 failed)
+Finished 1 tests on emulator-5554 - 16
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798092338485.json
 
-1 error
+BUILD SUCCESSFUL in 4m 39s
+83 actionable tasks: 83 executed
 
-* Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
+--- tail of app/build/outputs/androidTest-results/connected/release/TEST-emulator-5554 ---
 
-BUILD FAILED in 59s
+--- tail of - ---
+
+--- tail of 16-_app-.xml ---
+
+--- tail of app/build/outputs/androidTest-results/connected/release/emulator-5554 ---
+
+--- tail of - ---
+
+--- tail of 16/aapt.1.ok.txt ---
+
+--- tail of app/build/outputs/androidTest-results/connected/release/emulator-5554 ---
+
+--- tail of - ---
+
+--- tail of 16/aapt.2.ok.txt ---
 
