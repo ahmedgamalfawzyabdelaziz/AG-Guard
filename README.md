@@ -28,6 +28,23 @@ phone; there is no server in the middle.
 > describe where lists are downloaded on-device; those lists remain under
 > their owners' licenses (see [NOTICE](NOTICE)).
 
+## Screenshots
+
+Real app screens with demo data (no real domains or personal data).
+
+<p align="center">
+  <img src="docs/screenshots/en/01-home.png" width="19%" alt="Home — one-tap protection">
+  <img src="docs/screenshots/en/02-dashboard.png" width="19%" alt="Dashboard — clear numbers, no guessing">
+  <img src="docs/screenshots/en/03-filters.png" width="19%" alt="Filters from official sources">
+  <img src="docs/screenshots/en/04-settings.png" width="19%" alt="Settings — ready-made modes">
+  <img src="docs/screenshots/en/05-https.png" width="19%" alt="HTTPS inspection with your local CA">
+</p>
+
+Arabic screenshots are in the [Arabic README](README.ar.md); unframed
+copies for stores live under
+`fastlane/metadata/android/en-US/images/phoneScreenshots/` (Arabic in
+`ar/`).
+
 ## Install
 
 1. Download the latest `AG-Guard-<version>-arm64-v8a.apk` from
@@ -64,23 +81,6 @@ Non-technical walkthrough with troubleshooting: [docs/INSTALL.md](docs/INSTALL.m
 | Updates | In-app updater with mandatory SHA-256 + signing-fingerprint verification, no token embedded |
 | Interface | Full Arabic/English with RTL/LTR, Material You, AMOLED true-black mode, large touch targets, screen-reader support |
 | Lightweight | Always-on by design: no polling, no wake locks, bounded threads/buffers, ~3.6 MB APK |
-
-## Screenshots
-
-Real app screens with demo data (no real domains or personal data).
-
-<p align="center">
-  <img src="docs/screenshots/en/01-home.png" width="19%" alt="Home — one-tap protection">
-  <img src="docs/screenshots/en/02-dashboard.png" width="19%" alt="Dashboard — clear numbers, no guessing">
-  <img src="docs/screenshots/en/03-filters.png" width="19%" alt="Filters from official sources">
-  <img src="docs/screenshots/en/04-settings.png" width="19%" alt="Settings — ready-made modes">
-  <img src="docs/screenshots/en/05-https.png" width="19%" alt="HTTPS inspection with your local CA">
-</p>
-
-Arabic screenshots are in the [Arabic README](README.ar.md); unframed
-copies for stores live under
-`fastlane/metadata/android/en-US/images/phoneScreenshots/` (Arabic in
-`ar/`).
 
 ## Architecture
 
