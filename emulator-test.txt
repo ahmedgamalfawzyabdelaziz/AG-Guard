@@ -1,11 +1,11 @@
 job: emulator-test
 status: success
 commit: 2ab6979cad5f3ce3ed040649acb8469dff83e92b
-ref: refs/tags/v0.12.0
+ref: refs/heads/main
 version: 0.12.0
-run_id: 51523030228
+run_id: 51523023490
 run_attempt: 1
-timestamp_utc: 2026-12-24T06:10:14Z
+timestamp_utc: 2026-12-24T06:10:24Z
 
 --- tail of emulator-test.log (last 200 lines) ---
 === sdkmanager: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager (sdk_root=/usr/local/lib/android/sdk) ===
@@ -100,21 +100,21 @@ Daemon will be stopped at the end of the build
 > Task :app:parseReleaseLocalResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
-> Task :app:processReleaseManifestForPackage
-> Task :app:javaPreCompileRelease
 > Task :app:verifyHevSubmodule
 > Task :app:preReleaseAndroidTestBuild SKIPPED
-> Task :app:processReleaseResources
+> Task :app:javaPreCompileRelease
 > Task :app:checkReleaseAndroidTestAarMetadata
 > Task :app:processReleaseAndroidTestNavigationResources
 > Task :app:compileReleaseAndroidTestNavigationResources
 > Task :app:generateReleaseAndroidTestResValues
 > Task :app:mapReleaseAndroidTestSourceSetPaths
+> Task :app:processReleaseManifestForPackage
 > Task :app:generateReleaseAndroidTestResources
 > Task :app:mergeReleaseAndroidTestResources
 > Task :app:processReleaseAndroidTestManifest
 > Task :app:javaPreCompileReleaseAndroidTest
 > Task :app:processReleaseAndroidTestResources
+> Task :app:processReleaseResources
 > Task :app:checkReleaseDuplicateClasses
 > Task :app:mergeReleaseArtProfile
 > Task :app:extractProguardFiles
@@ -148,8 +148,8 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:bundleReleaseClassesToCompileJar
 > Task :app:mergeReleaseGeneratedProguardFiles
-> Task :app:expandReleaseArtProfileWildcards
 > Task :app:processReleaseJavaRes
+> Task :app:expandReleaseArtProfileWildcards
 
 > Task :app:compileReleaseAndroidTestKotlin
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github/ahmedgamalfawzyabdelaziz/agguard/VpnSmokeTest.kt:114:40 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
@@ -176,8 +176,8 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github
 > Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
 > Task :app:stripReleaseAndroidTestDebugSymbols NO-SOURCE
 > Task :app:validateSigningReleaseAndroidTest
-> Task :app:writeReleaseAndroidTestSigningConfigVersions
 > Task :app:mergeReleaseAndroidTestJavaResource
+> Task :app:writeReleaseAndroidTestSigningConfigVersions
 > Task :app:minifyReleaseWithR8
 > Task :app:lintVitalAnalyzeRelease
 > Task :app:lintVitalReportRelease
@@ -198,9 +198,9 @@ Starting 1 tests on emulator-5554 - 16
 
 emulator-5554 - 16 Tests 0/1 completed. (0 skipped) (0 failed)
 Finished 1 tests on emulator-5554 - 16
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798092338485.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798092341672.json
 
-BUILD SUCCESSFUL in 4m 39s
+BUILD SUCCESSFUL in 4m 46s
 83 actionable tasks: 83 executed
 
 --- tail of app/build/outputs/androidTest-results/connected/release/TEST-emulator-5554 ---
