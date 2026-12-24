@@ -1,11 +1,11 @@
 job: emulator-test
 status: success
-commit: d3aa1009b06a44f0de7ba64ffb75884f4cdc34ab
+commit: e8d91453f798fce9dd21c85d50df1e99e8800c35
 ref: refs/heads/main
 version: 0.12.0
-run_id: 51641965864
+run_id: 51643573056
 run_attempt: 1
-timestamp_utc: 2026-12-24T18:23:36Z
+timestamp_utc: 2026-12-24T18:38:21Z
 
 --- tail of emulator-test.log (last 200 lines) ---
 === sdkmanager: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager (sdk_root=/usr/local/lib/android/sdk) ===
@@ -97,34 +97,34 @@ Daemon will be stopped at the end of the build
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
 > Task :app:parseReleaseLocalResources
-> Task :app:mergeReleaseResources
 > Task :app:processReleaseMainManifest
+> Task :app:mergeReleaseResources
 > Task :app:processReleaseManifest
+> Task :app:javaPreCompileRelease
+> Task :app:processReleaseManifestForPackage
 > Task :app:verifyHevSubmodule
 > Task :app:preReleaseAndroidTestBuild SKIPPED
-> Task :app:javaPreCompileRelease
 > Task :app:checkReleaseAndroidTestAarMetadata
 > Task :app:processReleaseAndroidTestNavigationResources
-> Task :app:generateReleaseAndroidTestResValues
 > Task :app:compileReleaseAndroidTestNavigationResources
+> Task :app:generateReleaseAndroidTestResValues
 > Task :app:mapReleaseAndroidTestSourceSetPaths
-> Task :app:processReleaseManifestForPackage
 > Task :app:generateReleaseAndroidTestResources
 > Task :app:mergeReleaseAndroidTestResources
 > Task :app:processReleaseAndroidTestManifest
 > Task :app:javaPreCompileReleaseAndroidTest
 > Task :app:processReleaseAndroidTestResources
+> Task :app:checkReleaseDuplicateClasses
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseStartupProfile
+> Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseArtProfile
-> Task :app:checkReleaseDuplicateClasses
 > Task :app:mergeReleaseAssets
 > Task :app:compressReleaseAssets
-> Task :app:processReleaseResources
 > Task :app:extractReleaseVersionControlInfo
+> Task :app:processReleaseResources
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
 > Task :app:configureNdkBuildRelease[arm64-v8a]
@@ -151,14 +151,14 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:mergeReleaseGeneratedProguardFiles
 > Task :app:bundleReleaseClassesToCompileJar
 > Task :app:processReleaseJavaRes
-> Task :app:expandReleaseArtProfileWildcards
 
 > Task :app:compileReleaseAndroidTestKotlin
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github/ahmedgamalfawzyabdelaziz/agguard/VpnSmokeTest.kt:114:40 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
 
+> Task :app:compileReleaseAndroidTestJavaWithJavac NO-SOURCE
+> Task :app:expandReleaseArtProfileWildcards
 > Task :app:mergeReleaseJavaResource
 > Task :app:generateReleaseLintVitalReportModel
-> Task :app:compileReleaseAndroidTestJavaWithJavac NO-SOURCE
 > Task :app:mergeReleaseJniLibFolders
 > Task :app:mergeReleaseNativeLibs
 > Task :app:stripReleaseDebugSymbols
@@ -200,9 +200,9 @@ Starting 1 tests on emulator-5554 - 16
 
 emulator-5554 - 16 Tests 0/1 completed. (0 skipped) (0 failed)
 Finished 1 tests on emulator-5554 - 16
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798136301145.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798137190320.json
 
-BUILD SUCCESSFUL in 5m 21s
+BUILD SUCCESSFUL in 5m 14s
 83 actionable tasks: 83 executed
 
 --- tail of app/build/outputs/androidTest-results/connected/release/TEST-emulator-5554 ---
