@@ -21,6 +21,7 @@ import java.io.FileOutputStream
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
 import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AdBlockVpnService
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.BootReceiver
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AppBypass
 import io.github.ahmedgamalfawzyabdelaziz.agguard.backup.SettingsBackup
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterSchedule
@@ -223,6 +224,44 @@ class VpnSmokeTest {
                 "${System.currentTimeMillis() - secondStopStarted}ms",
             System.currentTimeMillis() - secondStopStarted < 15_000,
         )
+
+        // Boot path: filtering is stopped and the start-on-boot toggle
+        // defaults on, so a BOOT_COMPLETED delivery must start filtering
+        // by itself (user decision: every boot, even if off before
+        // shutdown). The shell may refuse the protected broadcast, so
+        // fall back to delivering the same intent to the receiver
+        // directly; either way the receiver -> FGS -> tunnel path runs.
+        assertTrue(
+            "filtering stopped before boot simulation",
+            !FilterStats.state.value.running,
+        )
+        val dnsBeforeBoot = FilterStats.state.value.allowedDns
+        runCatching {
+            device.executeShellCommand(
+                "am broadcast -a android.intent.action.BOOT_COMPLETED " +
+                    "-n ${context.packageName}/.vpn.BootReceiver",
+            )
+        }
+        if (!poll(15_000) { FilterStats.state.value.running }) {
+            BootReceiver().onReceive(
+                context,
+                Intent(Intent.ACTION_BOOT_COMPLETED),
+            )
+        }
+        waitUntil("filtering auto-started on boot", 30_000) {
+            FilterStats.state.value.running
+        }
+        runCatching { device.executeShellCommand("ping -c 1 -W 3 example.com") }
+        waitUntil("DNS counter moves after boot start", 30_000) {
+            FilterStats.state.value.allowedDns > dnsBeforeBoot
+        }
+        // Stop again so the navigation checks below run stopped, as before.
+        device.pressHome()
+        context.startActivity(launch)
+        clickText("إيقاف الحجب", 15_000)
+        waitUntil("filtering stopped after boot check", 15_000) {
+            !FilterStats.state.value.running
+        }
 
         // Bottom navigation: every tab must open and show its content.
         // (Arabic is the default UI language on a fresh install.)

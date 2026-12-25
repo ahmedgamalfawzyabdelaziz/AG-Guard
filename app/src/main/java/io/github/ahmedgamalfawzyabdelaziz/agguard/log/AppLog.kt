@@ -112,7 +112,7 @@ object AppLog {
                 // Host with a real TLD, optional port, and any path /
                 // query / fragment after it: the path alone can name
                 // the page, so it goes with the host.
-                """\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|eg|me|info|xyz|top|site|online|app|dev|co|gov|edu|tv|cc|ru|su|biz|name|pro|mobi|asia|tel|travel|club|vip|live|stream|video|today|world|life|fun|space|website|press|host|tech|store|shop|blog|news|media|agency|company|network|digital|email|group|finance|money|market|games|play|link|click|download|streaming|porn|adult|sex|xxx|cam|tube|de|fr|uk|us|ca|au|jp|cn|in|br|it|es|nl|se|no|fi|dk|pl|tr|sa|ae|qa|kw|ma|dz|tn|ly|sd|jo|lb|iq|ps|ye|om|bh)(?::\d+)?(?:/[^\s]*)?""",
+                """\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|eg|me|info|xyz|top|site|online|app|dev|co|gov|edu|tv|cc|ru|su|biz|name|pro|mobi|asia|tel|travel|club|vip|live|stream|video|today|world|life|fun|space|website|press|host|tech|store|shop|blog|news|media|agency|company|network|digital|email|group|finance|money|market|games|play|link|click|download|streaming|porn|adult|sex|xxx|cam|tube|de|fr|uk|us|ca|au|jp|cn|in|br|it|es|nl|se|no|fi|dk|pl|tr|sa|ae|qa|kw|ma|dz|tn|ly|sd|jo|lb|iq|ps|ye|om|bh)(?![a-z0-9-])(?::\d+)?(?:/[^\s]*)?""",
                 RegexOption.IGNORE_CASE,
             ),
             "<host>",
