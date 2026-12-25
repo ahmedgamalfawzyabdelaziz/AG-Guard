@@ -400,6 +400,12 @@ class VpnSmokeTest {
      */
     private fun capture(name: String) {
         runCatching {
+            // Headless emulator display can be asleep (black frames)
+            // while accessibility clicks still work.
+            device.wakeUp()
+            device.executeShellCommand(
+                "settings put system screen_off_timeout 1800000",
+            )
             device.waitForIdle(2_000)
             Thread.sleep(600)
             val dir = File("/sdcard/Pictures/ag-guard")
