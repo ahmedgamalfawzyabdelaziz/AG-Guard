@@ -15,7 +15,9 @@ import androidx.test.uiautomator.Until
 import io.github.ahmedgamalfawzyabdelaziz.agguard.MainActivity
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppSettings
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.ThemeMode
+import android.graphics.Bitmap
 import java.io.File
+import java.io.FileOutputStream
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
 import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AdBlockVpnService
@@ -402,7 +404,14 @@ class VpnSmokeTest {
             Thread.sleep(600)
             val dir = File("/sdcard/Pictures/ag-guard")
             device.executeShellCommand("mkdir -p ${dir.absolutePath}")
-            device.takeScreenshot(File(dir, "$name.png"))
+            // UiAutomation bitmap, not screencap: the CI emulator's
+            // swiftshader GPU makes device.takeScreenshot() black.
+            val bitmap = instrumentation.uiAutomation.takeScreenshot()
+            if (bitmap != null) {
+                FileOutputStream(File(dir, "$name.png")).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+            }
         }
     }
 
