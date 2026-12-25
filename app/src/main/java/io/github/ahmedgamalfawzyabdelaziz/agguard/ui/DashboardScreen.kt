@@ -247,8 +247,11 @@ fun DashboardScreen(
 
         SectionCard(title = stringResource(R.string.dash_session_section)) {
             if (stats.running && stats.startedAtEpochMs > 0) {
-                val startedAt = DateFormat.getTimeInstance(DateFormat.SHORT)
-                    .format(Date(stats.startedAtEpochMs))
+                // Date + time: a session can span midnight, where a
+                // bare clock time reads as earlier today.
+                val startedAt = DateFormat.getDateTimeInstance(
+                    DateFormat.SHORT, DateFormat.SHORT,
+                ).format(Date(stats.startedAtEpochMs))
                 Text(
                     text = stringResource(R.string.dash_started_at, ltr(startedAt)),
                     style = MaterialTheme.typography.bodyMedium,
@@ -312,7 +315,7 @@ private fun WeeklyRow(label: String, value: String, bold: Boolean = false) {
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

@@ -84,6 +84,84 @@ object AppLog {
             "<host>",
         )
 
+    /**
+     * Redacts explicit addresses from log lines written by older
+     * versions (before write-time sanitizing covered every path):
+     * URLs, IP addresses, and hostnames with a real TLD. Class names
+     * and file names in stack traces survive, unlike the broad
+     * write-time host pattern. Applied when a report is built, so an
+     * upgraded install never shares a legacy address.
+     */
+    internal fun sanitizeLegacy(text: String): String = text
+        .replace(Regex("""https?://\S+"""), "<url>")
+        .replace(Regex("""\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b"""), "<ip>")
+        .replace(
+            Regex(
+                """\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|eg|me|info|xyz|top|site|online|app|dev|co|gov|edu)(?::\d+)?\b""",
+                RegexOption.IGNORE_CASE,
+            ),
+            "<host>",
+        )
+
+    private val timestampPrefix =
+        Regex("""^(\d{2}-\d{2} \d{2}:\d{2}:\d{2}) """)
+
+    private fun lineKey(line: String): String =
+        line.replace(timestampPrefix, "")
+
+    /**
+     * Collapses runs of the same log line (ignoring its timestamp)
+     * into one line with a repeat count and the last-seen time, so a
+     * failure looping every few seconds does not bury the report.
+     */
+    internal fun collapseRepeated(lines: List<String>): List<String> {
+        val out = mutableListOf<String>()
+        var i = 0
+        while (i < lines.size) {
+            var j = i + 1
+            while (j < lines.size && lineKey(lines[j]) == lineKey(lines[i])) j++
+            val count = j - i
+            if (count == 1) {
+                out += lines[i]
+            } else {
+                val lastTime = timestampPrefix.find(lines[j - 1])
+                    ?.groupValues?.get(1)
+                out += lines[i] + " (repeated ${count}x" +
+                    (if (lastTime != null) ", last $lastTime" else "") + ")"
+            }
+            i = j
+        }
+        return out
+    }
+
+    /**
+     * Most-repeated log lines anywhere in the tail (not only in a
+     * row), with counts: the aggregate view of recurring errors.
+     * Keys only — already sanitized by the caller, no addresses.
+     */
+    internal fun repeatedLines(
+        lines: List<String>,
+        minCount: Int = 3,
+        maxEntries: Int = 10,
+    ): List<Pair<String, Int>> =
+        lines.map(::lineKey)
+            .filter { it.isNotBlank() && !it.startsWith("    at ") }
+            .groupingBy { it }.eachCount()
+            .filterValues { it >= minCount }
+            .entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }
+                .thenBy { it.key })
+            .take(maxEntries)
+            .map { it.key.take(160) to it.value }
+
+    private fun readableDate(epochMs: Long): String =
+        if (epochMs > 0) {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+                .format(Date(epochMs))
+        } else {
+            "never"
+        }
+
     /** Full shareable report: device/app info, counters, and log tails. */
     fun buildReport(context: Context): String {
         val version = try {
@@ -94,6 +172,7 @@ object AppLog {
         val stats = FilterStats.state.value
         return buildString {
             appendLine("AG-Guard diagnostics")
+            appendLine("report generated: ${readableDate(System.currentTimeMillis())}")
             appendLine("app version: $version")
             appendLine("android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
             appendLine("device: omitted for privacy")
@@ -111,6 +190,20 @@ object AppLog {
                 } else {
                     "never"
                 },
+            )
+            appendLine(
+                "session started: " +
+                    if (stats.startedAtEpochMs > 0) {
+                        readableDate(stats.startedAtEpochMs)
+                    } else {
+                        "not running / never"
+                    },
+            )
+            appendLine(
+                "counters recorded since: " +
+                    readableDate(FilterStats.countersSinceMs(context)) +
+                    " (totals may include earlier activity from " +
+                    "before this date was recorded)",
             )
             appendLine("counters: allowed=${stats.totalAllowed} blocked=${stats.totalBlocked}")
             appendLine("  dns allowed=${stats.allowedDns} blocked=${stats.blockedDns}")
@@ -171,7 +264,7 @@ object AppLog {
                     appendLine(
                         "filter list ${status.id.key}: enabled=${status.enabled} " +
                             "downloaded=${status.downloaded} rules=${status.ruleCount} " +
-                            "lastUpdated=${status.lastUpdatedEpochMs}",
+                            "lastUpdated=${readableDate(status.lastUpdatedEpochMs)}"
                     )
                 }
                 appendLine("user allowlist entries: ${FilterLists.userAllowlist(context).size}")
@@ -181,10 +274,25 @@ object AppLog {
                     )
                 }
             }
-            stats.lastError?.let { appendLine("last error: $it") }
+            stats.lastError?.let {
+                appendLine("last error: ${sanitizeLegacy(it)}")
+            }
             appendLine()
+            val logLines = sanitizeLegacy(tail(logFile)).lines()
+                .filter { it.isNotBlank() }
+            val repeated = repeatedLines(logLines)
+            if (repeated.isNotEmpty()) {
+                appendLine("--- repeated log lines (count) ---")
+                repeated.forEach { (line, count) ->
+                    appendLine("${count}x $line")
+                }
+                appendLine()
+            }
             appendLine("--- app log ---")
-            appendLine(tail(logFile).ifBlank { "(empty)" })
+            appendLine(
+                collapseRepeated(logLines).joinToString("\n")
+                    .ifBlank { "(empty)" },
+            )
             // hev log tail omitted: it contains destination addresses
             // (QC privacy). Error counts only.
             appendLine("hev tunnel log: omitted for privacy")

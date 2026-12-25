@@ -226,6 +226,12 @@ object FilterStats {
         val p = context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
+        // First run that records when cumulative counters started.
+        // Totals from before this existed may include earlier
+        // activity; the diagnostics report says so plainly.
+        if (!p.contains("counters_since_ms")) {
+            p.edit().putLong("counters_since_ms", System.currentTimeMillis()).apply()
+        }
         DataSaved.decodeCalibration(p.getString("saved_calibration", null))
         val blockedTcp = p.getLong("blocked_tcp", 0)
         val blockedDns = p.getLong("blocked_dns", 0)
@@ -251,6 +257,11 @@ object FilterStats {
             )
         }
     }
+
+    /** When cumulative-counter recording began; 0 if never recorded. */
+    fun countersSinceMs(context: Context): Long =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong("counters_since_ms", 0L)
 
     fun lastHeartbeatMs(context: Context): Long =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

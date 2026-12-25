@@ -14,18 +14,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Fallback palette (used below Android 12, or when dynamic color is off):
-// a calm teal/green identity that matches the shield launcher icon family.
+// Fixed teal-navy identity in both modes (never Material You). Light
+// accents are darkened until normal text on the background and on card
+// containers, and white text on the accents themselves, all clear the
+// WCAG AA 4.5:1 contrast floor (measured, not eyeballed).
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF0288B5),
+    primary = Color(0xFF026A94),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFB2DFDB),
     onPrimaryContainer = Color(0xFF00251F),
-    secondary = Color(0xFF0E9F6E),
+    secondary = Color(0xFF0A7550),
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFD6E4F7),
     onSecondaryContainer = Color(0xFF0A2A4A),
-    tertiary = Color(0xFFEF6C00),
+    tertiary = Color(0xFFA34D08),
     onTertiary = Color(0xFFFFFFFF),
     background = Color(0xFFF7FAF9),
     onBackground = Color(0xFF141C1A),
@@ -151,10 +153,10 @@ private val AgGuardTypography = Typography(
         fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold,
     ),
     bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
-    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 19.sp),
+    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 23.sp),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 20.sp),
     labelLarge = TextStyle(
         fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
     ),
-    labelMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+    labelMedium = TextStyle(fontSize = 13.sp, lineHeight = 19.sp),
 )

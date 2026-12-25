@@ -1,5 +1,6 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.ui
 
+import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -22,8 +23,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -56,6 +60,30 @@ fun formatCount(value: Int): String = formatCount(value.toLong())
 
 fun formatPercent(fraction: Float): String =
     ltr("${(fraction.coerceIn(0f, 1f) * 100).roundToInt()}%")
+
+/**
+ * True when the user turned system animations off (animator duration
+ * scale 0, the Android reduced-motion signal). Decorative motion then
+ * snaps instead of animating, and the home ring stops rotating.
+ */
+@Composable
+fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+}
+
+/** Motion duration honoring reduced motion: 0 = snap, no animation. */
+@Composable
+fun motionMillis(defaultMillis: Int): Int =
+    if (rememberReducedMotion()) 0 else defaultMillis
 
 /** Cap content width on tablets/foldables; phones are unaffected. */
 fun Modifier.screenContent(): Modifier = this.widthIn(max = 680.dp)
@@ -171,11 +199,13 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
                 text = value,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -184,6 +214,26 @@ fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
 /** Label on the start side, LTR-isolated value on the end side. */
 @Composable
 fun ValueRow(label: String, value: String) {
+    // At large system font sizes side-by-side columns squeeze the
+    // Arabic label into wrapped fragments; stack label over value so
+    // each keeps the full width and stays on one line where possible.
+    if (LocalDensity.current.fontScale >= 1.3f) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 36.dp)
+                .clearAndSetSemantics { contentDescription = "$label: $value" },
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(text = label, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        return
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -195,16 +245,17 @@ fun ValueRow(label: String, value: String) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
-            // Fixed share: an unweighted long value used to squeeze the
-            // label column until Arabic wrapped letter by letter.
-            modifier = Modifier.weight(0.45f),
+            // Equal shares: a wider value share squeezed the label
+            // column until Arabic wrapped ("total requests" broke in
+            // two even at normal font size).
+            modifier = Modifier.weight(1f),
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.End,
-            modifier = Modifier.weight(0.55f),
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -225,11 +276,21 @@ fun StatusRow(text: String, ok: Boolean) {
             } else {
                 MaterialTheme.colorScheme.outline
             },
-            animationSpec = tween(300),
+            animationSpec = tween(motionMillis(300)),
             label = "status-dot",
         )
+        // Shape carries the state too, not color alone: filled disc
+        // when ok, hollow ring when not.
         Canvas(modifier = Modifier.size(10.dp)) {
-            drawCircle(color = dotColor, radius = size.minDimension / 2f)
+            if (ok) {
+                drawCircle(color = dotColor, radius = size.minDimension / 2f)
+            } else {
+                drawCircle(
+                    color = dotColor,
+                    radius = size.minDimension / 2f - 1.dp.toPx(),
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+            }
         }
         Text(text = text, style = MaterialTheme.typography.bodyMedium)
     }
@@ -248,9 +309,11 @@ fun RatioRing(
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val arcColor = MaterialTheme.colorScheme.primary
+    // 350ms: statistics refresh every 500ms while a screen is open, so
+    // a longer tween never settles and the ring animates forever.
     val animatedFraction by animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = tween(600),
+        animationSpec = tween(motionMillis(350)),
         label = "ratio-ring",
     )
     Box(

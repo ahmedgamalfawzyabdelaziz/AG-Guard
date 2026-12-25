@@ -1287,7 +1287,9 @@ fun SettingsScreen(
                         },
                         text = { TimePicker(state = pickerState) },
                         confirmButton = {
-                            TextButton(onClick = {
+                            TextButton(
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                onClick = {
                                 val minute = pickerState.hour * 60 + pickerState.minute
                                 updateSchedule(
                                     if (isStart) {
@@ -1300,7 +1302,10 @@ fun SettingsScreen(
                             }) { Text(stringResource(R.string.action_ok)) }
                         },
                         dismissButton = {
-                            TextButton(onClick = { pickingStart = null }) {
+                            TextButton(
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                onClick = { pickingStart = null },
+                            ) {
                                 Text(stringResource(R.string.action_cancel))
                             }
                         },
@@ -1380,6 +1385,7 @@ fun SettingsScreen(
             text = { Text(stringResource(R.string.ca_regenerate_body)) },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
                         showRegenerateDialog = false
                         onRegenerateCa()
@@ -1389,7 +1395,10 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showRegenerateDialog = false }) {
+                TextButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = { showRegenerateDialog = false },
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -1404,6 +1413,7 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(
                     enabled = !backupBusy,
+                    modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
                         pendingImport = null
                         backupBusy = true
@@ -1423,7 +1433,10 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingImport = null }) {
+                TextButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = { pendingImport = null },
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },
@@ -1437,6 +1450,7 @@ fun SettingsScreen(
             text = { Text(stringResource(R.string.ca_delete_body)) },
             confirmButton = {
                 TextButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
                         showDeleteDialog = false
                         onDeleteCa()
@@ -1449,7 +1463,10 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteDialog = false }) {
+                TextButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = { showDeleteDialog = false },
+                ) {
                     Text(stringResource(R.string.action_cancel))
                 }
             },

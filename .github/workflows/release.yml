@@ -159,7 +159,7 @@ jobs:
           arch: x86_64
           profile: pixel_7
           emulator-boot-timeout: 900
-          emulator-options: -no-snapshot-save -no-window -gpu angle_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash -c 'gradle --no-daemon connectedReleaseAndroidTest 2>&1 | tee -a emulator-test.log; rc=${PIPESTATUS[0]}; mkdir -p screenshots-ci; adb pull /sdcard/Pictures/ag-guard/. screenshots-ci/ || true; ls -lh screenshots-ci/ || true; exit $rc'
 

@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
@@ -157,7 +158,7 @@ fun HomeScreen(
 
         Crossfade(
             targetState = running,
-            animationSpec = tween(350),
+            animationSpec = tween(motionMillis(350)),
             label = "protection-status",
         ) { isRunning ->
             Text(
@@ -165,7 +166,7 @@ fun HomeScreen(
                     if (isRunning) R.string.home_protection_on else R.string.home_protection_off,
                 ),
                 fontSize = 28.sp,
-                letterSpacing = 1.sp,
+                // No letter-spacing: it can disconnect Arabic script.
                 fontWeight = FontWeight.Bold,
                 color = if (isRunning) BrandGreen else BrandMuted,
                 textAlign = TextAlign.Center,
@@ -237,6 +238,7 @@ fun HomeScreen(
                 Text(
                     text = if (httpsActive) stringResource(R.string.home_secure_pill) else httpsStatus,
                     color = BrandText, fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -290,7 +292,8 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
     // Stopped or backgrounded = zero animation work.
     var rotation = 0f
     var pulse = 0.7f
-    if (running) {
+    val reducedMotion = rememberReducedMotion()
+    if (running && !reducedMotion) {
         val transition = rememberInfiniteTransition(label = "shield-ring")
         val r by transition.animateFloat(
             initialValue = 0f,
@@ -316,12 +319,12 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
     // State transition: ring sweep + accent color animate on toggle.
     val sweep by animateFloatAsState(
         targetValue = if (running) 300f else 0f,
-        animationSpec = tween(durationMillis = 700),
+        animationSpec = tween(durationMillis = motionMillis(700)),
         label = "ring-sweep",
     )
     val accent by animateColorAsState(
         targetValue = if (running) primary else dim,
-        animationSpec = tween(durationMillis = 500),
+        animationSpec = tween(durationMillis = motionMillis(500)),
         label = "ring-accent",
     )
     // Press feedback: scale down + ripple + haptic tick.
@@ -329,7 +332,7 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) 0.94f else 1f,
-        animationSpec = tween(durationMillis = 120),
+        animationSpec = tween(durationMillis = motionMillis(120)),
         label = "press-scale",
     )
     val haptics = LocalHapticFeedback.current
@@ -434,9 +437,11 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
  * animation) once reached. Clamped to Int range for the animation. */
 @Composable
 private fun animatedCount(value: Long): String {
+    // 350ms so the roll settles between 500ms statistics refreshes
+    // instead of animating continuously while home is open.
     val animated by animateIntAsState(
         targetValue = value.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
-        animationSpec = tween(durationMillis = 600),
+        animationSpec = tween(durationMillis = motionMillis(350)),
         label = "counter",
     )
     return formatCount(animated.toLong())
@@ -472,7 +477,14 @@ private fun MiniStat(label: String, value: String, accent: Color, modifier: Modi
             Spacer(Modifier.height(6.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleLarge,
+                // One type step down at large system fonts so values
+                // like "186.0 MB" fit their third of the row instead
+                // of clipping; semantics above carry the full text.
+                style = if (LocalDensity.current.fontScale >= 1.3f) {
+                    MaterialTheme.typography.titleMedium
+                } else {
+                    MaterialTheme.typography.titleLarge
+                },
                 fontWeight = FontWeight.Bold,
                 color = BrandText,
                 textAlign = TextAlign.Center,

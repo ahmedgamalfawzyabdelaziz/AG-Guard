@@ -20,10 +20,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -444,6 +446,13 @@ fun AgGuardRoot(
     }
 
     AgGuardTheme(settings = settings) {
+        // Brand gradient/bar in dark modes; light mode follows the
+        // light theme (see bottomBar note).
+        val darkTheme = when (settings.themeMode) {
+            ThemeMode.SYSTEM -> isSystemInDarkTheme()
+            ThemeMode.LIGHT -> false
+            ThemeMode.DARK, ThemeMode.AMOLED -> true
+        }
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
@@ -451,10 +460,12 @@ fun AgGuardRoot(
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 bottomBar = {
-                    // On Home, match the fixed brand hero palette so the
-                    // bar melts into the home gradient; other tabs keep
-                    // the device theme.
-                    val onHome = true // brand style on every tab
+                    // Brand bar in dark modes, matching the page
+                    // gradient. In light mode the bar must follow the
+                    // light theme: forcing the dark brand bar (and
+                    // gradient below) under light-theme text made
+                    // headings dark-on-dark and unreadable.
+                    val onHome = darkTheme
                     Box(
                         modifier = if (onHome) {
                             Modifier.background(
@@ -502,7 +513,7 @@ fun AgGuardRoot(
                                     ) {
                                     val iconScale by animateFloatAsState(
                                         targetValue = if (selected) 1.15f else 1f,
-                                        animationSpec = tween(200),
+                                        animationSpec = tween(motionMillis(200)),
                                         label = "tab-icon-scale",
                                     )
                                     Box(modifier = Modifier.scale(iconScale)) {
@@ -555,8 +566,10 @@ fun AgGuardRoot(
                 Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
                 AnimatedVisibility(
                     visible = updateAvailable != null,
-                    enter = expandVertically(tween(250)) + fadeIn(tween(250)),
-                    exit = shrinkVertically(tween(200)) + fadeOut(tween(200)),
+                    enter = expandVertically(tween(motionMillis(250))) +
+                        fadeIn(tween(motionMillis(250))),
+                    exit = shrinkVertically(tween(motionMillis(200))) +
+                        fadeOut(tween(tabExitMillis)),
                 ) {
                 updateAvailable?.let { version ->
                     androidx.compose.material3.Surface(
@@ -565,7 +578,8 @@ fun AgGuardRoot(
                             openUpdateRequest++
                         },
                         color = Color(0xFF123A4A),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(min = 48.dp),
                     ) {
                         Text(
                             text = stringResource(
@@ -585,16 +599,31 @@ fun AgGuardRoot(
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(
-                                    Color(0xFF0A2A33),
-                                    Color(0xFF071826),
-                                    Color(0xFF040D16),
-                                ),
+                                // Same teal family in both modes; the
+                                // light stops keep light-theme text
+                                // (dark on light) readable, where the
+                                // forced dark gradient did not.
+                                if (darkTheme) {
+                                    listOf(
+                                        Color(0xFF0A2A33),
+                                        Color(0xFF071826),
+                                        Color(0xFF040D16),
+                                    )
+                                } else {
+                                    listOf(
+                                        Color(0xFFE3F0EE),
+                                        Color(0xFFF7FAF9),
+                                        Color(0xFFEDF4F1),
+                                    )
+                                },
                             ),
                         ),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    // Resolved here: transitionSpec is not composable.
+                    val tabEnterMillis = motionMillis(280)
+                    val tabExitMillis = motionMillis(200)
                     AnimatedContent(
                         targetState = tab,
                         transitionSpec = {
@@ -602,10 +631,10 @@ fun AgGuardRoot(
                             // so motion follows the visual tab order.
                             val forward = targetState.ordinal > initialState.ordinal
                             val direction = if (forward xor rtl) 1 else -1
-                            (slideInHorizontally(tween(280)) { width -> direction * width / 4 } +
-                                fadeIn(tween(280))) togetherWith
-                                (slideOutHorizontally(tween(280)) { width -> -direction * width / 4 } +
-                                    fadeOut(tween(200)))
+                            (slideInHorizontally(tween(tabEnterMillis)) { width -> direction * width / 4 } +
+                                fadeIn(tween(tabEnterMillis))) togetherWith
+                                (slideOutHorizontally(tween(tabEnterMillis)) { width -> -direction * width / 4 } +
+                                    fadeOut(tween(tabExitMillis)))
                         },
                         label = "tab-transition",
                     ) { currentTab ->
