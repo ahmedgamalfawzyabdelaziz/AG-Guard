@@ -13,6 +13,9 @@ import androidx.test.uiautomator.UiScrollable
 import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
 import io.github.ahmedgamalfawzyabdelaziz.agguard.MainActivity
+import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppSettings
+import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.ThemeMode
+import java.io.File
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
 import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AdBlockVpnService
@@ -99,6 +102,7 @@ class VpnSmokeTest {
             "Running status should be visible while running",
             waitForText("الحماية مفعّلة", 10_000) != null,
         )
+        capture("01-home-running")
         // The VPN network must inherit the underlying network's
         // meteredness in BOTH directions, or system apps treat plain
         // Wi-Fi as a metered hotspot (tunnel established on mobile
@@ -225,6 +229,7 @@ class VpnSmokeTest {
             "Dashboard should show the blocked ratio",
             waitForText("نسبة الحجب", 10_000) != null,
         )
+        capture("02-dashboard")
 
         clickText("السجل", 10_000)
         assertTrue(
@@ -237,6 +242,7 @@ class VpnSmokeTest {
         )
 
         clickText("الإعدادات", 10_000)
+        capture("03-settings")
         // Presets + self-test sit above the section list.
         assertTrue(
             "Settings home should show protection presets",
@@ -331,6 +337,32 @@ class VpnSmokeTest {
             !FilterStats.state.value.running
         }
 
+        // Visual-review captures (demo/emulator data only): large
+        // system font on the dashboard, then the light theme in
+        // settings. Both settings are restored before continuing.
+        runCatching {
+            device.executeShellCommand("settings put system font_scale 1.3")
+        }
+        Thread.sleep(1_500)
+        context.startActivity(launch)
+        clickText("لوحة المعلومات", 10_000)
+        waitForText("نسبة الحجب", 10_000)
+        capture("04-dashboard-large-font")
+        runCatching {
+            device.executeShellCommand("settings put system font_scale 1.0")
+        }
+        val uiSettings = AppSettings(context)
+        val originalSettings = uiSettings.load()
+        uiSettings.save(originalSettings.copy(themeMode = ThemeMode.LIGHT))
+        Thread.sleep(500)
+        context.startActivity(launch)
+        clickText("الإعدادات", 10_000)
+        waitForText("أوضاع حماية جاهزة", 10_000)
+        capture("05-settings-light")
+        uiSettings.save(originalSettings)
+        Thread.sleep(500)
+        context.startActivity(launch)
+
         clickText("الرئيسية", 10_000)
         assertTrue(
             "Home should show the start button again",
@@ -355,6 +387,22 @@ class VpnSmokeTest {
         device.pressBack()
         waitUntil("one Back exits the app", 10_000) {
             device.currentPackageName != context.packageName
+        }
+    }
+
+    /**
+     * Saves a screenshot for visual review of each release (Arabic UI,
+     * emulator/demo data only — no real domains or personal data).
+     * CI pulls these from the emulator and publishes them on the
+     * ci-status branch. Never fails the gate.
+     */
+    private fun capture(name: String) {
+        runCatching {
+            device.waitForIdle(2_000)
+            Thread.sleep(600)
+            val dir = File("/sdcard/Pictures/ag-guard")
+            device.executeShellCommand("mkdir -p ${dir.absolutePath}")
+            device.takeScreenshot(File(dir, "$name.png"))
         }
     }
 

@@ -72,6 +72,13 @@ fi
 
 cp "$STATUS_FILE" "./$OUT_FILE" || exit 0
 git add "./$OUT_FILE" || exit 0
+# Visual-review screenshots captured on the emulator (demo data only),
+# published beside the status so they are readable with plain git fetch.
+if ls screenshots-ci/*.png >/dev/null 2>&1; then
+  mkdir -p screenshots
+  cp screenshots-ci/*.png screenshots/ 2>/dev/null
+  git add screenshots 2>/dev/null
+fi
 if git diff --cached --quiet; then
   echo "ci-status: no change for $OUT_FILE"
   exit 0
