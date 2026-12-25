@@ -7,6 +7,7 @@ import org.junit.Before
 import org.junit.Test
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.Blocklist
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.BlocklistHolder
+import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats
 import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -821,6 +822,89 @@ class SocksServerTest {
             oldNet.socket.close()
             newNet.socket.close()
             public.socket.close()
+        }
+    }
+
+    @Test
+    fun `quic to ip of list-blocked never-inspect host is dropped`() {
+        // Same case as the v0.12.2 audit: a GitHub download host
+        // (never-inspect, not list-protected) resolves first, then a
+        // list update blocks it; QUIC addressed to its IP must not
+        // slip through the never-inspect door.
+        val dns = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            val buffer = ByteArray(2048)
+            while (!dns.isClosed) {
+                val packet = DatagramPacket(buffer, buffer.size)
+                try {
+                    dns.receive(packet)
+                } catch (_: Exception) {
+                    break
+                }
+                val query = packet.data.copyOf(packet.length)
+                val response = ByteArrayOutputStream()
+                response.write(query.copyOf(12))
+                response.write(query.copyOfRange(12, query.size))
+                val bytes = response.toByteArray()
+                bytes[2] = 0x81.toByte(); bytes[3] = 0x80.toByte()
+                bytes[6] = 0; bytes[7] = 1 // one answer
+                val answer = byteArrayOf(
+                    0xC0.toByte(), 0x0C, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4,
+                    127, 0, 0, 1,
+                )
+                val full = bytes + answer
+                dns.send(DatagramPacket(full, full.size, packet.address, packet.port))
+            }
+        }
+        val holder = BlocklistHolder(Blocklist.EMPTY)
+        val target = SocksServer(
+            blocklist = holder,
+            credentials = credentials,
+            protectSocket = { true },
+            protectDatagram = { true },
+            upstreamDnsServers = { listOf(InetAddress.getByName("127.0.0.1")) },
+            upstreamDnsPort = dns.localPort,
+        ).also { it.start() }
+        try {
+            val (control, relayPort) = associate(target)
+            control.use {
+                DatagramSocket().use { udp ->
+                    udp.soTimeout = 5000
+                    // Resolve the download host: populates IP -> host.
+                    val query = buildDnsQuery("objects.githubusercontent.com")
+                    val dnsHeader = byteArrayOf(0, 0, 0, 0x01, 198.toByte(), 18, 0, 2, 0, 53)
+                    val dnsPacket = dnsHeader + query
+                    udp.send(
+                        DatagramPacket(
+                            dnsPacket, dnsPacket.size,
+                            InetAddress.getByName("127.0.0.1"), relayPort,
+                        ),
+                    )
+                    val buffer = ByteArray(2048)
+                    udp.receive(DatagramPacket(buffer, buffer.size))
+
+                    fun quicToIp() {
+                        // UDP/443 addressed to the resolved IP, not a name.
+                        udpSend(udp, relayPort, 443, byteArrayOf(0xC0.toByte(), 1, 2, 3))
+                        Thread.sleep(300)
+                    }
+
+                    // Not blocked yet: never-inspect QUIC passes.
+                    val before = FilterStats.state.value.quicBlocked
+                    quicToIp()
+                    assertEquals(before, FilterStats.state.value.quicBlocked)
+
+                    // List update blocks the host: QUIC to its IP drops.
+                    holder.update(
+                        Blocklist.parse(listOf("||objects.githubusercontent.com^")),
+                    )
+                    quicToIp()
+                    assertEquals(before + 1, FilterStats.state.value.quicBlocked)
+                }
+            }
+        } finally {
+            target.stop()
+            dns.close()
         }
     }
 

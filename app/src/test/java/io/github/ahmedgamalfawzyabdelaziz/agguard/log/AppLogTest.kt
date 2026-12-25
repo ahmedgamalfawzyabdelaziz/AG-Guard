@@ -77,10 +77,25 @@ class AppLogTest {
     }
 
     @Test
+    fun sanitizeLegacyRedactsBareQueryAndFragment() {
+        // No path before the ? or #: the tail must still go.
+        val legacy = "12-20 10:00:00 VPN: host.example.com?token=secret123 " +
+            "cdn.example.net#private-section page.example.org:8443?next=/home"
+        val cleaned = AppLog.sanitizeLegacy(legacy)
+        for (gone in listOf(
+            "example.com", "example.net", "example.org",
+            "token=secret123", "private-section", "next=/home", "8443",
+        )) {
+            assertFalse(gone, cleaned.contains(gone))
+        }
+        assertTrue(cleaned.contains("<host>"))
+    }
+
+    @Test
     fun sanitizeLegacyKeepsOrdinaryProse() {
         val prose = "12-20 10:00:00 VPN: dns failed at 12:20:00, retry 3:1, " +
             "version 0.12.1, frame Main.run(Main.kt:12), e.g. filtering " +
-            "restarted. Next check soon"
+            "restarted. Next check soon. Why? See note #3, ratio 1/2"
         assertEquals(prose, AppLog.sanitizeLegacy(prose))
     }
 }

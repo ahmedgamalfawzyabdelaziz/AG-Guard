@@ -1456,17 +1456,26 @@ class SocksServer(
         }
     }
 
-    /** QUIC stays blocked except to never-inspect service hosts. */
+    /**
+     * QUIC stays blocked except to never-inspect service hosts — and
+     * list blocking still wins: a never-inspect host a filter list
+     * blocks (e.g. a GitHub download host) must not slip through on
+     * QUIC, including the IP-addressed path where the host is known
+     * only from the DNS IP->host map (resolved before a list update
+     * blocked it).
+     */
     private fun isNeverInspectQuic(request: SocksProtocol.Request): Boolean {
         if (request.isDomain) {
-            return PushAllowlist.isNeverInspectHost(request.host)
+            return PushAllowlist.isNeverInspectHost(request.host) &&
+                !blocklist.isBlocked(request.host)
         }
         val mapped = ipHostCache[request.host] ?: return false
         if (mapped.second <= System.currentTimeMillis()) {
             ipHostCache.remove(request.host, mapped)
             return false
         }
-        return PushAllowlist.isNeverInspectHost(mapped.first)
+        return PushAllowlist.isNeverInspectHost(mapped.first) &&
+            !blocklist.isBlocked(mapped.first)
     }
 
     /** First IPv4 address for [host], or null (IPv6-only / unresolvable). */

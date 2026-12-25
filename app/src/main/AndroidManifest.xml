@@ -97,9 +97,11 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <!-- OEM quick-boot variants of the same event. -->
+                <!-- OEM quick-boot: a best-effort extra attempt only,
+                     not an official guarantee like BOOT_COMPLETED.
+                     The HTC variant is deliberately absent: any app
+                     can spoof it. Always-on VPN is the guarantee. -->
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
-                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <!-- Re-arm the filtering schedule after clock changes. -->
                 <action android:name="android.intent.action.TIME_SET" />
