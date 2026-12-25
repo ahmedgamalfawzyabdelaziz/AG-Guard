@@ -569,7 +569,7 @@ fun AgGuardRoot(
                     enter = expandVertically(tween(motionMillis(250))) +
                         fadeIn(tween(motionMillis(250))),
                     exit = shrinkVertically(tween(motionMillis(200))) +
-                        fadeOut(tween(tabExitMillis)),
+                        fadeOut(tween(motionMillis(200))),
                 ) {
                 updateAvailable?.let { version ->
                     androidx.compose.material3.Surface(
