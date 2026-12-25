@@ -100,4 +100,35 @@ class BlocklistTest {
         assertTrue(parsed.isBlocked("kept.example.com"))
         assertTrue(parsed.isBlocked("allowed.example.com"))
     }
+
+    @Test
+    fun `github download hosts are never inspected but stay list blockable`() {
+        val downloads = listOf(
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com",
+            "codeload.github.com",
+            "raw.githubusercontent.com",
+            "media.githubusercontent.com",
+        )
+        for (host in downloads) {
+            assertTrue(host, PushAllowlist.isNeverInspectHost(host))
+            // Not list-protected: a filter list naming it still blocks.
+            assertFalse(host, PushAllowlist.isListProtectedHost(host))
+            val parsed = Blocklist.parse(listOf("||$host^"))
+            assertTrue(host, parsed.isBlocked(host))
+        }
+        // Pages and API stay inspected; look-alikes inherit nothing.
+        assertFalse(PushAllowlist.isNeverInspectHost("github.com"))
+        assertFalse(PushAllowlist.isNeverInspectHost("api.github.com"))
+        assertFalse(
+            PushAllowlist.isNeverInspectHost(
+                "objects.githubusercontent.com.evil.example",
+            ),
+        )
+        assertFalse(
+            PushAllowlist.isNeverInspectHost(
+                "evil-objects.githubusercontent.com.evil.example",
+            ),
+        )
+    }
 }

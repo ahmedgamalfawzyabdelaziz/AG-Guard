@@ -443,6 +443,19 @@ object PushAllowlist {
         "play.googleapis.com", "youtube.googleapis.com",
         "translate.googleapis.com", "texttospeech.googleapis.com",
         "instantmessaging.googleapis.com",
+        // GitHub download hosts: file payloads only (release assets,
+        // codeload archives, raw files, LFS media), never HTML pages.
+        // Inspecting them forces HTTP/1.1 and a synchronous copy chain,
+        // which made large downloads crawl; uninspected they keep
+        // HTTP/2 (and QUIC, like other never-inspect hosts). They are
+        // deliberately NOT list-protected: DNS/SNI blocking by filter
+        // lists still applies in full. github.com and api.github.com
+        // stay inspected.
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "codeload.github.com",
+        "raw.githubusercontent.com",
+        "media.githubusercontent.com",
         // Thumbnail hosts used inside apps.
         "t0.gstatic.com", "t1.gstatic.com",
         "t2.gstatic.com", "t3.gstatic.com",

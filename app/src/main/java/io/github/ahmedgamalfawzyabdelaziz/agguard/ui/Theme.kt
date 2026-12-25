@@ -8,11 +8,14 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 
 // Fixed teal-navy identity in both modes (never Material You). Light
 // accents are darkened until normal text on the background and on card
@@ -116,6 +119,20 @@ fun AgGuardTheme(settings: UiSettings, content: @Composable () -> Unit) {
             outline = Color(0xFF4A4A4A),
             outlineVariant = Color(0xFF2E2E2E),
         )
+    }
+    // Status/navigation bar icons follow the IN-APP theme choice, not
+    // the phone theme: light app on a dark phone (or the reverse) left
+    // white-on-light / dark-on-dark icons that nearly vanished.
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (view.context as? android.app.Activity)?.window
+            if (window != null) {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !dark
+                controller.isAppearanceLightNavigationBars = !dark
+            }
+        }
     }
     MaterialTheme(
         colorScheme = colors,

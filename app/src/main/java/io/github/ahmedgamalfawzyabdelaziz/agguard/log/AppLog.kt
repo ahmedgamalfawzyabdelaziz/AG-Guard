@@ -76,8 +76,19 @@ object AppLog {
         }
     }
 
+    // IPv6 literals: bracketed, compressed (::), or full 8-group form.
+    // Deliberately never matches clock times (12:20:00) or ratios.
+    private val ipv6Pattern = Regex(
+        """\[(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?::\d+)?\]""" +
+            """|\b(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}\b""" +
+            """|\b(?:[0-9a-f]{1,4}:){1,7}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?\b""" +
+            """|::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** Strip IPs and host-like tokens from anything shareable. */
     internal fun sanitize(text: String): String = text
+        .replace(ipv6Pattern, "<ip>")
         .replace(Regex("""\b\d{1,3}(\.\d{1,3}){3}\b"""), "<ip>")
         .replace(
             Regex("""\b[a-z0-9-]+(\.[a-z0-9-]+)+\b""", RegexOption.IGNORE_CASE),
@@ -94,10 +105,14 @@ object AppLog {
      */
     internal fun sanitizeLegacy(text: String): String = text
         .replace(Regex("""https?://\S+"""), "<url>")
+        .replace(ipv6Pattern, "<ip>")
         .replace(Regex("""\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b"""), "<ip>")
         .replace(
             Regex(
-                """\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|eg|me|info|xyz|top|site|online|app|dev|co|gov|edu)(?::\d+)?\b""",
+                // Host with a real TLD, optional port, and any path /
+                // query / fragment after it: the path alone can name
+                // the page, so it goes with the host.
+                """\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|eg|me|info|xyz|top|site|online|app|dev|co|gov|edu|tv|cc|ru|su|biz|name|pro|mobi|asia|tel|travel|club|vip|live|stream|video|today|world|life|fun|space|website|press|host|tech|store|shop|blog|news|media|agency|company|network|digital|email|group|finance|money|market|games|play|link|click|download|streaming|porn|adult|sex|xxx|cam|tube|de|fr|uk|us|ca|au|jp|cn|in|br|it|es|nl|se|no|fi|dk|pl|tr|sa|ae|qa|kw|ma|dz|tn|ly|sd|jo|lb|iq|ps|ye|om|bh)(?::\d+)?(?:/[^\s]*)?""",
                 RegexOption.IGNORE_CASE,
             ),
             "<host>",

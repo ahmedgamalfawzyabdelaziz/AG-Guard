@@ -59,4 +59,28 @@ class AppLogTest {
             AppLog.repeatedLines(lines),
         )
     }
+
+    @Test
+    fun sanitizeLegacyRedactsMoreTldsIpv6AndPaths() {
+        val legacy = "12-20 10:00:00 VPN: ads.example.tv tracker.example.cc " +
+            "cdn.example.ru/page?x=1 host.example.com/private/path " +
+            "via [2001:db8::1]:443 and 2001:db8:0:0:0:0:2:1 and fe80::1ff:fe23:4567"
+        val cleaned = AppLog.sanitizeLegacy(legacy)
+        for (gone in listOf(
+            "example.tv", "example.cc", "example.ru", "/page",
+            "/private/path", "2001:db8", "fe80::",
+        )) {
+            assertFalse(gone, cleaned.contains(gone))
+        }
+        assertTrue(cleaned.contains("<host>"))
+        assertTrue(cleaned.contains("<ip>"))
+    }
+
+    @Test
+    fun sanitizeLegacyKeepsOrdinaryProse() {
+        val prose = "12-20 10:00:00 VPN: dns failed at 12:20:00, retry 3:1, " +
+            "version 0.12.1, frame Main.run(Main.kt:12), e.g. filtering " +
+            "restarted. Next check soon"
+        assertEquals(prose, AppLog.sanitizeLegacy(prose))
+    }
 }
