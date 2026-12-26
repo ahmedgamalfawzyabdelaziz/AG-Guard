@@ -119,12 +119,19 @@ object FilterStats {
         val totalAllowed: Long get() = allowedTcp + allowedDns
     }
 
-    /** One day's totals for the weekly dashboard card. */
+    /**
+     * One day's totals for the weekly dashboard card. [recorded]
+     * is false for a window day with no persisted bucket (before
+     * recording started, or filtering off all day): its zeros mean
+     * nothing was counted, not that nothing happened, and the
+     * report must not present it as a recorded day.
+     */
     data class DayStat(
         val epochDay: Long,
         val blocked: Long,
         val allowed: Long,
         val savedBytes: Long,
+        val recorded: Boolean = false,
     )
 
     /** One blocked domain with how many times it was blocked this session. */
@@ -181,6 +188,31 @@ object FilterStats {
         }
 
     /**
+     * Day the retention window is anchored to when pruning.
+     *
+     * Anchoring to the raw wall-clock today lets a forward clock
+     * jump (manual date change, bad time sync) delete the whole
+     * recorded fortnight in one rollover: today suddenly sits far
+     * past every bucket, so every bucket looks expired. A jump
+     * and a genuine long absence look identical from the wall
+     * clock alone, so when today is more than a day past the
+     * newest recorded bucket, pruning anchors to that bucket
+     * instead: nothing inside the recorded 14 days is deleted,
+     * and cleanup resumes by itself once real consecutive days
+     * are recorded again (the next day's rollover anchors to the
+     * real today and prunes the genuinely old buckets). A
+     * backward jump anchors to the (earlier) today, which can
+     * only prune buckets older than the retention window before
+     * it -- never the recorded days ahead of it.
+     */
+    internal fun pruneAnchorDay(today: Long, newestRecordedDay: Long?): Long =
+        if (newestRecordedDay != null && today - newestRecordedDay > 1) {
+            newestRecordedDay
+        } else {
+            today
+        }
+
+    /**
      * daily_since_day value: the persisted one if present, else
      * migrated from the oldest retained daily bucket, else today
      * (recording starts now). Never invents earlier coverage.
@@ -226,26 +258,47 @@ object FilterStats {
         val previousBlocked = dailyBlocked.get()
         val previousAllowed = dailyAllowed.get()
         val previousSaved = dailySaved.get()
-        dailyDay = today
-        dailyBlocked.set(p.getLong("day_${today}_blocked", 0))
-        dailyAllowed.set(p.getLong("day_${today}_allowed", 0))
-        dailySaved.set(p.getLong("day_${today}_saved", 0))
+        val newestBucket = p.all.keys.mapNotNull { dayKeyEpochDay(it) }
+            .maxOrNull()
+        // Initial load with the clock stepped back before the
+        // newest recorded bucket: keep counting into that bucket
+        // (as the in-process forward-only rule does) instead of
+        // rewinding into an old day whose counts a later prune
+        // would delete when the clock is corrected.
+        val bucketDay = if (previousDay < 0 && newestBucket != null) {
+            maxOf(today, newestBucket)
+        } else {
+            today
+        }
+        dailyDay = bucketDay
+        dailyBlocked.set(p.getLong("day_${bucketDay}_blocked", 0))
+        dailyAllowed.set(p.getLong("day_${bucketDay}_allowed", 0))
+        dailySaved.set(p.getLong("day_${bucketDay}_saved", 0))
         val existingSince = if (p.contains("daily_since_day")) {
-            p.getLong("daily_since_day", today)
+            p.getLong("daily_since_day", bucketDay)
         } else {
             null
         }
-        val since = migratedDailySinceDay(p.all.keys, existingSince, today)
+        val since = migratedDailySinceDay(p.all.keys, existingSince, bucketDay)
         dailySinceDay = since
         // One editor for the whole rollover: yesterday's bucket,
         // retention pruning, and the since-day migration.
         val editor = p.edit()
-        if (previousDay >= 0 && previousDay != today) {
+        if (previousDay >= 0 && previousDay != bucketDay) {
             editor.putLong("day_${previousDay}_blocked", previousBlocked)
                 .putLong("day_${previousDay}_allowed", previousAllowed)
                 .putLong("day_${previousDay}_saved", previousSaved)
         }
-        prunedDayKeys(p.all.keys, today).forEach { editor.remove(it) }
+        // previousDay is written by this same editor, so it counts
+        // as recorded for the prune anchor even though p.all does
+        // not show it yet; without it, cleanup after a long
+        // absence lagged an extra day.
+        val newestRecorded = listOfNotNull(
+            newestBucket,
+            previousDay.takeIf { it >= 0 },
+        ).maxOrNull()
+        prunedDayKeys(p.all.keys, pruneAnchorDay(bucketDay, newestRecorded))
+            .forEach { editor.remove(it) }
         if (existingSince == null) editor.putLong("daily_since_day", since)
         editor.apply()
     }
@@ -282,6 +335,7 @@ object FilterStats {
                         dailyBlocked.get(),
                         dailyAllowed.get(),
                         dailySaved.get(),
+                        recorded = true,
                     )
                 } else {
                     DayStat(
@@ -289,6 +343,9 @@ object FilterStats {
                         p.getLong("day_${day}_blocked", 0),
                         p.getLong("day_${day}_allowed", 0),
                         p.getLong("day_${day}_saved", 0),
+                        recorded = p.contains("day_${day}_blocked") ||
+                            p.contains("day_${day}_allowed") ||
+                            p.contains("day_${day}_saved"),
                     )
                 }
             }

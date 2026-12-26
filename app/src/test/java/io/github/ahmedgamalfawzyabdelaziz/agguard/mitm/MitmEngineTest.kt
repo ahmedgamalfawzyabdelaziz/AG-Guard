@@ -595,66 +595,198 @@ class MitmEngineTest {
         upstreamServer.close()
     }
 
-    @Test
-    fun `gathered read keeps bytes read before a later failure`() {
-        // available() promises more, then the next read throws (the
-        // timeout/reset shape): the bytes already gathered must be
-        // returned, not lost with the exception.
-        val first = deterministicBytes(100)
-        val stream = object : InputStream() {
-            private var reads = 0
+    /** Records every write call size and the exact bytes, in order. */
+    private class RecordingOutputStream : java.io.OutputStream() {
+        val writeSizes = mutableListOf<Int>()
+        val bytes = java.io.ByteArrayOutputStream()
+        override fun write(b: Int) {
+            writeSizes.add(1)
+            bytes.write(b)
+        }
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            writeSizes.add(len)
+            bytes.write(b, off, len)
+        }
+    }
+
+    /**
+     * A TLS-record-shaped source: each read returns at most 16KB
+     * and available() always returns 0, exactly the Android TLS
+     * stream behaviour that defeated the old read-side gathering.
+     */
+    private fun recordStream(payload: ByteArray): InputStream =
+        object : InputStream() {
+            private var position = 0
             override fun read(): Int = throw UnsupportedOperationException()
-            override fun available(): Int = 500
+            override fun available(): Int = 0
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (position >= payload.size) return -1
+                val count = minOf(len, 16 * 1024, payload.size - position)
+                System.arraycopy(payload, position, b, off, count)
+                position += count
+                return count
+            }
+        }
+
+    @Test
+    fun `inspected copy coalesces writes when available is always zero`() {
+        // 256KB arriving as sixteen 16KB records must leave as four
+        // 64KB writes, byte-exact, with no available() signal.
+        val payload = deterministicBytes(256 * 1024)
+        val recording = RecordingOutputStream()
+        val output = CoalescingOutputStream(recording)
+        val ok = MitmEngine.copyExactBytes(
+            recordStream(payload), output, payload.size.toLong(),
+            ByteArray(64 * 1024),
+        )
+        assertTrue(ok)
+        assertEquals(listOf(65_536, 65_536, 65_536, 65_536), recording.writeSizes)
+        assertTrue(recording.bytes.toByteArray().contentEquals(payload))
+    }
+
+    @Test
+    fun `small framed message is delivered without waiting to fill`() {
+        // The stream would throw on any second read: a 100-byte
+        // body must be copied and flushed from the first read
+        // alone, never held waiting for a fuller buffer.
+        val payload = deterministicBytes(100)
+        var reads = 0
+        val stream = object : InputStream() {
+            override fun read(): Int = throw UnsupportedOperationException()
+            override fun available(): Int = 0
             override fun read(b: ByteArray, off: Int, len: Int): Int {
                 reads++
-                if (reads > 1) {
-                    throw java.net.SocketTimeoutException("read timed out")
+                check(reads == 1) { "copy waited for more than the message" }
+                System.arraycopy(payload, 0, b, off, payload.size)
+                return payload.size
+            }
+        }
+        val recording = RecordingOutputStream()
+        val ok = MitmEngine.copyExactBytes(
+            stream, CoalescingOutputStream(recording),
+            payload.size.toLong(), ByteArray(64 * 1024),
+        )
+        assertTrue(ok)
+        assertEquals(listOf(100), recording.writeSizes)
+        assertTrue(recording.bytes.toByteArray().contentEquals(payload))
+    }
+
+    /** Captures the delayed-flush task instead of running it. */
+    private class FakeFlushScheduler {
+        var task: Runnable? = null
+        var cancelled = false
+        val schedule: (Runnable) -> () -> Unit = { runnable ->
+            task = runnable
+            ({ cancelled = true })
+        }
+        fun fire() {
+            val pending = task
+            task = null
+            pending?.run()
+        }
+    }
+
+    @Test
+    fun `paused sender bytes leave on the scheduled flush`() {
+        // The exact audit case: 32KB (two full TLS records) arrive,
+        // then the sender pauses waiting for the peer to consume.
+        // The bytes must not sit gathered until more data or a 30s
+        // read timeout: the scheduled flush delivers them whole.
+        val payload = deterministicBytes(32 * 1024)
+        val recording = RecordingOutputStream()
+        val scheduler = FakeFlushScheduler()
+        val output = CoalescingOutputStream(
+            recording, scheduleDelayedFlush = scheduler.schedule,
+        )
+        output.write(payload, 0, 16 * 1024)
+        output.write(payload, 16 * 1024, 16 * 1024)
+        // Still gathered (that is the coalescing), one flush armed.
+        assertEquals(0, recording.bytes.size())
+        assertTrue(scheduler.task != null)
+        scheduler.fire()
+        assertEquals(listOf(32 * 1024), recording.writeSizes)
+        assertTrue(recording.bytes.toByteArray().contentEquals(payload))
+        // An explicit flush cancels the armed one: no double send.
+        output.write(payload, 0, 100)
+        output.flush()
+        assertTrue(scheduler.cancelled)
+        scheduler.fire()
+        assertEquals(listOf(32 * 1024, 100), recording.writeSizes)
+    }
+
+    @Test
+    fun `chunk data and its CRLF leave in one write`() {
+        // Chunked framing appends CRLF after the data: copying with
+        // flushAtEnd off lets data + CRLF share one gathered write
+        // instead of a 2-byte TLS record of its own.
+        val payload = deterministicBytes(16 * 1024)
+        val recording = RecordingOutputStream()
+        val scheduler = FakeFlushScheduler()
+        val output = CoalescingOutputStream(
+            recording, scheduleDelayedFlush = scheduler.schedule,
+        )
+        val ok = MitmEngine.copyExactBytes(
+            recordStream(payload), output, payload.size.toLong(),
+            ByteArray(64 * 1024), flushAtEnd = false,
+        )
+        assertTrue(ok)
+        output.write("\r\n".toByteArray(Charsets.ISO_8859_1))
+        output.flush()
+        assertEquals(listOf(16 * 1024 + 2), recording.writeSizes)
+        assertTrue(
+            recording.bytes.toByteArray()
+                .contentEquals(payload + "\r\n".toByteArray(Charsets.ISO_8859_1)),
+        )
+    }
+
+    @Test
+    fun `read failure mid copy loses no gathered bytes`() {
+        // Three 16KB records arrive, then the stream breaks. Every
+        // byte read must still be delivered by the teardown flush,
+        // in order, as one coalesced write.
+        val payload = deterministicBytes(256 * 1024)
+        var position = 0
+        val stream = object : InputStream() {
+            override fun read(): Int = throw UnsupportedOperationException()
+            override fun available(): Int = 0
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (position >= 48 * 1024) {
+                    throw java.io.IOException("connection reset")
                 }
-                System.arraycopy(first, 0, b, off, first.size)
-                return first.size
+                val count = minOf(len, 16 * 1024)
+                System.arraycopy(payload, position, b, off, count)
+                position += count
+                return count
             }
         }
-        val buffer = ByteArray(64 * 1024)
-        val gathered = MitmEngine.readGathered(stream, buffer, buffer.size)
-        assertEquals(first.size, gathered)
-        assertTrue(buffer.copyOf(gathered).contentEquals(first))
+        val recording = RecordingOutputStream()
+        val output = CoalescingOutputStream(recording)
+        val ok = MitmEngine.copyExactBytes(
+            stream, output, payload.size.toLong(), ByteArray(64 * 1024),
+        )
+        assertEquals(false, ok)
+        output.flush() // teardown flush, as in handle()'s finally
+        assertEquals(listOf(48 * 1024), recording.writeSizes)
+        assertTrue(
+            recording.bytes.toByteArray()
+                .contentEquals(payload.copyOf(48 * 1024)),
+        )
     }
 
     @Test
-    fun `gathered read keeps bytes when available itself fails`() {
-        val first = deterministicBytes(37)
-        val stream = object : InputStream() {
-            private var reads = 0
-            override fun read(): Int = throw UnsupportedOperationException()
-            override fun available(): Int =
-                throw java.io.IOException("stream broken")
-            override fun read(b: ByteArray, off: Int, len: Int): Int {
-                reads++
-                check(reads == 1)
-                System.arraycopy(first, 0, b, off, first.size)
-                return first.size
-            }
-        }
-        val buffer = ByteArray(1024)
-        val gathered = MitmEngine.readGathered(stream, buffer, buffer.size)
-        assertEquals(first.size, gathered)
-        assertTrue(buffer.copyOf(gathered).contentEquals(first))
-    }
-
-    @Test
-    fun `gathered read failure before any byte still propagates`() {
-        val stream = object : InputStream() {
-            override fun read(): Int = throw UnsupportedOperationException()
-            override fun read(b: ByteArray, off: Int, len: Int): Int =
-                throw java.io.IOException("connection reset")
-        }
-        var propagated = false
-        try {
-            MitmEngine.readGathered(stream, ByteArray(1024), 1024)
-        } catch (_: java.io.IOException) {
-            propagated = true
-        }
-        assertTrue(propagated)
+    fun `coalescing keeps order across head and large body writes`() {
+        // A small head already buffered, then a body write larger
+        // than the buffer: bytes stay in order and leave in full
+        // 64KB writes plus the flushed remainder.
+        val head = deterministicBytes(500)
+        val body = deterministicBytes(100 * 1024)
+        val recording = RecordingOutputStream()
+        val output = CoalescingOutputStream(recording)
+        output.write(head)
+        output.write(body)
+        output.flush()
+        assertEquals(listOf(65_536, 500 + 100 * 1024 - 65_536), recording.writeSizes)
+        assertTrue(recording.bytes.toByteArray().contentEquals(head + body))
     }
 
     @Test
