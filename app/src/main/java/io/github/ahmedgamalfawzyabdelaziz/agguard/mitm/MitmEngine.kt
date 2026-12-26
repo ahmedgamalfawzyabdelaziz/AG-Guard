@@ -12,6 +12,10 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.UrlRequest
 import io.github.ahmedgamalfawzyabdelaziz.agguard.socks.StreamRelay
 import java.io.BufferedInputStream
 import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.ThreadFactory
+import java.util.concurrent.TimeUnit
 import java.net.Socket
 import java.security.Principal
 import java.security.PrivateKey
@@ -261,7 +265,18 @@ class MitmEngine(
         }
 
         val clientPlainInput = SslEngineInputStream(channel)
-        val clientPlainOutput = SslEngineOutputStream(channel)
+        // Coalesce body writes: TLS streams hand us one ~16KB record
+        // per read and available() cannot be trusted to say more is
+        // already here (it returns 0 on Android's TLS streams), so
+        // gathering on the read side never gathered. Gathering on
+        // the write side needs no waiting for more reads: a full
+        // 64KB goes out as one write, every explicit flush (heads,
+        // chunk ends, body ends, relay chunks) sends immediately,
+        // and a scheduled flush bounds how long a paused sender's
+        // bytes can sit gathered (250ms), so progressive or
+        // interactive delivery is never held for a fuller buffer.
+        val clientPlainOutput =
+            CoalescingOutputStream(SslEngineOutputStream(channel))
         val headResult = try {
             client.soTimeout = HEAD_TIMEOUT_MS
             HttpHeadParser.readHead(clientPlainInput)
@@ -322,6 +337,7 @@ class MitmEngine(
         }
         onAllowed(head != null)
         runCatching { tls.soTimeout = StreamRelay.IDLE_CHECK_MS }
+        val upstreamPlainOutput = CoalescingOutputStream(tls.outputStream)
         try {
             if (head != null && headResult.complete) {
                 // HTTP/1.1: filter EVERY request on this connection
@@ -334,10 +350,16 @@ class MitmEngine(
                     clientInput = clientPlainInput,
                     clientOutput = clientPlainOutput,
                     upstreamInput = BufferedInputStream(tls.inputStream, BUFFER_SIZE),
-                    upstreamOutput = tls.outputStream,
+                    upstreamOutput = upstreamPlainOutput,
                     executor = executor,
-                    closeClientOutput = { closeClient(channel, client) },
-                    closeUpstreamOutput = { runCatching { tls.shutdownOutput() } },
+                    closeClientOutput = {
+                        runCatching { clientPlainOutput.flush() }
+                        closeClient(channel, client)
+                    },
+                    closeUpstreamOutput = {
+                        runCatching { upstreamPlainOutput.flush() }
+                        runCatching { tls.shutdownOutput() }
+                    },
                 )
             } else {
                 // Non-HTTP TLS payload: raw relay, SNI decision already made.
@@ -345,16 +367,28 @@ class MitmEngine(
                     clientInput = clientPlainInput,
                     clientOutput = clientPlainOutput,
                     upstreamInput = BufferedInputStream(tls.inputStream, BUFFER_SIZE),
-                    upstreamOutput = tls.outputStream,
+                    upstreamOutput = upstreamPlainOutput,
                     prefixToUpstream = headResult.raw,
                     executor = executor,
-                    closeClientOutput = { closeClient(channel, client) },
-                    closeUpstreamOutput = { runCatching { tls.shutdownOutput() } },
+                    closeClientOutput = {
+                        runCatching { clientPlainOutput.flush() }
+                        closeClient(channel, client)
+                    },
+                    closeUpstreamOutput = {
+                        runCatching { upstreamPlainOutput.flush() }
+                        runCatching { tls.shutdownOutput() }
+                    },
                 )
             }
         } catch (e: Exception) {
             logFailure("relay", e)
         } finally {
+            // Deliver whatever the coalescing buffers still hold
+            // (e.g. a body cut short by a read failure) before the
+            // close_notify / socket close, so no gathered byte is
+            // silently dropped at teardown.
+            runCatching { clientPlainOutput.flush() }
+            runCatching { upstreamPlainOutput.flush() }
             closeClient(channel, client)
             runCatching { tls.close() }
         }
@@ -607,6 +641,7 @@ class MitmEngine(
                 val ok = if (!injectPermits.tryAcquire()) {
                     onInjectSkipped("permit")
                     clientOutput.write(HtmlInject.stripAltSvc(finalResponse.raw))
+                    clientOutput.flush()
                     forwardResponseBody(current, finalResponse, upstreamInput, clientOutput)
                 } else try {
                     injectResponseBody(
@@ -623,6 +658,7 @@ class MitmEngine(
                 ok
             } else {
                 clientOutput.write(HtmlInject.stripAltSvc(finalResponse.raw))
+                clientOutput.flush()
                 forwardResponseBody(current, finalResponse, upstreamInput, clientOutput)
             }
             clientOutput.flush()
@@ -687,6 +723,7 @@ class MitmEngine(
         if (!chunked && (length == null || length > MAX_INJECT_BYTES)) {
             onInjectSkipped(if (length == null) "noFraming" else "tooLarge")
             output.write(response.raw)
+            output.flush()
             return forwardResponseBody(request, response, input, output)
         }
         val body = java.io.ByteArrayOutputStream()
@@ -857,11 +894,15 @@ class MitmEngine(
                 output.flush()
                 return true
             }
-            if (!copyExact(input, output, size)) return false
+            if (!copyExact(input, output, size, flushAtEnd = false)) return false
             // Chunk-terminating CRLF (reused buffer, forwarded as read).
             val crlf = copyBuffer.get()
             if (!readExact(input, crlf, 2)) return false
             output.write(crlf, 0, 2)
+            // A chunk is a delivery unit (streaming responses pause
+            // between chunks): flush it whole instead of letting the
+            // coalescing buffer hold the terminator for the next one.
+            output.flush()
         }
     }
 
@@ -869,25 +910,9 @@ class MitmEngine(
         input: InputStream,
         output: java.io.OutputStream,
         count: Long,
-    ): Boolean {
-        var remaining = count
-        val buffer = copyBuffer.get()
-        while (remaining > 0) {
-            val read = try {
-                readGathered(
-                    input, buffer,
-                    minOf(buffer.size.toLong(), remaining).toInt(),
-                )
-            } catch (_: Exception) {
-                return false
-            }
-            if (read < 0) return false
-            if (read == 0) continue
-            output.write(buffer, 0, read)
-            remaining -= read
-        }
-        return true
-    }
+        flushAtEnd: Boolean = true,
+    ): Boolean =
+        copyExactBytes(input, output, count, copyBuffer.get(), flushAtEnd)
 
     private fun readExact(
         input: InputStream,
@@ -911,14 +936,18 @@ class MitmEngine(
         val buffer = copyBuffer.get()
         try {
             while (true) {
-                val read = readGathered(input, buffer, buffer.size)
+                val read = input.read(buffer)
                 if (read < 0) break
                 if (read == 0) continue
+                // No flush per read: the coalescing output gathers
+                // bulk into 64KB writes and its scheduled flush
+                // bounds a paused sender's delay to 250ms.
                 output.write(buffer, 0, read)
-                output.flush()
             }
         } catch (_: Exception) {
             // Peer closed; nothing else to do.
+        } finally {
+            runCatching { output.flush() }
         }
     }
 
@@ -1045,46 +1074,46 @@ class MitmEngine(
 
     companion object {
         /**
-         * One gathered read into [buffer]: the first read may block
-         * (that is the stream's own pacing), further reads happen
-         * only while bytes are already available, up to [max]. A
-         * trickling sender is therefore forwarded immediately, never
-         * held waiting to fill the buffer; a fast sender is
-         * coalesced into 64KB writes. Returns bytes read, 0 only if
-         * the stream returned 0, or -1 on EOF before any byte.
-         * Never reads past [max], so Content-Length / chunk
-         * boundaries and keep-alive framing are preserved.
-         *
-         * An exception after some bytes were gathered (available()
-         * promised more, then the read timed out or the stream
-         * broke) returns those bytes instead of throwing them away:
-         * the caller writes them, and its next read surfaces the
-         * failure again if it is real. An exception before any byte
-         * still propagates, so callers keep their failure handling.
+         * Copies exactly [count] bytes (a framed body or one chunk),
+         * reading with the full 64KB [buffer] and writing each read
+         * straight through. Coalescing into large writes is the
+         * output stream's job (see CoalescingOutputStream): the
+         * previous read-side gathering keyed on available(), which
+         * returns 0 on Android's TLS streams, so inspected downloads
+         * went out one ~16KB TLS record per write. No read ever
+         * waits for more than the stream's own pacing; gathered
+         * bytes leave on a full buffer, on the output's scheduled
+         * 250ms flush when the sender pauses, and (unless
+         * [flushAtEnd] is off, for chunk framing that appends its
+         * CRLF first) on the flush at the end. A read failure or
+         * early EOF returns false with
+         * every byte read so far already written (the caller's
+         * teardown flush delivers any still coalesced).
          */
-        internal fun readGathered(
+        internal fun copyExactBytes(
             input: InputStream,
+            output: OutputStream,
+            count: Long,
             buffer: ByteArray,
-            max: Int,
-        ): Int {
-            var filled = 0
-            try {
-                while (filled < max) {
-                    val want = if (filled == 0) {
-                        max
-                    } else {
-                        minOf(max - filled, input.available())
-                    }
-                    if (want <= 0) break
-                    val read = input.read(buffer, filled, want)
-                    if (read < 0) return if (filled == 0) -1 else filled
-                    if (read == 0) break
-                    filled += read
+            flushAtEnd: Boolean = true,
+        ): Boolean {
+            var remaining = count
+            while (remaining > 0) {
+                val read = try {
+                    input.read(
+                        buffer, 0,
+                        minOf(buffer.size.toLong(), remaining).toInt(),
+                    )
+                } catch (_: Exception) {
+                    return false
                 }
-            } catch (e: Exception) {
-                if (filled == 0) throw e
+                if (read < 0) return false
+                if (read == 0) continue
+                output.write(buffer, 0, read)
+                remaining -= read
             }
-            return filled
+            if (flushAtEnd) output.flush()
+            return true
         }
 
         private const val BUFFER_SIZE = 16 * 1024
@@ -1218,5 +1247,137 @@ internal class LeafKeyManager(
 
     private companion object {
         const val ALIAS = "agguard-leaf"
+    }
+}
+
+/**
+ * Write-side gathering for inspected connections: accumulates up to
+ * [capacity] bytes and hands the wrapped stream one large write
+ * instead of one ~16KB TLS record at a time. A full buffer goes
+ * out immediately and flush() always sends whatever is held, so
+ * heads, chunk ends and small interactive messages keep their
+ * exact timing. Bytes gathered from a sender that then pauses
+ * (progressive delivery, a slow generator) would otherwise sit
+ * here until more data arrived or the read timed out, so the
+ * first gathered byte schedules a flush [flushDelayMs] later on
+ * one shared daemon thread: no byte is ever held longer than
+ * that, and an idle connection holds no timer at all. A single
+ * write at least [capacity] long with an empty buffer passes
+ * through with no copy. The buffer is allocated lazily on the
+ * first accumulated write. Each direction of a connection has
+ * exactly one writer; the scheduled flush is the only other
+ * caller, so writes and flushes are synchronized.
+ */
+internal class CoalescingOutputStream(
+    private val out: OutputStream,
+    private val capacity: Int = 64 * 1024,
+    private val flushDelayMs: Long = 250,
+    private val scheduleDelayedFlush: (Runnable) -> () -> Unit = { task ->
+        val future = sharedScheduler.schedule(
+            task, flushDelayMs, TimeUnit.MILLISECONDS,
+        )
+        ({ future.cancel(false) })
+    },
+) : OutputStream() {
+
+    private var buffer: ByteArray? = null
+    private var size = 0
+    private var pendingCancel: (() -> Unit)? = null
+    private var closed = false
+
+    @Synchronized
+    override fun write(b: Int) {
+        val buf = ensureBuffer()
+        buf[size++] = b.toByte()
+        if (size == capacity) flushBuffer() else scheduleFlushLocked()
+    }
+
+    @Synchronized
+    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+        if (length == 0) return
+        if (size == 0 && length >= capacity) {
+            out.write(bytes, offset, length)
+            return
+        }
+        var from = offset
+        var remaining = length
+        while (remaining > 0) {
+            val buf = ensureBuffer()
+            val count = minOf(capacity - size, remaining)
+            System.arraycopy(bytes, from, buf, size, count)
+            size += count
+            from += count
+            remaining -= count
+            if (size == capacity) flushBuffer()
+        }
+        if (size > 0) scheduleFlushLocked()
+    }
+
+    @Synchronized
+    override fun flush() {
+        pendingCancel?.invoke()
+        pendingCancel = null
+        flushBuffer()
+        out.flush()
+    }
+
+    @Synchronized
+    override fun close() {
+        if (closed) return
+        closed = true
+        try {
+            pendingCancel?.invoke()
+            pendingCancel = null
+            flushBuffer()
+            out.flush()
+        } finally {
+            out.close()
+        }
+    }
+
+    private fun scheduleFlushLocked() {
+        if (pendingCancel != null || closed) return
+        pendingCancel = try {
+            scheduleDelayedFlush {
+                synchronized(this) {
+                    pendingCancel = null
+                    if (!closed && size > 0) {
+                        flushBuffer()
+                        runCatching { out.flush() }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Scheduler unavailable: deliver now rather than hold.
+            flushBuffer()
+            null
+        }
+    }
+
+    private fun ensureBuffer(): ByteArray =
+        buffer ?: ByteArray(capacity).also { buffer = it }
+
+    private fun flushBuffer() {
+        if (size == 0) return
+        val count = size
+        // Reset before writing: if the write fails the connection
+        // is broken anyway, and a teardown flush must not resend
+        // bytes that may already have gone out.
+        size = 0
+        out.write(buffer!!, 0, count)
+    }
+
+    private companion object {
+        // One shared daemon thread for every connection's delayed
+        // flush; parked with no wakeups while nothing is gathered.
+        val sharedScheduler: ScheduledThreadPoolExecutor by lazy {
+            ScheduledThreadPoolExecutor(
+                1,
+                ThreadFactory { runnable ->
+                    Thread(runnable, "agguard-coalesce-flush")
+                        .apply { isDaemon = true }
+                },
+            ).apply { removeOnCancelPolicy = true }
+        }
     }
 }

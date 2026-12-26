@@ -30,7 +30,7 @@
     <string name="home_loaded_rules">قواعد الحجب المحمّلة: %1$s نطاق</string>
     <string name="home_last_error">آخر خطأ: %1$s</string>
 
-    <string name="dash_blocked_ratio">نسبة الحجب</string>
+    <string name="dash_blocked_ratio">نسبة المحجوب من المحاولات المعدودة</string>
     <string name="dash_data_saved">بيانات موفّرة تقديريًا</string>
     <string name="dash_data_saved_total">الإجمالي</string>
     <string name="dash_data_saved_session">هذه الجلسة</string>
@@ -38,7 +38,8 @@
     <string name="dash_data_saved_reset">تصفير العدّاد</string>
     <string name="home_secure_pill">آمن ومشفّر</string>
     <string name="home_data_saved">بيانات موفّرة تقديريًا</string>
-    <string name="dash_total_requests">إجمالي الطلبات</string>
+    <string name="dash_total_requests">المحاولات المعدودة (DNS واتصالات)</string>
+    <string name="dash_ratio_note">الطلبات المسموحة جوه HTTPS بتتعد بالاتصال مش طلب طلب، فدي نسبة من المحاولات المعدودة، مش من كل الطلبات.</string>
     <string name="dash_dns_section">استعلامات DNS</string>
     <string name="dash_tcp_section">الاتصالات (TCP / SNI)</string>
     <string name="dash_https_section">فحص HTTPS</string>
@@ -191,7 +192,7 @@
     <string name="home_https_hint">اضغط لإدارة فحص HTTPS والشهادة</string>
     <string name="home_protection_summary">ملخص الحماية</string>
     <string name="dash_subtitle">أرقام الحجب على موبايلك: آخر 7 أيام فوق، وبعدها الإجماليات من أول ما بدأ التسجيل.</string>
-    <string name="dash_ring_description">نسبة الحجب %1$s</string>
+    <string name="dash_ring_description">نسبة المحجوب من المحاولات المعدودة %1$s</string>
     <string name="dash_traffic_section">الحركة حسب النوع</string>
     <string name="log_subtitle">النطاقات التي حُجبت مؤخرًا على هذا الجهاز. اسمح بنطاق فقط إذا تعطّل موقع أو تطبيق تثق به.</string>
     <string name="log_allow_domain_description">السماح لـ %1$s</string>
@@ -280,15 +281,16 @@
     <string name="report_section">تقرير آخر 7 أيام</string>
     <string name="report_note">التقرير بيتحسب على موبايلك بس، والمشاركة من غير أي نطاقات أو أسماء تطبيقات.</string>
     <string name="report_dates">من %1$s إلى %2$s</string>
-    <string name="report_attempts">من أصل %1$s طلب شفناه في آخر 7 أيام (استعلامات DNS وطلبات اتصال)، حجبنا %2$s طلب إعلانات وتتبع.</string>
-    <string name="report_attempts_note">العدد ده محاولات، مش إعلانات شفتها: نفس التطبيق ممكن يحاول كذا مرة، والصفحة الواحدة ممكن تعمل استعلامات DNS واتصالات كتير.</string>
+    <string name="report_attempts">حجبنا %1$s محاولة إعلان وتتبع في الأيام المسجلة.</string>
+    <string name="report_attempts_note">العدد ده محاولات محجوبة، مش إعلانات شفتها: نفس التطبيق ممكن يحاول كذا مرة. والطلبات المسموحة جوه HTTPS مش بتتعد طلب طلب، فالتقرير مش بيعرض نسبة من إجمالي الطلبات.</string>
+    <string name="report_recorded_days">الأيام المسجلة: %1$d من %2$d</string>
     <string name="report_saved_range">وفّرت تقريبًا بين %1$s و%2$s من البيانات.</string>
     <string name="report_saved_note">ده تقدير مش قياس، لأن الطلب المحجوب ما بيتنزّلش أصلًا فحجمه الحقيقي مش معروف.</string>
     <string name="report_empty">لسه مفيش نشاط مسجل في آخر 7 أيام. شغّل الحجب واستخدم موبايلك عادي، والتقرير هيتكوّن هنا.</string>
     <string name="report_no_data">لسه مفيش بيانات يومية. التقرير هيظهر بعد ما الحجب يشتغل ويسجل أول يوم.</string>
-    <string name="report_comparison">الأسبوع اللي قبله حجبنا %1$s، والأسبوع ده %2$s.</string>
-    <string name="report_comparison_percent">الأسبوع اللي قبله حجبنا %1$s، والأسبوع ده %2$s (%3$s).</string>
-    <string name="report_comparison_wait">المقارنة بالأسبوع اللي قبله هتظهر بعد 14 يوم تسجيل، و5 أيام نشاط على الأقل في كل أسبوع.</string>
+    <string name="report_comparison">في الـ6 أيام الكاملة اللي قبلهم حجبنا %1$s، وفي آخر 6 أيام كاملة %2$s.</string>
+    <string name="report_comparison_percent">في الـ6 أيام الكاملة اللي قبلهم حجبنا %1$s، وفي آخر 6 أيام كاملة %2$s (%3$s).</string>
+    <string name="report_comparison_wait">المقارنة بالأيام اللي قبلها هتظهر بعد 14 يوم تسجيل، و5 أيام نشاط على الأقل في كل 6 أيام.</string>
     <string name="report_day_row">محجوب %1$s · موفّر ≈ %2$s</string>
     <string name="report_day_description">%1$s: محجوب %2$s</string>
     <string name="report_share">مشاركة التقرير</string>

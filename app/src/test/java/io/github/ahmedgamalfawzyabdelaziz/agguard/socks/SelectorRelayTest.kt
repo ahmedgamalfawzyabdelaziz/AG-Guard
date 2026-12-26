@@ -68,6 +68,7 @@ class SelectorRelayTest {
         idleTimeoutMs: Long = 300_000,
         upstreamPort: Int = echoPort(),
         onClose: () -> Unit = {},
+        target: SelectorRelay = relay,
     ): Socket {
         val pair = ServerSocketChannel.open()
         pair.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
@@ -77,7 +78,7 @@ class SelectorRelayTest {
         pair.close()
         val upstream = SocketChannel.open()
         upstream.socket().connect(InetSocketAddress("127.0.0.1", upstreamPort), 5_000)
-        relay.register(accepted, upstream, ByteArray(0), idleTimeoutMs, onClose)
+        target.register(accepted, upstream, ByteArray(0), idleTimeoutMs, onClose)
         return client
     }
 
@@ -223,5 +224,120 @@ class SelectorRelayTest {
         val client = relayedClient(idleTimeoutMs = 1_000, onClose = { closed.countDown() })
         assertTrue(closed.await(10, TimeUnit.SECONDS))
         client.close()
+    }
+
+    @Test
+    fun backoffPoliciesAreBounded() {
+        // Select failures: 100ms doubling to a 1s cap.
+        assertEquals(100L, SelectorRelay.selectBackoffMs(1, 100))
+        assertEquals(200L, SelectorRelay.selectBackoffMs(2, 100))
+        assertEquals(400L, SelectorRelay.selectBackoffMs(3, 100))
+        assertEquals(800L, SelectorRelay.selectBackoffMs(4, 100))
+        assertEquals(1_000L, SelectorRelay.selectBackoffMs(5, 100))
+        assertEquals(1_000L, SelectorRelay.selectBackoffMs(10, 100))
+        // Selector restarts: 1s doubling to a 30s cap, so a
+        // permanently broken selector never hot-loops.
+        assertEquals(1_000L, SelectorRelay.restartBackoffMs(0, 1_000))
+        assertEquals(2_000L, SelectorRelay.restartBackoffMs(1, 1_000))
+        assertEquals(16_000L, SelectorRelay.restartBackoffMs(4, 1_000))
+        assertEquals(30_000L, SelectorRelay.restartBackoffMs(5, 1_000))
+        assertEquals(30_000L, SelectorRelay.restartBackoffMs(20, 1_000))
+    }
+
+    @Test
+    fun selectorFailureStreakRecoversAndKeepsLiveConnections() {
+        // Ten consecutive select failures used to stop the relay
+        // for good. Now the selector restarts, live connections
+        // are re-registered on it, and traffic continues on the
+        // same sockets without toggling filtering.
+        val logs = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val failSelect = java.util.concurrent.atomic.AtomicBoolean(false)
+        val recovering = SelectorRelay(
+            log = { logs.add(it) },
+            selectAction = { sel, timeout ->
+                if (failSelect.get()) {
+                    throw java.io.IOException("injected select failure")
+                }
+                sel.select(timeout)
+            },
+            selectBackoffBaseMs = 1,
+        )
+        recovering.start()
+        try {
+            val client = relayedClient(target = recovering)
+            echoRoundTrip(client, "before")
+            failSelect.set(true)
+            // Wake the blocked select so the failure streak starts;
+            // this second connection must also survive recovery.
+            val second = relayedClient(target = recovering)
+            val deadline = System.currentTimeMillis() + 10_000
+            while (logs.none { it.contains("restarting selector") } &&
+                System.currentTimeMillis() < deadline
+            ) {
+                Thread.sleep(10)
+            }
+            assertTrue(logs.any { it.contains("restarting selector") })
+            failSelect.set(false)
+            // Recovery is only declared after a second successful
+            // select (the first is the restart's own wakeup), so
+            // real traffic has to flow before the log line appears.
+            echoRoundTrip(client, "after")
+            while (logs.none { it.contains("recovered") } &&
+                System.currentTimeMillis() < deadline
+            ) {
+                Thread.sleep(10)
+            }
+            assertTrue(
+                "recovery log missing: $logs",
+                logs.any { it.contains("recovered") },
+            )
+            echoRoundTrip(second, "second")
+            client.close()
+            second.close()
+        } finally {
+            recovering.stop()
+        }
+    }
+
+    @Test
+    fun manualStopDuringSelectorFailureNeverRevives() {
+        // A manual stop in the middle of the failure/recovery path
+        // ends the relay for good: connections close, later
+        // registrations are refused, and no recovery follows.
+        val logs = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val failing = SelectorRelay(
+            log = { logs.add(it) },
+            selectAction = { _, _ ->
+                throw java.io.IOException("injected select failure")
+            },
+            selectBackoffBaseMs = 1,
+        )
+        failing.start()
+        val closed = CountDownLatch(1)
+        val client = relayedClient(
+            onClose = { closed.countDown() },
+            target = failing,
+        )
+        val deadline = System.currentTimeMillis() + 10_000
+        while (logs.none { it.contains("restarting selector") } &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Thread.sleep(10)
+        }
+        assertTrue(logs.any { it.contains("restarting selector") })
+        failing.stop()
+        assertTrue(closed.await(10, TimeUnit.SECONDS))
+        client.close()
+        // Registration after the manual stop is closed at once,
+        // not queued for a revival that must never come.
+        val refused = CountDownLatch(1)
+        val late = relayedClient(
+            onClose = { refused.countDown() },
+            target = failing,
+        )
+        assertTrue(refused.await(10, TimeUnit.SECONDS))
+        late.close()
+        Thread.sleep(300)
+        assertTrue(logs.none { it.contains("recovered") })
     }
 }

@@ -58,8 +58,12 @@ class FeaturesTest {
         startDay: Long,
         blockedPerDay: List<Long>,
         allowedPerDay: Long = 10,
+        recordedFromIndex: Int = 0,
     ): List<FilterStats.DayStat> = blockedPerDay.mapIndexed { index, blocked ->
-        FilterStats.DayStat(startDay + index, blocked, allowedPerDay, blocked * 100)
+        FilterStats.DayStat(
+            startDay + index, blocked, allowedPerDay, blocked * 100,
+            recorded = index >= recordedFromIndex,
+        )
     }
 
     private fun reportStats(
@@ -75,16 +79,17 @@ class FeaturesTest {
 
     @Test
     fun weeklyComparisonGatesAndPercent() {
-        // 14 recorded days (87..100), 7 active days each week,
-        // previous blocked 70 -> current 105 = +50%.
+        // 14 recorded days (87..100). Comparison is the last 6
+        // complete days vs the 6 before them (today's partial day
+        // excluded): previous 60 -> current 90 = +50%.
         val stats = reportStats(
             previous = week(87, List(7) { 10L }),
             current = week(94, List(7) { 15L }),
             dailySinceDay = 87,
         )
         val comparison = weeklyComparison(stats)!!
-        assertEquals(105L, comparison.currentBlocked)
-        assertEquals(70L, comparison.previousBlocked)
+        assertEquals(90L, comparison.currentBlocked)
+        assertEquals(60L, comparison.previousBlocked)
         assertEquals(50, comparison.percentChange)
 
         // Only 13 recorded days: no comparison yet.
@@ -107,15 +112,15 @@ class FeaturesTest {
 
     @Test
     fun weeklyComparisonCountsOnlyBelowBaseOfTwenty() {
-        // Previous week blocked 14 (< 20): counts, no percentage.
+        // Previous 6 complete days blocked 12 (< 20): counts, no percentage.
         val stats = reportStats(
             previous = week(87, List(7) { 2L }),
             current = week(94, List(7) { 6L }),
             dailySinceDay = 87,
         )
         val comparison = weeklyComparison(stats)!!
-        assertEquals(42L, comparison.currentBlocked)
-        assertEquals(14L, comparison.previousBlocked)
+        assertEquals(36L, comparison.currentBlocked)
+        assertEquals(12L, comparison.previousBlocked)
         assertNull(comparison.percentChange)
     }
 
@@ -129,8 +134,9 @@ class FeaturesTest {
         val model = weeklyReportModel(stats)
         assertEquals(105L, model.blocked)
         assertEquals(70L, model.allowed)
-        assertEquals(175L, model.attempts)
         assertTrue(model.hasActivity)
+        // Full recorded week: 7 of 7 days.
+        assertEquals(7, model.recordedDays)
         // Saved range brackets the point estimate.
         assertTrue(model.savedRangeLow <= model.savedBytes)
         assertTrue(model.savedRangeHigh >= model.savedBytes)
@@ -138,17 +144,58 @@ class FeaturesTest {
         val share = weeklyShareText(
             title = "Last 7 days report",
             dates = "1 Jan 2026 to 7 Jan 2026",
-            attempts = "Of 175 requests, blocked 105",
+            recorded = "Recorded days: 7 of 7",
+            attempts = "We blocked 105 ad and tracking attempts",
             saved = "Saved roughly between 5 KB and 20 KB",
             comparison = "Last week 70; this week 105 (+50%)",
         )
         assertTrue(share.contains("1 Jan 2026 to 7 Jan 2026"))
+        assertTrue(share.contains("Recorded days: 7 of 7"))
         assertTrue(share.contains("between 5 KB and 20 KB"))
         assertFalse(share.contains("secret.example"))
         // No comparison line when gated out.
         val withoutComparison = weeklyShareText(
-            "t", "d", "a", "s", comparison = null,
+            "t", "d", "r", "a", "s", comparison = null,
         )
-        assertEquals(4, withoutComparison.lines().size)
+        assertEquals(5, withoutComparison.lines().size)
     }
+
+    @Test
+    fun recordedDaysCountsOnlyDaysWithActualBuckets() {
+        // Window 94..100, buckets only for 99..100 (partial first
+        // week): 2 of 7 recorded, and the model totals cover
+        // exactly those recorded days, not the unrecorded zeros
+        // (here carrying values that must not leak into the sum).
+        val partial = reportStats(
+            previous = week(87, List(7) { 0L }, allowedPerDay = 0),
+            current = week(
+                94, List(7) { 15L }, recordedFromIndex = 5,
+            ),
+            dailySinceDay = 99,
+        )
+        assertEquals(2, recordedDaysInWindow(partial))
+        val model = weeklyReportModel(partial)
+        assertEquals(2, model.recordedDays)
+        assertEquals(30L, model.blocked)
+        assertEquals(20L, model.allowed)
+        // Every day recorded: full 7 of 7, full totals.
+        val full = partial.copy(
+            weekly = week(94, List(7) { 15L }),
+        )
+        assertEquals(7, recordedDaysInWindow(full))
+        assertEquals(105L, weeklyReportModel(full).blocked)
+        // Gap days (filtering off) are not recorded days either:
+        // only today has a bucket.
+        val gap = partial.copy(
+            weekly = week(94, List(7) { 15L }, recordedFromIndex = 6),
+        )
+        assertEquals(1, recordedDaysInWindow(gap))
+        assertEquals(15L, weeklyReportModel(gap).blocked)
+        // No window at all: zero, not an invented week.
+        assertEquals(
+            0,
+            recordedDaysInWindow(FilterStats.Snapshot()),
+        )
+    }
+
 }

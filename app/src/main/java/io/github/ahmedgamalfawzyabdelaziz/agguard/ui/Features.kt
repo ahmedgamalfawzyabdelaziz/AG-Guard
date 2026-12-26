@@ -389,13 +389,18 @@ fun weeklyComparison(stats: FilterStats.Snapshot): WeeklyComparison? {
     if (stats.dailySinceDay < 0 || today - stats.dailySinceDay + 1 < 14) {
         return null
     }
+    // Six complete days against the six before them: including
+    // today's partial day against a full previous week biases
+    // the change down by roughly a seventh every morning.
+    val currentDays = stats.weekly.dropLast(1)
+    val previousDays = stats.previousWeekly.dropLast(1)
     fun activeDays(days: List<FilterStats.DayStat>) =
         days.count { it.blocked + it.allowed > 0 }
-    if (activeDays(stats.weekly) < 5 || activeDays(stats.previousWeekly) < 5) {
+    if (activeDays(currentDays) < 5 || activeDays(previousDays) < 5) {
         return null
     }
-    val current = stats.weekly.sumOf { it.blocked }
-    val previous = stats.previousWeekly.sumOf { it.blocked }
+    val current = currentDays.sumOf { it.blocked }
+    val previous = previousDays.sumOf { it.blocked }
     val percent = if (previous >= 20) {
         ((current - previous).toDouble() / previous * 100).roundToInt()
     } else {
@@ -412,21 +417,39 @@ data class WeeklyReportModel(
     val savedRangeLow: Long,
     val savedRangeHigh: Long,
     val comparison: WeeklyComparison?,
+    /** Days of the 7-day window recording actually covers (0..7). */
+    val recordedDays: Int,
 ) {
-    val attempts: Long get() = blocked + allowed
-    val hasActivity: Boolean get() = attempts > 0
+    val hasActivity: Boolean get() = blocked + allowed > 0
 }
 
+/**
+ * How many days of the weekly window are really recorded: days
+ * with an actual persisted bucket, plus today. The window always
+ * spans 7 calendar days, but days before recording started (or
+ * with filtering off all day) are zeros because nothing was
+ * counted, not because nothing happened -- presenting them as
+ * recorded days overstates the coverage.
+ */
+fun recordedDaysInWindow(stats: FilterStats.Snapshot): Int =
+    stats.weekly.count { it.recorded }
+
 fun weeklyReportModel(stats: FilterStats.Snapshot): WeeklyReportModel {
-    val saved = stats.weekly.sumOf { it.savedBytes }
+    // Totals cover exactly the recorded days the card shows, so
+    // the numbers and the day rows can never disagree (a clock
+    // step can otherwise leave recorded buckets outside the
+    // displayed tail while their counts stayed in the sum).
+    val recorded = stats.weekly.filter { it.recorded }
+    val saved = recorded.sumOf { it.savedBytes }
     val (low, high) = DataSaved.rangeFor(saved)
     return WeeklyReportModel(
-        blocked = stats.weekly.sumOf { it.blocked },
-        allowed = stats.weekly.sumOf { it.allowed },
+        blocked = recorded.sumOf { it.blocked },
+        allowed = recorded.sumOf { it.allowed },
         savedBytes = saved,
         savedRangeLow = low,
         savedRangeHigh = high,
         comparison = weeklyComparison(stats),
+        recordedDays = recorded.size,
     )
 }
 
@@ -438,10 +461,11 @@ fun weeklyReportModel(stats: FilterStats.Snapshot): WeeklyReportModel {
 fun weeklyShareText(
     title: String,
     dates: String,
+    recorded: String,
     attempts: String,
     saved: String,
     comparison: String?,
-): String = listOfNotNull(title, dates, attempts, saved, comparison)
+): String = listOfNotNull(title, dates, recorded, attempts, saved, comparison)
     .joinToString("\n")
 
 /** "12 Jan 2026" with Western digits and a localized month name. */
@@ -456,7 +480,10 @@ fun WeeklyReportCard(stats: FilterStats.Snapshot) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val model = weeklyReportModel(stats)
-    val days = stats.weekly
+    // Only recorded days are shown as days; unrecorded window
+    // days (partial first week, filtering off) are not presented
+    // as real recorded days.
+    val days = stats.weekly.filter { it.recorded }
     val title = stringResource(R.string.report_section)
     val datesLine = if (days.isNotEmpty()) {
         stringResource(
@@ -467,10 +494,18 @@ fun WeeklyReportCard(stats: FilterStats.Snapshot) {
     } else {
         null
     }
+    // Blocked attempts only, with no "out of N requests" total:
+    // allowed requests inside inspected HTTPS are not counted one
+    // by one (only their connection is), so any denominator would
+    // mix units and overstate the blocked share.
     val attemptsLine = stringResource(
         R.string.report_attempts,
-        formatCount(model.attempts),
         formatCount(model.blocked),
+    )
+    val recordedLine = stringResource(
+        R.string.report_recorded_days,
+        model.recordedDays,
+        stats.weekly.size,
     )
     val savedLine = stringResource(
         R.string.report_saved_range,
@@ -499,6 +534,13 @@ fun WeeklyReportCard(stats: FilterStats.Snapshot) {
         )
     }
     SectionCard(title = title, subtitle = datesLine) {
+        if (days.isNotEmpty()) {
+            Text(
+                text = recordedLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (days.isEmpty()) {
             Text(
                 text = stringResource(R.string.report_no_data),
@@ -571,6 +613,7 @@ fun WeeklyReportCard(stats: FilterStats.Snapshot) {
             val shareText = weeklyShareText(
                 title = title,
                 dates = datesLine,
+                recorded = recordedLine,
                 attempts = attemptsLine,
                 saved = savedLine,
                 comparison = comparisonLine,

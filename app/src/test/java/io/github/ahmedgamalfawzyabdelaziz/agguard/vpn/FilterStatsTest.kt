@@ -41,6 +41,60 @@ class FilterStatsTest {
     }
 
     @Test
+    fun clockJumpsNeverDeleteTheRecordedFortnight() {
+        // Recorded days 87..100 (this week + the week before).
+        val keys = (87L..100L).flatMap { day ->
+            listOf("day_${day}_blocked", "day_${day}_allowed", "day_${day}_saved")
+        }.toSet() + setOf("daily_since_day", "blocked_tcp")
+        val newest = 100L
+
+        // Big forward jump: today leaps to 200. Anchoring pruning
+        // to the raw today would delete every recorded day; the
+        // anchor stays at the newest recorded day and nothing in
+        // the fortnight is pruned.
+        val forwardAnchor = FilterStats.pruneAnchorDay(200L, newest)
+        assertEquals(100L, forwardAnchor)
+        assertEquals(emptyList<String>(), FilterStats.prunedDayKeys(keys, forwardAnchor))
+
+        // Backward jump: today falls to 50, before every recorded
+        // day. Pruning anchors to that earlier today and still
+        // cannot touch the recorded days ahead of it.
+        val backwardAnchor = FilterStats.pruneAnchorDay(50L, newest)
+        assertEquals(50L, backwardAnchor)
+        assertEquals(emptyList<String>(), FilterStats.prunedDayKeys(keys, backwardAnchor))
+
+        // Natural passage still cleans up: the next real day
+        // (101, one past the newest bucket) anchors to today and
+        // prunes day 87, now outside the 14-day retention.
+        val naturalAnchor = FilterStats.pruneAnchorDay(101L, newest)
+        assertEquals(101L, naturalAnchor)
+        assertEquals(
+            setOf("day_87_blocked", "day_87_allowed", "day_87_saved"),
+            FilterStats.prunedDayKeys(keys, naturalAnchor).toSet(),
+        )
+        // Same-day reopen (today's bucket already recorded) also
+        // anchors to today and prunes nothing inside the window.
+        assertEquals(100L, FilterStats.pruneAnchorDay(100L, newest))
+        assertEquals(
+            emptyList<String>(),
+            FilterStats.prunedDayKeys(keys, FilterStats.pruneAnchorDay(100L, newest)),
+        )
+        // After a genuine long absence, cleanup resumes once a
+        // consecutive day is recorded: absence ends day 130 (no
+        // pruning that day), day 131 anchors to today and the
+        // pre-absence fortnight is pruned for real.
+        assertEquals(100L, FilterStats.pruneAnchorDay(130L, newest))
+        val resumedAnchor = FilterStats.pruneAnchorDay(131L, 130L)
+        assertEquals(131L, resumedAnchor)
+        assertEquals(
+            42,
+            FilterStats.prunedDayKeys(keys, resumedAnchor).size,
+        )
+        // No recorded buckets yet: anchor is simply today.
+        assertEquals(200L, FilterStats.pruneAnchorDay(200L, null))
+    }
+
+    @Test
     fun dailySinceDayMigratesFromOldestKey() {
         val keys = setOf("day_95_blocked", "day_90_saved", "blocked_tcp")
         // No persisted value: oldest daily bucket wins.

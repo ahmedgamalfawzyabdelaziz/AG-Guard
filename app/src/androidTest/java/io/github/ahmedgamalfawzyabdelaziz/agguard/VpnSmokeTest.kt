@@ -275,8 +275,8 @@ class VpnSmokeTest {
             waitForText("تقرير آخر 7 أيام", 10_000) != null,
         )
         assertTrue(
-            "Dashboard should show the blocked ratio",
-            scrollUntilText("نسبة الحجب", 20_000) != null,
+            "Dashboard should show the blocked share of counted attempts",
+            scrollUntilText("نسبة المحجوب من المحاولات المعدودة", 20_000) != null,
         )
         capture("02-dashboard")
 
@@ -395,7 +395,7 @@ class VpnSmokeTest {
         Thread.sleep(1_500)
         context.startActivity(launch)
         clickText("لوحة المعلومات", 10_000)
-        waitForText("نسبة الحجب", 10_000)
+        waitForText("نسبة المحجوب من المحاولات المعدودة", 10_000)
         capture("04-dashboard-large-font")
         runCatching {
             device.executeShellCommand("settings put system font_scale 1.0")

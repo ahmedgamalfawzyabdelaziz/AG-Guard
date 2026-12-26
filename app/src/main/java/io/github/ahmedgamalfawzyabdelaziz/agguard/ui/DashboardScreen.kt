@@ -13,8 +13,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -27,17 +31,35 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.DataSaved
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.delay
 
 @Composable
 fun DashboardScreen(
     stats: FilterStats.Snapshot,
     loadedRules: Int,
 ) {
-    // Date check on open: after midnight with no traffic since,
-    // the weekly window must not keep labelling yesterday as
-    // today (it otherwise refreshes only on traffic-driven
-    // persists). AppRoot also re-checks on resume while open.
-    LaunchedEffect(Unit) { FilterStats.refreshDailyWindow() }
+    // Keep the weekly window honest while the dashboard is on
+    // screen: today's counts otherwise only move on the 60s
+    // traffic-driven persist, and after midnight yesterday would
+    // stay labelled today. Refreshing every 5s republishes
+    // today's live atomics and settles any day rollover, but
+    // only while the app is actually started: composition alone
+    // survives Home/screen-off (the VPN process is foreground),
+    // so the loop is bound to the lifecycle, never background
+    // polling. AppRoot also re-checks on tab entry and resume.
+    val lifecycle = (LocalContext.current as? ComponentActivity)?.lifecycle
+    LaunchedEffect(lifecycle) {
+        if (lifecycle == null) {
+            FilterStats.refreshDailyWindow()
+        } else {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    FilterStats.refreshDailyWindow()
+                    delay(5_000)
+                }
+            }
+        }
+    }
     val total = stats.totalBlocked + stats.totalAllowed
     val blockedFraction = if (total > 0) {
         stats.totalBlocked.toFloat() / total.toFloat()
@@ -108,6 +130,11 @@ fun DashboardScreen(
                     )
                 }
             }
+            Text(
+                text = stringResource(R.string.dash_ratio_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
         SectionCard(title = stringResource(R.string.dash_data_saved)) {

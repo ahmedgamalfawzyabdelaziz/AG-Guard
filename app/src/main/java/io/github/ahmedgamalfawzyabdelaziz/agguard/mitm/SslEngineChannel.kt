@@ -142,7 +142,7 @@ class SslEngineChannel(
     /**
      * Encrypts and writes application data, flushing to the network.
      *
-     * Large writes (downloads) grow [netOut] lazily to ~64KB once and
+     * Large writes (downloads) grow [netOut] lazily to 80KB once and
      * accumulate several TLS records before one flush, instead of a
      * socket write + flush per ~16KB record. Small writes keep the
      * packet-sized buffer and behave exactly as before. The flush at
@@ -517,10 +517,13 @@ class SslEngineChannel(
         // stuck engine falls back to reading the network instead of spinning.
         const val MAX_UNWRAP_AGAIN = 16
 
-        // Writes above one TLS record grow netOut to hold ~4 records
+        // Writes above one TLS record grow netOut to hold 4 records
         // per flush; at or below it the packet-sized buffer is kept.
+        // 80KB, not 64KB: four 16KB records of ciphertext plus their
+        // per-record overhead exceed 64KB, which forced a second
+        // socket write for the last record of every gathered write.
         const val LARGE_WRITE_BYTES = 16 * 1024
-        const val LARGE_NET_OUT_BYTES = 64 * 1024
+        const val LARGE_NET_OUT_BYTES = 80 * 1024
     }
 }
 
