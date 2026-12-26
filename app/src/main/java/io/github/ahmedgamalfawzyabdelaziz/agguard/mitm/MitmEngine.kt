@@ -858,10 +858,10 @@ class MitmEngine(
                 return true
             }
             if (!copyExact(input, output, size)) return false
-            // Chunk-terminating CRLF.
-            val crlf = ByteArray(2)
-            if (!readExact(input, crlf)) return false
-            output.write(crlf)
+            // Chunk-terminating CRLF (reused buffer, forwarded as read).
+            val crlf = copyBuffer.get()
+            if (!readExact(input, crlf, 2)) return false
+            output.write(crlf, 0, 2)
         }
     }
 
@@ -871,25 +871,33 @@ class MitmEngine(
         count: Long,
     ): Boolean {
         var remaining = count
-        val buffer = ByteArray(BUFFER_SIZE)
+        val buffer = copyBuffer.get()
         while (remaining > 0) {
             val read = try {
-                input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                readGathered(
+                    input, buffer,
+                    minOf(buffer.size.toLong(), remaining).toInt(),
+                )
             } catch (_: Exception) {
                 return false
             }
             if (read < 0) return false
+            if (read == 0) continue
             output.write(buffer, 0, read)
             remaining -= read
         }
         return true
     }
 
-    private fun readExact(input: InputStream, target: ByteArray): Boolean {
+    private fun readExact(
+        input: InputStream,
+        target: ByteArray,
+        length: Int = target.size,
+    ): Boolean {
         var offset = 0
-        while (offset < target.size) {
+        while (offset < length) {
             val read = try {
-                input.read(target, offset, target.size - offset)
+                input.read(target, offset, length - offset)
             } catch (_: Exception) {
                 return false
             }
@@ -900,11 +908,12 @@ class MitmEngine(
     }
 
     private fun copyToEof(input: InputStream, output: java.io.OutputStream) {
-        val buffer = ByteArray(BUFFER_SIZE)
+        val buffer = copyBuffer.get()
         try {
             while (true) {
-                val read = input.read(buffer)
+                val read = readGathered(input, buffer, buffer.size)
                 if (read < 0) break
+                if (read == 0) continue
                 output.write(buffer, 0, read)
                 output.flush()
             }
@@ -1035,7 +1044,57 @@ class MitmEngine(
     }
 
     companion object {
+        /**
+         * One gathered read into [buffer]: the first read may block
+         * (that is the stream's own pacing), further reads happen
+         * only while bytes are already available, up to [max]. A
+         * trickling sender is therefore forwarded immediately, never
+         * held waiting to fill the buffer; a fast sender is
+         * coalesced into 64KB writes. Returns bytes read, 0 only if
+         * the stream returned 0, or -1 on EOF before any byte.
+         * Never reads past [max], so Content-Length / chunk
+         * boundaries and keep-alive framing are preserved.
+         *
+         * An exception after some bytes were gathered (available()
+         * promised more, then the read timed out or the stream
+         * broke) returns those bytes instead of throwing them away:
+         * the caller writes them, and its next read surfaces the
+         * failure again if it is real. An exception before any byte
+         * still propagates, so callers keep their failure handling.
+         */
+        internal fun readGathered(
+            input: InputStream,
+            buffer: ByteArray,
+            max: Int,
+        ): Int {
+            var filled = 0
+            try {
+                while (filled < max) {
+                    val want = if (filled == 0) {
+                        max
+                    } else {
+                        minOf(max - filled, input.available())
+                    }
+                    if (want <= 0) break
+                    val read = input.read(buffer, filled, want)
+                    if (read < 0) return if (filled == 0) -1 else filled
+                    if (read == 0) break
+                    filled += read
+                }
+            } catch (e: Exception) {
+                if (filled == 0) throw e
+            }
+            return filled
+        }
+
         private const val BUFFER_SIZE = 16 * 1024
+        private const val COPY_BUFFER_SIZE = 64 * 1024
+
+        // One reused 64KB copy buffer per relay thread: body copying
+        // allocates nothing per chunk. Copy calls on a thread are
+        // strictly sequential (never nested), so sharing is safe.
+        private val copyBuffer: ThreadLocal<ByteArray> =
+            ThreadLocal.withInitial { ByteArray(COPY_BUFFER_SIZE) }
         private const val MAX_BEACON_BYTES = 64L * 1024
         private const val MAX_DECODED_INJECT_BYTES = 2 * 1024 * 1024
         private const val HANDSHAKE_TIMEOUT_MS = 10_000

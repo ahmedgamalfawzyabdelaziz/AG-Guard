@@ -38,13 +38,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -290,12 +291,16 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
     // Idle drain rule: the infinite transition exists only while
     // protection is on and this screen is composed (foreground).
     // Stopped or backgrounded = zero animation work.
-    var rotation = 0f
-    var pulse = 0.7f
+    // Animation states are read only inside the Canvas draw lambda
+    // (and the press graphicsLayer below), never in composition:
+    // each frame then redraws the ring without recomposing the
+    // whole hero. Same values, same visuals.
+    var rotationState: State<Float>? = null
+    var pulseState: State<Float>? = null
     val reducedMotion = rememberReducedMotion()
     if (running && !reducedMotion) {
         val transition = rememberInfiniteTransition(label = "shield-ring")
-        val r by transition.animateFloat(
+        rotationState = transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -304,7 +309,7 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
             ),
             label = "ring-rotation",
         )
-        val p by transition.animateFloat(
+        pulseState = transition.animateFloat(
             initialValue = 0.55f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -313,16 +318,14 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
             ),
             label = "ring-pulse",
         )
-        rotation = r
-        pulse = p
     }
     // State transition: ring sweep + accent color animate on toggle.
-    val sweep by animateFloatAsState(
+    val sweepState = animateFloatAsState(
         targetValue = if (running) 300f else 0f,
         animationSpec = tween(durationMillis = motionMillis(700)),
         label = "ring-sweep",
     )
-    val accent by animateColorAsState(
+    val accentState = animateColorAsState(
         targetValue = if (running) primary else dim,
         animationSpec = tween(durationMillis = motionMillis(500)),
         label = "ring-accent",
@@ -330,7 +333,7 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
     // Press feedback: scale down + ripple + haptic tick.
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
+    val pressScaleState = animateFloatAsState(
         targetValue = if (pressed) 0.94f else 1f,
         animationSpec = tween(durationMillis = motionMillis(120)),
         label = "press-scale",
@@ -339,7 +342,11 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
     Box(
         modifier = Modifier
             .size(292.dp)
-            .scale(pressScale)
+            .graphicsLayer {
+                val scale = pressScaleState.value
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
             .clickable(
                 interactionSource = interaction,
@@ -355,6 +362,10 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val rotation = if (running) rotationState?.value ?: 0f else 0f
+            val pulse = pulseState?.value ?: 0.7f
+            val sweep = sweepState.value
+            val accent = accentState.value
             val center = Offset(size.width / 2f, size.height / 2f)
             val outerR = size.minDimension / 2f - 6.dp.toPx()
             // Soft glow disc behind the ring.

@@ -8,10 +8,16 @@ AG-Guard مصمم ليعمل كله على هاتفك:
   سجل تصفح أو نطاقات زرته أو محتوى صفحات.
 - الفلترة تتم محليًا عبر VPN على الجهاز نفسه؛ لا يوجد خادم وسيط تمر
   عبره حركة الشبكة، ولا يتغير عنوانك على الإنترنت.
-- العدّادات وسجل النطاقات المحجوبة تُحفظ **في الذاكرة فقط** وتختفي
-  بإيقاف الحجب أو إغلاق التطبيق. لا تُكتب أي روابط أو سجل تصفح على القرص.
-  الاستثناء الوحيد: بصمات SHA-256 (بدون أسماء) لمضيفات رفضت شهادة الفحص،
-  تُحفظ محليًا حتى 7 أيام حتى لا يتكرر فشل المصافحة بعد كل إعادة تشغيل.
+- سجل النطاقات المحجوبة الأخير يُحفظ **في الذاكرة فقط** ويختفي
+  بإيقاف الحجب أو إغلاق التطبيق. أما العدّادات الإجمالية التراكمية
+  (محجوب/مسموح/توفير تقديري، من غير أي نطاقات) فتُحفظ محليًا على
+  الجهاز وتفضل موجودة لحد ما تمسح بيانات التطبيق (وتقدير التوفير
+  تقدر تصفّره من لوحة الأرقام). وبشكل منفصل، مجاميع كل يوم لوحدها
+  تُحفظ محليًا حتى 14 يومًا بس عشان تقرير آخر 7 أيام ومقارنته
+  بالأسبوع اللي قبله، وبعدها تُحذف الأيام الأقدم. لا تُكتب أي روابط أو سجل
+  تصفح على القرص. وبصمات SHA-256 (بدون أسماء) لمضيفات رفضت شهادة
+  الفحص تُحفظ محليًا حتى 7 أيام حتى لا يتكرر فشل المصافحة بعد كل
+  إعادة تشغيل.
 - استعلامات DNS المسموحة تذهب لمحلّل شبكتك أولًا؛ ولا تُرسل لمحلّلات
   عامة (1.1.1.1 / 8.8.8.8) إلا إذا لم توفّر الشبكة محلّلًا أو فشلت كلها.
   الأسماء المحلية/الخاصة (جهاز على شبكتك، ‎.local/.lan/.home.arpa‎
@@ -29,7 +35,9 @@ AG-Guard مصمم ليعمل كله على هاتفك:
   التشفير للفحص يتم محليًا ولا يُسجَّل أي URL أو محتوى.
 - تقرير التشخيص القابل للمشاركة من شاشة السجل يحتوي إصدار التطبيق
   وأندرويد والعدّادات فقط — بدون طراز جهاز أو نطاقات أو روابط أو سجل تصفح —
-  ولا يُرسل إلا إذا شاركته بنفسك.
+  ولا يُرسل إلا إذا شاركته بنفسك. وتقرير آخر 7 أيام القابل للمشاركة
+  من لوحة الأرقام يحتوي مجاميع وتواريخ ونطاق التوفير التقديري فقط،
+  من غير نطاقات أو أسماء تطبيقات.
 - خادم SOCKS الداخلي يرتبط بـ `127.0.0.1` فقط، بمنفذ عشوائي وكلمة سر
   عشوائية لكل جلسة، فلا تستطيع تطبيقات أخرى على الجهاز استخدامه.
 - `allowBackup=false`: لا تُنسخ بيانات التطبيق احتياطيًا.
@@ -47,11 +55,18 @@ AG-Guard is designed to run entirely on your phone:
   visited domains, or page content is collected or sent anywhere.
 - Filtering happens locally through an on-device VPN; there is no relay
   server your traffic passes through, and your internet address does not change.
-- Counters and the blocked-domain log live **in memory only** and vanish
-  when blocking stops or the app closes. No URLs or browsing history are
-  ever written to disk. The one exception: SHA-256 hashes (no names) of
-  hosts that rejected the inspection certificate, kept locally up to
-  7 days so the handshake failure does not repeat after every restart.
+- The recent blocked-domain log lives **in memory only** and vanishes
+  when blocking stops or the app closes. Cumulative counter totals
+  (blocked/allowed/estimated saving, with no domains) are stored
+  locally on the device and stay until you clear the app's data (the
+  saving estimate can also be reset from the dashboard). Separately,
+  per-day totals are stored locally for up to 14 days only, for the
+  last-7-days report and its comparison with the previous week;
+  older days are then deleted. No URLs or browsing history are ever
+  written to disk. SHA-256 hashes (no names) of hosts that rejected
+  the inspection certificate are kept locally up to 7 days so the
+  handshake failure
+  does not repeat after every restart.
 - Allowed DNS queries go to your network's resolver first; public
   resolvers (1.1.1.1 / 8.8.8.8) are contacted only when the network
   provides none or all of them fail. Local/private names (a device
@@ -72,7 +87,9 @@ AG-Guard is designed to run entirely on your phone:
   and no URL or content is logged.
 - The shareable diagnostics report from the Log screen contains only
   app/Android versions and counters — no device model, domains, URLs, or browsing
-  history — and is sent only if you share it yourself.
+  history — and is sent only if you share it yourself. The shareable
+  last-7-days report on the dashboard contains only totals, dates, and
+  the estimated saving range — no domains or app names.
 - The internal SOCKS server binds to `127.0.0.1` only, with a random
   port and random per-session password, so other apps on the device
   cannot use it.

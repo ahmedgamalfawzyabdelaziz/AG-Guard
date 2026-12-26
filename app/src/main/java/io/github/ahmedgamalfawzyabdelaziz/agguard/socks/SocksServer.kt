@@ -1023,14 +1023,29 @@ class SocksServer(
 
     private fun udpRelayLoop(relaySocket: DatagramSocket, sessions: ConcurrentHashMap<String, UdpSession>) {
         val buffer = ByteArray(MAX_UDP_DATAGRAM)
-        runCatching { relaySocket.soTimeout = UDP_SESSION_SWEEP_MS }
         var lockedSender: Pair<InetAddress, Int>? = null
         var lastActivityMs = System.currentTimeMillis()
+        var lastSweepMs = lastActivityMs
+        var appliedTimeoutMs = -1
         while (running.get() && !relaySocket.isClosed) {
+            // Dynamic timeout: wake at the association idle deadline
+            // instead of every sweep tick. Remaining time quantized
+            // to whole seconds (min 1s, max the 30s idle limit) so
+            // the socket option is not rewritten per datagram.
+            val remainingMs = UDP_ASSOCIATION_IDLE_MS -
+                (System.currentTimeMillis() - lastActivityMs)
+            if (remainingMs <= 0) break
+            val timeoutMs = (((remainingMs + 999) / 1000) * 1000)
+                .coerceIn(1_000L, UDP_ASSOCIATION_IDLE_MS).toInt()
+            if (timeoutMs != appliedTimeoutMs) {
+                appliedTimeoutMs = timeoutMs
+                runCatching { relaySocket.soTimeout = timeoutMs }
+            }
             val packet = DatagramPacket(buffer, buffer.size)
             try {
                 relaySocket.receive(packet)
             } catch (_: SocketTimeoutException) {
+                lastSweepMs = System.currentTimeMillis()
                 sweepSessions(sessions)
                 // Reap idle associations so leaked control connections
                 // can never hold permits forever.
@@ -1055,6 +1070,17 @@ class SocksServer(
                 lockedSender = sender
             } else if (lockedSender != sender) continue
             lastActivityMs = System.currentTimeMillis()
+            // Opportunistic sweep, throttled: under continuous
+            // traffic receive() never times out, so the timeout
+            // sweep alone would let idle sessions hold their
+            // permits indefinitely while other flows stay busy.
+            if (shouldSweepUdpSessions(
+                    lastSweepMs, lastActivityMs, sessions.size,
+                )
+            ) {
+                lastSweepMs = lastActivityMs
+                sweepSessions(sessions)
+            }
             val data = packet.data.copyOf(packet.length)
             try {
                 udpExecutor.execute {
@@ -1593,7 +1619,19 @@ class SocksServer(
         private const val MAX_DNS_CACHE = 1024
         private const val LONG_CONNECTION_MS = 120_000L
         private const val UDP_SESSION_IDLE_MS = 600_000L
-        private const val UDP_SESSION_SWEEP_MS = 10_000
         private const val UDP_NEVER_REPLIED_EVICT_MS = 10_000L
+        private const val UDP_SESSION_SWEEP_INTERVAL_MS = 60_000L
+
+        /**
+         * Throttle for the opportunistic idle-session sweep in the
+         * receive path: at most once a minute, only while sessions
+         * exist. A clock step backwards never triggers it early.
+         */
+        internal fun shouldSweepUdpSessions(
+            lastSweepMs: Long,
+            nowMs: Long,
+            sessionCount: Int,
+        ): Boolean = sessionCount > 0 &&
+            nowMs - lastSweepMs >= UDP_SESSION_SWEEP_INTERVAL_MS
     }
 }

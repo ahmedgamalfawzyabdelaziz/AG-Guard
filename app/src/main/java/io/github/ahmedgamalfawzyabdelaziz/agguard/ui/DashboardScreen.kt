@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -24,10 +25,7 @@ import androidx.compose.ui.unit.dp
 import io.github.ahmedgamalfawzyabdelaziz.agguard.R
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.DataSaved
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats
-import androidx.compose.ui.platform.LocalConfiguration
 import java.text.DateFormat
-import java.time.LocalDate
-import java.time.format.TextStyle
 import java.util.Date
 
 @Composable
@@ -35,6 +33,11 @@ fun DashboardScreen(
     stats: FilterStats.Snapshot,
     loadedRules: Int,
 ) {
+    // Date check on open: after midnight with no traffic since,
+    // the weekly window must not keep labelling yesterday as
+    // today (it otherwise refreshes only on traffic-driven
+    // persists). AppRoot also re-checks on resume while open.
+    LaunchedEffect(Unit) { FilterStats.refreshDailyWindow() }
     val total = stats.totalBlocked + stats.totalAllowed
     val blockedFraction = if (total > 0) {
         stats.totalBlocked.toFloat() / total.toFloat()
@@ -61,6 +64,10 @@ fun DashboardScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        // One weekly report card at the top: attempts, saved range,
+        // week-over-week comparison, 7-day bars and daily rows.
+        WeeklyReportCard(stats = stats)
+
         StatusRow(
             text = stringResource(
                 if (stats.running) R.string.status_running else R.string.status_stopped,
@@ -142,48 +149,6 @@ fun DashboardScreen(
                 Text(text = stringResource(R.string.dash_data_saved_reset))
             }
         }
-
-        if (stats.weekly.isNotEmpty()) {
-            SectionCard(title = stringResource(R.string.dash_weekly_section)) {
-                val locale = LocalConfiguration.current.locales[0]
-                stats.weekly.forEachIndexed { index, day ->
-                    val date = LocalDate.ofEpochDay(day.epochDay)
-                    val label = if (index == stats.weekly.lastIndex) {
-                        stringResource(R.string.dash_weekly_today)
-                    } else {
-                        date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) +
-                            " " + date.dayOfMonth
-                    }
-                    WeeklyRow(
-                        label = label,
-                        value = stringResource(
-                            R.string.dash_weekly_row,
-                            formatCount(day.blocked),
-                            formatCount(day.allowed),
-                            ltr(DataSaved.format(day.savedBytes)),
-                        ),
-                    )
-                }
-                HorizontalDivider()
-                WeeklyRow(
-                    label = stringResource(R.string.dash_weekly_total),
-                    value = stringResource(
-                        R.string.dash_weekly_row,
-                        formatCount(stats.weekly.sumOf { it.blocked }),
-                        formatCount(stats.weekly.sumOf { it.allowed }),
-                        ltr(DataSaved.format(stats.weekly.sumOf { it.savedBytes })),
-                    ),
-                    bold = true,
-                )
-                Text(
-                    text = stringResource(R.string.dash_weekly_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        WeeklyReportCard(stats = stats)
 
         SectionCard(title = stringResource(R.string.dash_traffic_section)) {
             Text(
@@ -292,31 +257,5 @@ fun DashboardScreen(
             }
         }
 
-    }
-}
-
-/**
- * One weekly-stats day, stacked: the day label on its own line and the
- * numbers below it. Side-by-side squeezed the Arabic label ("اليوم",
- * "مجموع 7 أيام") into a letter-per-line column at large font sizes.
- */
-@Composable
-private fun WeeklyRow(label: String, value: String, bold: Boolean = false) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }

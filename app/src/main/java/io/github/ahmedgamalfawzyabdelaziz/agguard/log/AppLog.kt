@@ -59,7 +59,7 @@ object AppLog {
                 val text = file.readText()
                 file.writeText(text.substring(text.length / 2))
             }
-            val time = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
+            val time = logTimeFormat.get().format(Date())
             val line = buildString {
                 append(time).append(' ').append(tag).append(": ")
                     .append(sanitize(message))
@@ -86,14 +86,43 @@ object AppLog {
         RegexOption.IGNORE_CASE,
     )
 
+    // Compiled once: sanitize runs on every log line, and building
+    // these patterns per call was pure allocation churn.
+    private val ipv4Pattern = Regex("""\b\d{1,3}(\.\d{1,3}){3}\b""")
+    private val hostPattern =
+        Regex("""\b[a-z0-9-]+(\.[a-z0-9-]+)+\b""", RegexOption.IGNORE_CASE)
+    private val urlPattern = Regex("""https?://\S+""")
+    private val legacyIpv4Pattern = Regex("""\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b""")
+    private val legacyHostPattern = Regex(
+        // Host with a real TLD, optional port, and any path /
+        // query / fragment after it -- including a bare
+        // ?query or #fragment with no path: the tail alone
+        // can name the page or carry a token, so it goes
+        // with the host.
+        """\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|eg|me|info|xyz|top|site|online|app|dev|co|gov|edu|tv|cc|ru|su|biz|name|pro|mobi|asia|tel|travel|club|vip|live|stream|video|today|world|life|fun|space|website|press|host|tech|store|shop|blog|news|media|agency|company|network|digital|email|group|finance|money|market|games|play|link|click|download|streaming|porn|adult|sex|xxx|cam|tube|de|fr|uk|us|ca|au|jp|cn|in|br|it|es|nl|se|no|fi|dk|pl|tr|sa|ae|qa|kw|ma|dz|tn|ly|sd|jo|lb|iq|ps|ye|om|bh)(?![a-z0-9-])(?::\d+)?(?:[/?#][^\s]*)?""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    // SimpleDateFormat is not thread-safe; one reused instance per
+    // thread instead of a fresh formatter per log line / report.
+    private val logTimeFormat: ThreadLocal<SimpleDateFormat> =
+        ThreadLocal.withInitial {
+            SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+        }
+    private val readableFormat: ThreadLocal<SimpleDateFormat> =
+        ThreadLocal.withInitial {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        }
+    private val stampFormat: ThreadLocal<SimpleDateFormat> =
+        ThreadLocal.withInitial {
+            SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
+        }
+
     /** Strip IPs and host-like tokens from anything shareable. */
     internal fun sanitize(text: String): String = text
         .replace(ipv6Pattern, "<ip>")
-        .replace(Regex("""\b\d{1,3}(\.\d{1,3}){3}\b"""), "<ip>")
-        .replace(
-            Regex("""\b[a-z0-9-]+(\.[a-z0-9-]+)+\b""", RegexOption.IGNORE_CASE),
-            "<host>",
-        )
+        .replace(ipv4Pattern, "<ip>")
+        .replace(hostPattern, "<host>")
 
     /**
      * Redacts explicit addresses from log lines written by older
@@ -104,21 +133,10 @@ object AppLog {
      * upgraded install never shares a legacy address.
      */
     internal fun sanitizeLegacy(text: String): String = text
-        .replace(Regex("""https?://\S+"""), "<url>")
+        .replace(urlPattern, "<url>")
         .replace(ipv6Pattern, "<ip>")
-        .replace(Regex("""\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b"""), "<ip>")
-        .replace(
-            Regex(
-                // Host with a real TLD, optional port, and any path /
-                // query / fragment after it — including a bare
-                // ?query or #fragment with no path: the tail alone
-                // can name the page or carry a token, so it goes
-                // with the host.
-                """\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|eg|me|info|xyz|top|site|online|app|dev|co|gov|edu|tv|cc|ru|su|biz|name|pro|mobi|asia|tel|travel|club|vip|live|stream|video|today|world|life|fun|space|website|press|host|tech|store|shop|blog|news|media|agency|company|network|digital|email|group|finance|money|market|games|play|link|click|download|streaming|porn|adult|sex|xxx|cam|tube|de|fr|uk|us|ca|au|jp|cn|in|br|it|es|nl|se|no|fi|dk|pl|tr|sa|ae|qa|kw|ma|dz|tn|ly|sd|jo|lb|iq|ps|ye|om|bh)(?![a-z0-9-])(?::\d+)?(?:[/?#][^\s]*)?""",
-                RegexOption.IGNORE_CASE,
-            ),
-            "<host>",
-        )
+        .replace(legacyIpv4Pattern, "<ip>")
+        .replace(legacyHostPattern, "<host>")
 
     private val timestampPrefix =
         Regex("""^(\d{2}-\d{2} \d{2}:\d{2}:\d{2}) """)
@@ -172,12 +190,7 @@ object AppLog {
             .map { it.key.take(160) to it.value }
 
     private fun readableDate(epochMs: Long): String =
-        if (epochMs > 0) {
-            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-                .format(Date(epochMs))
-        } else {
-            "never"
-        }
+        if (epochMs > 0) readableFormat.get().format(Date(epochMs)) else "never"
 
     /** Full shareable report: device/app info, counters, and log tails. */
     fun buildReport(context: Context): String {
@@ -202,8 +215,7 @@ object AppLog {
             val heartbeat = FilterStats.lastHeartbeatMs(context)
             appendLine(
                 "last heartbeat: " + if (heartbeat > 0) {
-                    SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-                        .format(Date(heartbeat))
+                    readableFormat.get().format(Date(heartbeat))
                 } else {
                     "never"
                 },
@@ -321,7 +333,7 @@ object AppLog {
      * (copy/paste truncated the log in chat). Returns the file, or null.
      */
     fun writeReportFile(context: Context): File? = try {
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val stamp = stampFormat.get().format(Date())
         val dir = File(context.cacheDir, "diagnostics").apply { mkdirs() }
         val file = File(dir, "AG-Guard-diagnostics-$stamp.txt")
         file.writeText(buildReport(context))

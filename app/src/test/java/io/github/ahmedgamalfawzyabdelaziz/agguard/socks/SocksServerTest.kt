@@ -908,6 +908,29 @@ class SocksServerTest {
         }
     }
 
+    @Test
+    fun udpSessionSweepIsThrottledAndNeedsSessions() {
+        // The receive-path sweep must not run per datagram, must
+        // not run with nothing to sweep, and must run once the
+        // minute has passed so idle sessions are reaped even while
+        // other flows keep receive() from ever timing out.
+        val start = 1_000_000L
+        assertTrue(!SocksServer.shouldSweepUdpSessions(start, start, 3))
+        assertTrue(
+            !SocksServer.shouldSweepUdpSessions(start, start + 59_999, 3),
+        )
+        assertTrue(
+            SocksServer.shouldSweepUdpSessions(start, start + 60_000, 3),
+        )
+        assertTrue(
+            !SocksServer.shouldSweepUdpSessions(start, start + 600_000, 0),
+        )
+        // Clock stepped backwards: no early sweep.
+        assertTrue(
+            !SocksServer.shouldSweepUdpSessions(start, start - 60_000, 3),
+        )
+    }
+
     private fun buildDnsQuery(qname: String): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(0x12); out.write(0x34)

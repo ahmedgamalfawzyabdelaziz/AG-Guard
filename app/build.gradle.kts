@@ -23,11 +23,11 @@ android {
         applicationId = "io.github.ahmedgamalfawzyabdelaziz.agguard"
         minSdk = 26
         targetSdk = 36
-        versionCode = 84
+        versionCode = 85
         // Single source of truth for the release version: CI tags the
         // GitHub Release v<versionName> and names the APK
         // AG-Guard-<versionName>.apk. Bump both fields for every release.
-        versionName = "0.12.3"
+        versionName = "0.13.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {

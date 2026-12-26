@@ -19,14 +19,16 @@ import java.util.concurrent.atomic.AtomicBoolean
  * relaying (2 threads + 30s soTimeout wakeups per connection) makes the
  * cap, not the traffic, the limit. Two cap raises failed; the thread
  * model was the real ceiling. One selector thread now relays every
- * plain connection: an idle connection costs a socket and two small
- * buffers, no thread, no wakeups (the selector blocks; a 30s sweep
- * only reaps idle connections). MITM connections keep the threaded
+ * plain connection: an idle connection costs a socket, no thread, no
+ * wakeups (the selector blocks until I/O, a registration, or the
+ * nearest idle deadline). MITM connections keep the threaded
  * [StreamRelay] because SSLEngine streams are blocking by design, and
  * they are few.
  */
 class SelectorRelay(
-    private val sweepMs: Long = SWEEP_MS,
+    // Kept for call-site compatibility; the select timeout is now
+    // derived from the nearest idle deadline (see selectTimeoutMs).
+    @Suppress("unused") private val sweepMs: Long = SWEEP_MS,
     private val log: (String) -> Unit = {},
 ) {
 
@@ -35,8 +37,13 @@ class SelectorRelay(
         var pendingBytes = 0
         var readClosed = false
         var writeShutdown = false
-        val buffer: ByteBuffer = ByteBuffer.allocate(BUFFER_SIZE)
     }
+
+    // One 64KB scratch for the selector thread, shared by every
+    // connection/direction. The common case writes straight from it
+    // to the destination with no copy and no allocation; only the
+    // unwritten remainder of a partial write is copied out.
+    private val scratch: ByteBuffer = ByteBuffer.allocate(BUFFER_SIZE)
 
     private class Connection(
         val client: SocketChannel,
@@ -93,20 +100,71 @@ class SelectorRelay(
             return
         }
         pendingRegistrations.add(conn)
+        // The loop may have stopped (failure limit) between the check
+        // above and the add; do not strand the connection in the queue.
+        if (!running.get() && pendingRegistrations.remove(conn)) {
+            closeConnection(conn)
+            return
+        }
         selector?.wakeup()
     }
 
+    /**
+     * Milliseconds until the nearest idle deadline, or 0 (block
+     * indefinitely) when there is nothing to reap: zero connections,
+     * or none with an idle timeout. Registrations and stop() wake
+     * the selector explicitly, so blocking is safe.
+     */
+    private fun selectTimeoutMs(): Long {
+        val now = System.currentTimeMillis()
+        var nearest = Long.MAX_VALUE
+        for (conn in connections) {
+            if (conn.idleTimeoutMs > 0) {
+                val deadline = conn.lastActivityMs + conn.idleTimeoutMs
+                if (deadline < nearest) nearest = deadline
+            }
+        }
+        if (nearest == Long.MAX_VALUE) return 0L
+        return maxOf(1L, nearest - now)
+    }
+
     private fun loop(sel: Selector) {
+        var selectFailures = 0
         try {
             while (running.get()) {
+                drainRegistrations(sel)
                 try {
-                    sel.select(sweepMs)
+                    sel.select(selectTimeoutMs())
+                    selectFailures = 0
                 } catch (e: Exception) {
                     if (!running.get()) break
-                    log("SelectorRelay select failed, continuing: ${e.javaClass.simpleName}")
+                    // Back off instead of spinning on a broken
+                    // selector; give up after a bounded streak so a
+                    // dead loop is visible (connections close and
+                    // clients reconnect) rather than burning battery.
+                    // One aggregated log line, not one per failure.
+                    selectFailures++
+                    if (selectFailures >= MAX_SELECT_FAILURES) {
+                        log(
+                            "SelectorRelay select failed " +
+                                "${selectFailures}x, stopping: " +
+                                e.javaClass.simpleName,
+                        )
+                        running.set(false)
+                        break
+                    }
+                    try {
+                        Thread.sleep(
+                            minOf(
+                                SELECT_BACKOFF_MAX_MS,
+                                SELECT_BACKOFF_BASE_MS shl (selectFailures - 1),
+                            ),
+                        )
+                    } catch (_: InterruptedException) {
+                        if (!running.get()) break
+                    }
                     continue
                 }
-                drainRegistrations(sel)
                 val keys = sel.selectedKeys().iterator()
                 while (keys.hasNext()) {
                     val key = keys.next()
@@ -160,11 +218,15 @@ class SelectorRelay(
     }
 
     private fun readDirection(conn: Connection, dir: Direction) {
-        // Bounded loop: one greedy connection must not starve the rest.
+        // Bounded loop: one greedy connection must not starve the
+        // rest. 4 x 64KB bounds one event to the same 256KB the old
+        // 16 x 16KB did, with a quarter of the syscalls.
         repeat(MAX_READS_PER_EVENT) {
             if (dir.pendingBytes >= MAX_PENDING_BYTES) return
-            dir.buffer.clear()
-            val read = dir.src.read(dir.buffer)
+            scratch.clear()
+            // Never queue past the backpressure bound.
+            scratch.limit(minOf(BUFFER_SIZE, MAX_PENDING_BYTES - dir.pendingBytes))
+            val read = dir.src.read(scratch)
             if (read < 0) {
                 dir.readClosed = true
                 maybeShutdownWrite(dir)
@@ -173,33 +235,63 @@ class SelectorRelay(
             }
             if (read == 0) return
             conn.lastActivityMs = System.currentTimeMillis()
-            dir.buffer.flip()
-            // Copy out: buffer is reused for the next read.
-            val chunk = ByteBuffer.allocate(read)
-            chunk.put(dir.buffer)
-            chunk.flip()
-            dir.pending.add(chunk)
-            dir.pendingBytes += read
-            // Try to flush immediately; the common case never queues.
+            scratch.flip()
+            if (dir.pending.isEmpty()) {
+                // Common case: write straight from scratch, no copy.
+                // (Only when nothing is queued, so bytes can never
+                // overtake an earlier pending chunk.)
+                val written = dir.dst.write(scratch)
+                if (written > 0) conn.lastActivityMs = System.currentTimeMillis()
+                if (!scratch.hasRemaining()) return@repeat
+                // Partial write: copy only the remainder out, since
+                // scratch is reused by the next read.
+                val rest = ByteBuffer.allocate(scratch.remaining())
+                rest.put(scratch)
+                rest.flip()
+                dir.pending.add(rest)
+                dir.pendingBytes += rest.remaining()
+            } else {
+                val chunk = ByteBuffer.allocate(read)
+                chunk.put(scratch)
+                chunk.flip()
+                dir.pending.add(chunk)
+                dir.pendingBytes += read
+            }
             writeDirection(conn, dir)
             if (conn.closed) return
         }
     }
 
     private fun writeDirection(conn: Connection, dir: Direction) {
-        while (true) {
-            val head = dir.pending.peek() ?: break
-            val before = head.remaining()
-            val written = dir.dst.write(head)
+        while (dir.pending.isNotEmpty()) {
+            // Gathering write when several chunks are queued: one
+            // syscall for a bounded window of them. Buffer positions
+            // advance in place, so a partial write leaves the
+            // remainder queued exactly where it stopped, in order.
+            // The window is capped: a trickle of tiny chunks against
+            // a blocked destination can queue thousands of buffers,
+            // and copying the whole deque into an array on every
+            // write attempt (one per read) made that O(n^2).
+            val offered: Int
+            val written: Int
+            if (dir.pending.size == 1) {
+                offered = dir.pending.peek().remaining()
+                written = dir.dst.write(dir.pending.peek())
+            } else {
+                val window = gatheringWindow(dir.pending, MAX_GATHER_BUFFERS)
+                offered = window.sumOf { it.remaining() }
+                written = dir.dst.write(window).toInt()
+            }
             dir.pendingBytes -= written
             if (written > 0) conn.lastActivityMs = System.currentTimeMillis()
-            if (head.hasRemaining()) {
-                if (written == 0 || before == written) break
-                // Partial write: keep going until the socket fills.
-                if (written < before) break
-            } else {
+            while (dir.pending.peek()?.hasRemaining() == false) {
                 dir.pending.poll()
             }
+            // Partial (or zero) write of what was offered: the
+            // socket is full; OP_WRITE will wake us when it drains.
+            // Never spin. A fully written window loops for the next
+            // one, so backpressure accounting is unchanged.
+            if (written < offered) break
         }
         maybeShutdownWrite(dir)
         checkFinished(conn)
@@ -265,9 +357,30 @@ class SelectorRelay(
     }
 
     companion object {
-        private const val BUFFER_SIZE = 16 * 1024
+        /**
+         * First [max] queued buffers, in queue order, as the array
+         * one gathering write offers. Bounded so building it stays
+         * O(max) however many tiny chunks are queued behind it.
+         */
+        internal fun gatheringWindow(
+            pending: ArrayDeque<ByteBuffer>,
+            max: Int,
+        ): Array<ByteBuffer> {
+            val window = ArrayList<ByteBuffer>(minOf(max, pending.size))
+            for (buffer in pending) {
+                if (window.size >= max) break
+                window.add(buffer)
+            }
+            return window.toTypedArray()
+        }
+
+        private const val BUFFER_SIZE = 64 * 1024
         private const val MAX_PENDING_BYTES = 256 * 1024
-        private const val MAX_READS_PER_EVENT = 16
+        private const val MAX_GATHER_BUFFERS = 32
+        private const val MAX_READS_PER_EVENT = 4
         private const val SWEEP_MS = 30_000L
+        private const val MAX_SELECT_FAILURES = 10
+        private const val SELECT_BACKOFF_BASE_MS = 100L
+        private const val SELECT_BACKOFF_MAX_MS = 1_000L
     }
 }

@@ -1,6 +1,7 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.vpn
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FilterStatsTest {
@@ -19,5 +20,76 @@ class FilterStatsTest {
         assertEquals(3L, recent[0].count)
         assertEquals("graph.example.com", recent[1].domain)
         assertEquals(1L, recent[1].count)
+    }
+
+    @Test
+    fun retentionKeepsFourteenDays() {
+        val today = 100L
+        val keys = setOf(
+            "day_86_blocked", // 15th day back: pruned
+            "day_87_blocked", // oldest retained day
+            "day_87_saved",
+            "day_100_blocked",
+            "daily_since_day",
+            "blocked_tcp",
+            "day_notanumber_blocked",
+        )
+        assertEquals(
+            listOf("day_86_blocked"),
+            FilterStats.prunedDayKeys(keys, today),
+        )
+    }
+
+    @Test
+    fun dailySinceDayMigratesFromOldestKey() {
+        val keys = setOf("day_95_blocked", "day_90_saved", "blocked_tcp")
+        // No persisted value: oldest daily bucket wins.
+        assertEquals(90L, FilterStats.migratedDailySinceDay(keys, null, 100L))
+        // Persisted value always wins over migration.
+        assertEquals(80L, FilterStats.migratedDailySinceDay(keys, 80L, 100L))
+        // No buckets at all: recording starts today, never earlier.
+        assertEquals(
+            100L,
+            FilterStats.migratedDailySinceDay(emptySet(), null, 100L),
+        )
+    }
+
+    @Test
+    fun rolloverIsForwardOnly() {
+        // Initial load rolls; a later day rolls; the same day and
+        // a clock/timezone step backwards never rewind the bucket
+        // (rewinding would reload an older day over live counts
+        // and overwrite a newer day's persisted bucket).
+        assertTrue(FilterStats.shouldRollOver(-1L, 100L))
+        assertTrue(FilterStats.shouldRollOver(100L, 101L))
+        assertTrue(FilterStats.shouldRollOver(100L, 130L))
+        assertEquals(false, FilterStats.shouldRollOver(100L, 100L))
+        assertEquals(false, FilterStats.shouldRollOver(100L, 99L))
+        assertEquals(false, FilterStats.shouldRollOver(100L, 1L))
+    }
+
+    @Test
+    fun refreshDailyWindowWithoutPrefsIsANoOp() {
+        // Dashboard open calls this unconditionally; before init
+        // (no prefs) it must neither crash nor invent a window.
+        val before = FilterStats.state.value.weekly
+        FilterStats.refreshDailyWindow()
+        assertEquals(before, FilterStats.state.value.weekly)
+    }
+
+    @Test
+    fun resetSavedBytesZeroesTotals() {
+        FilterStats.onStarted(blocklistRules = 58, allowlistRules = 0)
+        FilterStats.dnsBlocked("reset-check.example.com")
+        assertTrue(FilterStats.state.value.savedBytesTotal > 0)
+        FilterStats.resetSavedBytes()
+        assertEquals(0L, FilterStats.state.value.savedBytesTotal)
+        assertEquals(0L, FilterStats.state.value.savedBytesSession)
+        // Weekly saved buckets are zeroed in prefs for every retained
+        // day (resetSavedBytes); without Android prefs here the live
+        // snapshot check above is what unit tests can prove.
+        assertTrue(
+            FilterStats.state.value.weekly.all { it.savedBytes == 0L },
+        )
     }
 }

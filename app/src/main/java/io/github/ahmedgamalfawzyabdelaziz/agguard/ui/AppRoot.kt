@@ -194,6 +194,10 @@ fun AgGuardRoot(
     // Refresh on tab entry and on resume (e.g. back from the Android
     // certificate install flow). Never on a timer.
     LaunchedEffect(tab, resumeTick) {
+        // Dashboard date window: re-check on tab entry and on
+        // resume while it stays open across midnight, so yesterday
+        // is never still labelled today.
+        if (tab == AppTab.DASHBOARD) FilterStats.refreshDailyWindow()
         // Foreground update check on open/resume/tab entry, any page;
         // throttled inside UpdateChecker, respects the Settings toggle.
         // No background check and no notification.

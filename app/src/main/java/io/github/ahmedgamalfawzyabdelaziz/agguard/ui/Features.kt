@@ -4,14 +4,22 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -20,9 +28,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.ahmedgamalfawzyabdelaziz.agguard.R
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaStatus
@@ -30,6 +43,10 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListId
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListStatus
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.DataSaved
 import io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.roundToInt
 
 // ---------------------------------------------------------------- presets
 
@@ -353,75 +370,195 @@ fun SelfTestCard(
 
 // ---------------------------------------------------------- weekly report
 
-/** Top blocked domains this session (real counters only, no app data). */
-fun topBlockedDomains(
-    stats: FilterStats.Snapshot,
-    limit: Int = 5,
-): List<FilterStats.BlockedDomain> =
-    stats.recentBlocked.sortedByDescending { it.count }.take(limit)
+/**
+ * Week-over-week blocked comparison, or null when it would mislead.
+ * Gates: at least 14 recorded days (daily_since_day .. today), at
+ * least 5 active days (any counted request) in each week, and the
+ * percentage is only shown when the previous week blocked at least
+ * 20 (below that, counts only -- a jump from 2 to 6 is not "+200%").
+ */
+data class WeeklyComparison(
+    val currentBlocked: Long,
+    val previousBlocked: Long,
+    val percentChange: Int?,
+)
 
-/** Today vs average of previous days in the 7-day window; null if no base. */
-fun weeklyTrendPercent(stats: FilterStats.Snapshot): Int? {
-    if (stats.weekly.size < 2) return null
-    val previous = stats.weekly.dropLast(1)
-    val average = previous.sumOf { it.blocked }.toDouble() / previous.size
-    if (average <= 0.0) return null
-    val today = stats.weekly.last().blocked
-    return ((today - average) / average * 100).toInt()
+fun weeklyComparison(stats: FilterStats.Snapshot): WeeklyComparison? {
+    val today = stats.weekly.lastOrNull()?.epochDay ?: return null
+    if (stats.weekly.size < 7 || stats.previousWeekly.size < 7) return null
+    if (stats.dailySinceDay < 0 || today - stats.dailySinceDay + 1 < 14) {
+        return null
+    }
+    fun activeDays(days: List<FilterStats.DayStat>) =
+        days.count { it.blocked + it.allowed > 0 }
+    if (activeDays(stats.weekly) < 5 || activeDays(stats.previousWeekly) < 5) {
+        return null
+    }
+    val current = stats.weekly.sumOf { it.blocked }
+    val previous = stats.previousWeekly.sumOf { it.blocked }
+    val percent = if (previous >= 20) {
+        ((current - previous).toDouble() / previous * 100).roundToInt()
+    } else {
+        null
+    }
+    return WeeklyComparison(current, previous, percent)
+}
+
+/** Everything the weekly card and its share text show, precomputed. */
+data class WeeklyReportModel(
+    val blocked: Long,
+    val allowed: Long,
+    val savedBytes: Long,
+    val savedRangeLow: Long,
+    val savedRangeHigh: Long,
+    val comparison: WeeklyComparison?,
+) {
+    val attempts: Long get() = blocked + allowed
+    val hasActivity: Boolean get() = attempts > 0
+}
+
+fun weeklyReportModel(stats: FilterStats.Snapshot): WeeklyReportModel {
+    val saved = stats.weekly.sumOf { it.savedBytes }
+    val (low, high) = DataSaved.rangeFor(saved)
+    return WeeklyReportModel(
+        blocked = stats.weekly.sumOf { it.blocked },
+        allowed = stats.weekly.sumOf { it.allowed },
+        savedBytes = saved,
+        savedRangeLow = low,
+        savedRangeHigh = high,
+        comparison = weeklyComparison(stats),
+    )
+}
+
+/**
+ * Share text assembly: title, dates, attempts, saved range, and the
+ * comparison when present. No domains, no app names, ever -- the
+ * lines are built only from aggregate counts.
+ */
+fun weeklyShareText(
+    title: String,
+    dates: String,
+    attempts: String,
+    saved: String,
+    comparison: String?,
+): String = listOfNotNull(title, dates, attempts, saved, comparison)
+    .joinToString("\n")
+
+/** "12 Jan 2026" with Western digits and a localized month name. */
+private fun formatReportDate(epochDay: Long, locale: Locale): String {
+    val date = LocalDate.ofEpochDay(epochDay)
+    val month = date.month.getDisplayName(TextStyle.SHORT, locale)
+    return "${date.dayOfMonth} $month ${date.year}"
 }
 
 @Composable
 fun WeeklyReportCard(stats: FilterStats.Snapshot) {
     val context = LocalContext.current
-    val weekBlocked = stats.weekly.sumOf { it.blocked }
-    val weekSaved = stats.weekly.sumOf { it.savedBytes }
-    val top = topBlockedDomains(stats)
-    val trend = weeklyTrendPercent(stats)
-    val shareTitle = stringResource(R.string.report_section)
-    val shareText = buildString {
-        appendLine(shareTitle)
-        appendLine(
-            context.getString(
-                R.string.report_share_week,
-                weekBlocked.toString(),
-                DataSaved.format(weekSaved),
+    val locale = LocalConfiguration.current.locales[0]
+    val model = weeklyReportModel(stats)
+    val days = stats.weekly
+    val title = stringResource(R.string.report_section)
+    val datesLine = if (days.isNotEmpty()) {
+        stringResource(
+            R.string.report_dates,
+            ltr(formatReportDate(days.first().epochDay, locale)),
+            ltr(formatReportDate(days.last().epochDay, locale)),
+        )
+    } else {
+        null
+    }
+    val attemptsLine = stringResource(
+        R.string.report_attempts,
+        formatCount(model.attempts),
+        formatCount(model.blocked),
+    )
+    val savedLine = stringResource(
+        R.string.report_saved_range,
+        ltr(DataSaved.format(model.savedRangeLow)),
+        ltr(DataSaved.format(model.savedRangeHigh)),
+    )
+    val comparison = model.comparison
+    val comparisonLine = when {
+        comparison == null -> null
+        comparison.percentChange != null -> stringResource(
+            R.string.report_comparison_percent,
+            formatCount(comparison.previousBlocked),
+            formatCount(comparison.currentBlocked),
+            ltr(
+                if (comparison.percentChange >= 0) {
+                    "+${comparison.percentChange}%"
+                } else {
+                    "${comparison.percentChange}%"
+                },
             ),
         )
-        top.forEach { appendLine("${it.domain} x${it.count}") }
+        else -> stringResource(
+            R.string.report_comparison,
+            formatCount(comparison.previousBlocked),
+            formatCount(comparison.currentBlocked),
+        )
     }
-    SectionCard(
-        title = stringResource(R.string.report_section),
-        subtitle = stringResource(R.string.report_sub),
-    ) {
-        ValueRow(
-            label = stringResource(R.string.report_week_blocked),
-            value = formatCount(weekBlocked),
-        )
-        ValueRow(
-            label = stringResource(R.string.report_week_saved),
-            value = ltr(DataSaved.format(weekSaved)),
-        )
-        trend?.let {
-            ValueRow(
-                label = stringResource(R.string.report_trend),
-                value = ltr(if (it >= 0) "+$it%" else "$it%"),
-            )
-        }
-        Text(
-            text = stringResource(R.string.report_top),
-            style = MaterialTheme.typography.titleSmall,
-        )
-        if (top.isEmpty()) {
+    SectionCard(title = title, subtitle = datesLine) {
+        if (days.isEmpty()) {
             Text(
-                text = stringResource(R.string.report_top_empty),
+                text = stringResource(R.string.report_no_data),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (!model.hasActivity) {
+            Text(
+                text = stringResource(R.string.report_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            top.forEach { entry ->
-                ValueRow(
-                    label = ltr(entry.domain),
-                    value = formatCount(entry.count),
+            Text(
+                text = attemptsLine,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.report_attempts_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = savedLine,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.report_saved_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = comparisonLine
+                    ?: stringResource(R.string.report_comparison_wait),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (comparisonLine == null) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+            WeeklyBars(days = days, locale = locale)
+            HorizontalDivider()
+            days.forEachIndexed { index, day ->
+                val date = LocalDate.ofEpochDay(day.epochDay)
+                val label = if (index == days.lastIndex) {
+                    stringResource(R.string.dash_weekly_today)
+                } else {
+                    date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) +
+                        " " + date.dayOfMonth
+                }
+                WeeklyRow(
+                    label = label,
+                    value = stringResource(
+                        R.string.report_day_row,
+                        formatCount(day.blocked),
+                        ltr(DataSaved.format(day.savedBytes)),
+                    ),
                 )
             }
         }
@@ -430,18 +567,126 @@ fun WeeklyReportCard(stats: FilterStats.Snapshot) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(
-            onClick = {
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, shareTitle)
-                    putExtra(Intent.EXTRA_TEXT, shareText)
+        if (model.hasActivity && datesLine != null) {
+            val shareText = weeklyShareText(
+                title = title,
+                dates = datesLine,
+                attempts = attemptsLine,
+                saved = savedLine,
+                comparison = comparisonLine,
+            )
+            OutlinedButton(
+                onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, title)
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    }
+                    context.startActivity(Intent.createChooser(send, title))
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.report_share)) }
+        }
+    }
+}
+
+/**
+ * Seven static bars (blocked per day, oldest first). No animation;
+ * each column carries a spoken description so the chart is not
+ * visual-only.
+ */
+@Composable
+private fun WeeklyBars(days: List<FilterStats.DayStat>, locale: Locale) {
+    val maxBlocked = maxOf(1L, days.maxOfOrNull { it.blocked } ?: 1L)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        days.forEachIndexed { index, day ->
+            val date = LocalDate.ofEpochDay(day.epochDay)
+            val dayLabel = if (index == days.lastIndex) {
+                stringResource(R.string.dash_weekly_today)
+            } else {
+                date.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+            }
+            val description = stringResource(
+                R.string.report_day_description,
+                "$dayLabel ${date.dayOfMonth}",
+                formatCount(day.blocked),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clearAndSetSemantics { contentDescription = description },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = formatCount(day.blocked),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(84.dp),
+                    contentAlignment = Alignment.BottomCenter,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(
+                                (84f * day.blocked / maxBlocked)
+                                    .coerceAtLeast(3f).dp,
+                            )
+                            .background(
+                                color = if (day.blocked > 0) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                                shape = RoundedCornerShape(
+                                    topStart = 4.dp,
+                                    topEnd = 4.dp,
+                                ),
+                            ),
+                    )
                 }
-                context.startActivity(Intent.createChooser(send, shareTitle))
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp),
-        ) { Text(stringResource(R.string.report_share)) }
+                Text(
+                    text = dayLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * One weekly-stats day, stacked: the day label on its own line and
+ * the numbers below it. Side-by-side squeezed the Arabic label into
+ * a letter-per-line column at large font sizes.
+ */
+@Composable
+private fun WeeklyRow(label: String, value: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

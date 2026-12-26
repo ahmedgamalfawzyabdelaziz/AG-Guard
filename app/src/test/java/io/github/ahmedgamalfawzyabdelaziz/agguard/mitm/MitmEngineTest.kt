@@ -490,6 +490,473 @@ class MitmEngineTest {
         upstreamServer.close()
     }
 
+    @Test
+    fun `large content-length body is byte exact`() {
+        val body = deterministicBytes(512 * 1024)
+        val upstreamServer = startCustomUpstream("example.test") { output ->
+            output.write(
+                (
+                    "HTTP/1.1 200 OK\r\nContent-Length: ${body.size}\r\n" +
+                        "Connection: close\r\n\r\n"
+                    ).toByteArray(Charsets.US_ASCII),
+            )
+            output.write(body)
+            output.flush()
+        }
+        val received = runClientExchange(upstreamServer)
+        assertTrue(received.contentEquals(body))
+        upstreamServer.close()
+    }
+
+    @Test
+    fun `large chunked body framing and bytes are exact`() {
+        val body = deterministicBytes(300 * 1024)
+        val chunkSizes = listOf(1, 100, 16_384, 65_536, 7, 100_000)
+        val framed = java.io.ByteArrayOutputStream()
+        var offset = 0
+        var index = 0
+        while (offset < body.size) {
+            val size = minOf(chunkSizes[index++ % chunkSizes.size], body.size - offset)
+            framed.write("${size.toString(16)}\r\n".toByteArray(Charsets.US_ASCII))
+            framed.write(body, offset, size)
+            framed.write("\r\n".toByteArray(Charsets.US_ASCII))
+            offset += size
+        }
+        framed.write("0\r\n\r\n".toByteArray(Charsets.US_ASCII))
+        val upstreamServer = startCustomUpstream("example.test") { output ->
+            output.write(
+                (
+                    "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n" +
+                        "Connection: close\r\n\r\n"
+                    ).toByteArray(Charsets.US_ASCII),
+            )
+            output.write(framed.toByteArray())
+            output.flush()
+        }
+        val received = runClientExchange(upstreamServer)
+        assertTrue(received.contentEquals(framed.toByteArray()))
+        upstreamServer.close()
+    }
+
+    @Test
+    fun `eof body is byte exact`() {
+        val body = deterministicBytes(200 * 1024)
+        val upstreamServer = startCustomUpstream("example.test") { output ->
+            output.write(
+                "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n"
+                    .toByteArray(Charsets.US_ASCII),
+            )
+            output.write(body)
+            output.flush()
+        }
+        val received = runClientExchange(upstreamServer)
+        assertTrue(received.contentEquals(body))
+        upstreamServer.close()
+    }
+
+    @Test
+    fun `trickling body is forwarded without waiting to fill a buffer`() {
+        val first = deterministicBytes(100)
+        val rest = deterministicBytes(50_000)
+        val clientSawFirst = java.util.concurrent.CountDownLatch(1)
+        val upstreamWaited = AtomicReference<Boolean>()
+        val upstreamServer = startCustomUpstream("example.test") { output ->
+            output.write(
+                (
+                    "HTTP/1.1 200 OK\r\n" +
+                        "Content-Length: ${first.size + rest.size}\r\n" +
+                        "Connection: close\r\n\r\n"
+                    ).toByteArray(Charsets.US_ASCII),
+            )
+            output.write(first)
+            output.flush()
+            // The client must receive these 100 bytes while the rest
+            // is still unsent; a gathering read that waits to fill
+            // 64KB would deadlock here until the timeout.
+            upstreamWaited.set(
+                clientSawFirst.await(5, java.util.concurrent.TimeUnit.SECONDS),
+            )
+            output.write(rest)
+            output.flush()
+        }
+        val received = runClientExchange(upstreamServer) { input, headLength ->
+            val buffer = ByteArray(headLength + first.size)
+            var read = 0
+            while (read < buffer.size) {
+                val n = input.read(buffer, read, buffer.size - read)
+                assertTrue(n > 0)
+                read += n
+            }
+            clientSawFirst.countDown()
+            buffer.copyOfRange(headLength, buffer.size) + input.readBytes()
+        }
+        assertEquals(true, upstreamWaited.get())
+        assertTrue(received.contentEquals(first + rest))
+        upstreamServer.close()
+    }
+
+    @Test
+    fun `gathered read keeps bytes read before a later failure`() {
+        // available() promises more, then the next read throws (the
+        // timeout/reset shape): the bytes already gathered must be
+        // returned, not lost with the exception.
+        val first = deterministicBytes(100)
+        val stream = object : InputStream() {
+            private var reads = 0
+            override fun read(): Int = throw UnsupportedOperationException()
+            override fun available(): Int = 500
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                reads++
+                if (reads > 1) {
+                    throw java.net.SocketTimeoutException("read timed out")
+                }
+                System.arraycopy(first, 0, b, off, first.size)
+                return first.size
+            }
+        }
+        val buffer = ByteArray(64 * 1024)
+        val gathered = MitmEngine.readGathered(stream, buffer, buffer.size)
+        assertEquals(first.size, gathered)
+        assertTrue(buffer.copyOf(gathered).contentEquals(first))
+    }
+
+    @Test
+    fun `gathered read keeps bytes when available itself fails`() {
+        val first = deterministicBytes(37)
+        val stream = object : InputStream() {
+            private var reads = 0
+            override fun read(): Int = throw UnsupportedOperationException()
+            override fun available(): Int =
+                throw java.io.IOException("stream broken")
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                reads++
+                check(reads == 1)
+                System.arraycopy(first, 0, b, off, first.size)
+                return first.size
+            }
+        }
+        val buffer = ByteArray(1024)
+        val gathered = MitmEngine.readGathered(stream, buffer, buffer.size)
+        assertEquals(first.size, gathered)
+        assertTrue(buffer.copyOf(gathered).contentEquals(first))
+    }
+
+    @Test
+    fun `gathered read failure before any byte still propagates`() {
+        val stream = object : InputStream() {
+            override fun read(): Int = throw UnsupportedOperationException()
+            override fun read(b: ByteArray, off: Int, len: Int): Int =
+                throw java.io.IOException("connection reset")
+        }
+        var propagated = false
+        try {
+            MitmEngine.readGathered(stream, ByteArray(1024), 1024)
+        } catch (_: java.io.IOException) {
+            propagated = true
+        }
+        assertTrue(propagated)
+    }
+
+    @Test
+    fun `second keep-alive request works after large chunked body`() {
+        // Framing must land exactly on the chunked terminator so the
+        // same TLS connection can carry a second inspected request.
+        val body = deterministicBytes(300 * 1024)
+        val framed = java.io.ByteArrayOutputStream()
+        var offset = 0
+        while (offset < body.size) {
+            val size = minOf(65_536, body.size - offset)
+            framed.write("${size.toString(16)}\r\n".toByteArray(Charsets.US_ASCII))
+            framed.write(body, offset, size)
+            framed.write("\r\n".toByteArray(Charsets.US_ASCII))
+            offset += size
+        }
+        framed.write("0\r\n\r\n".toByteArray(Charsets.US_ASCII))
+        val head1 = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+            .toByteArray(Charsets.US_ASCII)
+        val head2 = (
+            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n" +
+                "Connection: close\r\n\r\nok"
+            ).toByteArray(Charsets.US_ASCII)
+        val secondRequestLine = AtomicReference<String>()
+        val upstreamServer = startKeepAliveUpstream("example.test") { index, line, output ->
+            if (index == 0) {
+                output.write(head1)
+                output.write(framed.toByteArray())
+            } else {
+                secondRequestLine.set(line)
+                output.write(head2)
+            }
+            output.flush()
+        }
+        val pair = socketPair()
+        val received = AtomicReference<ByteArray>()
+        val clientThread = thread(isDaemon = true) {
+            try {
+                val context = contextTrusting(agCa.certificate)
+                val tls = context.socketFactory.createSocket(
+                    pair.client, "example.test", 443, true,
+                ) as SSLSocket
+                val parameters = tls.sslParameters
+                parameters.endpointIdentificationAlgorithm = "HTTPS"
+                setHttp11Alpn(parameters)
+                tls.sslParameters = parameters
+                tls.startHandshake()
+                tls.outputStream.write(
+                    (
+                        "GET /big HTTP/1.1\r\nHost: example.test\r\n\r\n"
+                        ).toByteArray(Charsets.US_ASCII),
+                )
+                tls.outputStream.flush()
+                val first = ByteArray(head1.size + framed.size())
+                var read = 0
+                while (read < first.size) {
+                    val n = tls.inputStream.read(first, read, first.size - read)
+                    assertTrue(n > 0)
+                    read += n
+                }
+                tls.outputStream.write(
+                    (
+                        "GET /second HTTP/1.1\r\nHost: example.test\r\n" +
+                            "Connection: close\r\n\r\n"
+                        ).toByteArray(Charsets.US_ASCII),
+                )
+                tls.outputStream.flush()
+                received.set(first + tls.inputStream.readBytes())
+                tls.close()
+            } catch (e: Exception) {
+                received.compareAndSet(
+                    null,
+                    "CLIENT-ERROR: ${e.javaClass.simpleName}: ${e.message}"
+                        .toByteArray(Charsets.US_ASCII),
+                )
+                // Unblock the engine's next-head read on failure
+                // instead of leaving it to the idle reap.
+                runCatching { pair.client.close() }
+            }
+        }
+        val prefix = peekClientHello(pair.engineInput)
+        val upstream = Socket("127.0.0.1", upstreamServer.localPort)
+        val outcome = engine().handle(
+            client = pair.engineSide,
+            clientInput = pair.engineInput,
+            prefix = prefix,
+            host = "example.test",
+            upstream = upstream,
+            upstreamPort = 443,
+            executor = executor,
+        )
+        clientThread.join(15_000)
+        assertEquals("engineLogs=$engineLogs", MitmEngine.Outcome.HANDLED, outcome)
+        assertEquals("GET /second HTTP/1.1", secondRequestLine.get())
+        assertTrue(
+            "received=${received.get()?.size} expected=" +
+                "${head1.size + framed.size() + head2.size}",
+            received.get()?.contentEquals(
+                head1 + framed.toByteArray() + head2,
+            ) == true,
+        )
+        pair.close()
+        upstreamServer.close()
+    }
+
+    private fun deterministicBytes(size: Int): ByteArray =
+        ByteArray(size) { (it * 31 % 251).toByte() }
+
+    /**
+     * Runs one GET through the engine against [upstreamServer] and
+     * returns the response body bytes (after the head). [readBody]
+     * may take over reading once the head length is known.
+     */
+    private fun runClientExchange(
+        upstreamServer: ServerSocket,
+        readBody: ((InputStream, Int) -> ByteArray)? = null,
+    ): ByteArray {
+        val pair = socketPair()
+        val body = AtomicReference<ByteArray>()
+        val clientThread = thread(isDaemon = true) {
+            try {
+                val context = contextTrusting(agCa.certificate)
+                val tls = context.socketFactory.createSocket(
+                    pair.client, "example.test", 443, true,
+                ) as SSLSocket
+                val parameters = tls.sslParameters
+                parameters.endpointIdentificationAlgorithm = "HTTPS"
+                setHttp11Alpn(parameters)
+                tls.sslParameters = parameters
+                tls.startHandshake()
+                tls.outputStream.write(
+                    (
+                        "GET /big HTTP/1.1\r\nHost: example.test\r\n" +
+                            "Connection: close\r\n\r\n"
+                        ).toByteArray(Charsets.US_ASCII),
+                )
+                tls.outputStream.flush()
+                if (readBody == null) {
+                    val all = tls.inputStream.readBytes()
+                    val headEnd = indexOfHeadEnd(all)
+                    assertTrue(headEnd > 0)
+                    body.set(all.copyOfRange(headEnd, all.size))
+                } else {
+                    // Peek the head length by reading byte-wise until
+                    // the blank line, then hand the stream over. The
+                    // head bytes are consumed here; readBody receives
+                    // a stream positioned at the body and a head
+                    // length of 0 for its own framing math.
+                    val head = java.io.ByteArrayOutputStream()
+                    var matched = 0
+                    val marker = "\r\n\r\n".toByteArray(Charsets.US_ASCII)
+                    while (matched < marker.size) {
+                        val b = tls.inputStream.read()
+                        assertTrue(b >= 0)
+                        head.write(b)
+                        matched = if (b.toByte() == marker[matched]) {
+                            matched + 1
+                        } else if (b.toByte() == marker[0]) {
+                            1
+                        } else {
+                            0
+                        }
+                    }
+                    assertTrue(
+                        String(head.toByteArray(), Charsets.US_ASCII)
+                            .contains("200 OK"),
+                    )
+                    body.set(readBody(tls.inputStream, 0))
+                }
+                tls.close()
+            } catch (e: Exception) {
+                body.compareAndSet(
+                    null,
+                    "CLIENT-ERROR: ${e.javaClass.simpleName}: ${e.message}"
+                        .toByteArray(Charsets.US_ASCII),
+                )
+            }
+        }
+        val prefix = peekClientHello(pair.engineInput)
+        val upstream = Socket("127.0.0.1", upstreamServer.localPort)
+        val outcome = engine().handle(
+            client = pair.engineSide,
+            clientInput = pair.engineInput,
+            prefix = prefix,
+            host = "example.test",
+            upstream = upstream,
+            upstreamPort = 443,
+            executor = executor,
+        )
+        clientThread.join(15_000)
+        assertEquals(
+            "engineLogs=$engineLogs",
+            MitmEngine.Outcome.HANDLED,
+            outcome,
+        )
+        pair.close()
+        return body.get() ?: ByteArray(0)
+    }
+
+    private fun indexOfHeadEnd(bytes: ByteArray): Int {
+        val marker = "\r\n\r\n".toByteArray(Charsets.US_ASCII)
+        outer@ for (i in 0..bytes.size - marker.size) {
+            for (j in marker.indices) {
+                if (bytes[i + j] != marker[j]) continue@outer
+            }
+            return i + marker.size
+        }
+        return -1
+    }
+
+    /** TLS upstream that reads the request head, then runs [respond]. */
+    private fun startCustomUpstream(
+        host: String,
+        respond: (java.io.OutputStream) -> Unit,
+    ): ServerSocket {
+        val leaf = upstreamCa.issueLeaf(host)
+        val context = SSLContext.getInstance("TLS")
+        context.init(
+            arrayOf<KeyManager>(LeafKeyManager(leaf.privateKey, leaf.chain)),
+            null,
+            null,
+        )
+        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            try {
+                server.accept().use { accepted ->
+                    accepted.soTimeout = 15_000
+                    val tls = context.socketFactory.createSocket(
+                        accepted,
+                        accepted.inetAddress.hostAddress,
+                        accepted.port,
+                        true,
+                    ) as SSLSocket
+                    tls.useClientMode = false
+                    tls.startHandshake()
+                    val reader = BufferedReader(
+                        InputStreamReader(tls.inputStream, Charsets.US_ASCII),
+                    )
+                    while (true) {
+                        val line = reader.readLine()
+                        if (line.isNullOrEmpty()) break
+                    }
+                    respond(tls.outputStream)
+                    tls.close()
+                }
+            } catch (_: Exception) {
+                // Client-side assertions surface failures.
+            }
+        }
+        return server
+    }
+
+    /**
+     * TLS upstream serving two sequential requests on one connection;
+     * [respond] gets the request index, its request line, and the
+     * output stream. The first response must keep the connection
+     * alive (no Connection: close) for the second to arrive.
+     */
+    private fun startKeepAliveUpstream(
+        host: String,
+        respond: (Int, String?, java.io.OutputStream) -> Unit,
+    ): ServerSocket {
+        val leaf = upstreamCa.issueLeaf(host)
+        val context = SSLContext.getInstance("TLS")
+        context.init(
+            arrayOf<KeyManager>(LeafKeyManager(leaf.privateKey, leaf.chain)),
+            null,
+            null,
+        )
+        val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        thread(isDaemon = true) {
+            try {
+                server.accept().use { accepted ->
+                    accepted.soTimeout = 15_000
+                    val tls = context.socketFactory.createSocket(
+                        accepted,
+                        accepted.inetAddress.hostAddress,
+                        accepted.port,
+                        true,
+                    ) as SSLSocket
+                    tls.useClientMode = false
+                    tls.startHandshake()
+                    val reader = BufferedReader(
+                        InputStreamReader(tls.inputStream, Charsets.US_ASCII),
+                    )
+                    for (index in 0..1) {
+                        val requestLine = reader.readLine()
+                        while (true) {
+                            val line = reader.readLine()
+                            if (line.isNullOrEmpty()) break
+                        }
+                        respond(index, requestLine, tls.outputStream)
+                    }
+                    tls.close()
+                }
+            } catch (_: Exception) {
+                // Client-side assertions surface failures.
+            }
+        }
+        return server
+    }
+
     // -------------------------------------------------------------- helpers
 
     private class SocketPair(

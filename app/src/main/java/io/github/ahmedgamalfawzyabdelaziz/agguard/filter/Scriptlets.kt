@@ -563,7 +563,7 @@ try{apply(rules[k]);}catch(e){}}
  * blocked even on a trusted click. Same-origin navigation untouched.
  */
 object PopupGuard {
-    const val VERSION = 8
+    const val VERSION = 9
 
     // v2 (v0.7.0): v1 only blocked cross-origin window.open(url), so
     // popunder-library-style popunders still opened a tab via window.open() /
@@ -785,8 +785,6 @@ passing=true;try{oc.call(stack[vi]);}finally{passing=false;}
 report('clickPassed','',1);}}catch(err){passing=false;}};
 document.addEventListener('click',layerClick,true);
 document.addEventListener('DOMContentLoaded',sweepLayers);
-try{new MutationObserver(function(){sweepLayers();})
-.observe(document.documentElement,{childList:true,subtree:true});}catch(e){}
 var od=EventTarget.prototype.dispatchEvent;
 EventTarget.prototype.dispatchEvent=function(e){if(e&&!e.isTrusted&&
 ((e.type==='click'&&this.href&&blankTarget(this))||(e.type==='submit'&&badForm(this,null)))){
@@ -799,8 +797,6 @@ var m=c.match(/url\s*=\s*([^;]+)/i);
 if(m&&cross(m[1].trim().replace(/^['"]|['"]$/g,''))){report('meta',m[1]);ms[i].remove();}}}catch(e){}};
 killMeta(document);
 document.addEventListener('DOMContentLoaded',function(){killMeta(document);});
-try{new MutationObserver(function(){killMeta(document);})
-.observe(document.documentElement,{childList:true,subtree:true});}catch(e){}
 try{if(window.navigation&&navigation.addEventListener){
 navigation.addEventListener('navigate',function(e){try{
 var u=e.destination&&e.destination.url;
@@ -816,9 +812,43 @@ var scanFrames=function(){try{var fs=document.querySelectorAll('iframe');
 for(var i=0;i<fs.length;i++)patchFrame(fs[i]);}catch(e){}};
 document.addEventListener('load',function(e){
 if(e.target&&e.target.tagName==='IFRAME')patchFrame(e.target);},true);
-try{new MutationObserver(scanFrames).observe(document.documentElement,
-{childList:true,subtree:true});}catch(e){}
-setInterval(function(){scanFrames();sweepLayers();},5000);
+// v9 (battery): one merged observer instead of three. Cheap targeted
+// work stays immediate -- killMeta only when a meta node is actually
+// added or armed, patchFrame only for added iframes -- while the
+// expensive sweepLayers (elementsFromPoint + computed styles) is
+// coalesced to one trailing run 300ms after a mutation burst and
+// skipped while the page is hidden. The click path above is
+// untouched. A meta refresh can also be armed AFTER insertion by
+// setting http-equiv/content attributes on an existing node, which
+// childList alone never sees; the attribute filter is narrowed to
+// those two names so unrelated attribute churn costs nothing, and
+// killMeta also rides the visibility/interval passes as a backstop
+// for anything the observer missed.
+var sweepTimer=0;
+var scheduleSweep=function(){if(sweepTimer||document.hidden)return;
+sweepTimer=setTimeout(function(){sweepTimer=0;
+if(!document.hidden)sweepLayers();},300);};
+try{new MutationObserver(function(muts){try{
+for(var i=0;i<muts.length;i++){
+if(muts[i].type==='attributes'){
+var t=muts[i].target;
+if(t&&t.tagName==='META')killMeta(document);
+continue;}
+var added=muts[i].addedNodes;
+for(var j=0;j<added.length;j++){var n=added[j];
+if(!n||n.nodeType!==1)continue;
+if(n.tagName==='META'||(n.querySelector&&
+n.querySelector('meta[http-equiv="refresh" i]')))killMeta(document);
+if(n.tagName==='IFRAME')patchFrame(n);
+else if(n.querySelectorAll){var fs=n.querySelectorAll('iframe');
+for(var k=0;k<fs.length;k++)patchFrame(fs[k]);}
+scheduleSweep();}}}catch(e){}})
+.observe(document.documentElement,{childList:true,subtree:true,
+attributes:true,attributeFilter:['http-equiv','content']});}catch(e){}
+document.addEventListener('visibilitychange',function(){
+if(!document.hidden){killMeta(document);scanFrames();scheduleSweep();}});
+setInterval(function(){if(!document.hidden){
+killMeta(document);scanFrames();sweepLayers();}},15000);
 """ + "}catch(e){}})();</script>"
 }
 

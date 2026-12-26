@@ -54,21 +54,101 @@ class FeaturesTest {
         assertEquals(0 to 6, selfTestScore(bad))
     }
 
+    private fun week(
+        startDay: Long,
+        blockedPerDay: List<Long>,
+        allowedPerDay: Long = 10,
+    ): List<FilterStats.DayStat> = blockedPerDay.mapIndexed { index, blocked ->
+        FilterStats.DayStat(startDay + index, blocked, allowedPerDay, blocked * 100)
+    }
+
+    private fun reportStats(
+        previous: List<FilterStats.DayStat>,
+        current: List<FilterStats.DayStat>,
+        dailySinceDay: Long,
+    ) = FilterStats.Snapshot(
+        weekly = current,
+        previousWeekly = previous,
+        dailySinceDay = dailySinceDay,
+        recentBlocked = listOf(FilterStats.BlockedDomain("secret.example", 9)),
+    )
+
     @Test
-    fun weeklyReportMath() {
-        val stats = FilterStats.Snapshot(
-            weekly = listOf(
-                FilterStats.DayStat(1, 100, 0, 0),
-                FilterStats.DayStat(2, 100, 0, 0),
-                FilterStats.DayStat(3, 150, 0, 0),
-            ),
-            recentBlocked = listOf(
-                FilterStats.BlockedDomain("a.example", 2),
-                FilterStats.BlockedDomain("b.example", 9),
-            ),
+    fun weeklyComparisonGatesAndPercent() {
+        // 14 recorded days (87..100), 7 active days each week,
+        // previous blocked 70 -> current 105 = +50%.
+        val stats = reportStats(
+            previous = week(87, List(7) { 10L }),
+            current = week(94, List(7) { 15L }),
+            dailySinceDay = 87,
         )
-        assertEquals(50, weeklyTrendPercent(stats))
-        assertEquals("b.example", topBlockedDomains(stats).first().domain)
-        assertNull(weeklyTrendPercent(FilterStats.Snapshot()))
+        val comparison = weeklyComparison(stats)!!
+        assertEquals(105L, comparison.currentBlocked)
+        assertEquals(70L, comparison.previousBlocked)
+        assertEquals(50, comparison.percentChange)
+
+        // Only 13 recorded days: no comparison yet.
+        assertNull(weeklyComparison(stats.copy(dailySinceDay = 88)))
+        // Unknown recording start: no comparison.
+        assertNull(weeklyComparison(stats.copy(dailySinceDay = -1)))
+        // Fewer than 5 active days in the previous week.
+        val quietPrevious = week(
+            87, listOf(10, 10, 10, 10, 0, 0, 0), allowedPerDay = 0,
+        )
+        assertNull(
+            weeklyComparison(stats.copy(previousWeekly = quietPrevious)),
+        )
+        // Fewer than 5 active days in the current week.
+        val quietCurrent = week(
+            94, listOf(15, 15, 15, 15, 0, 0, 0), allowedPerDay = 0,
+        )
+        assertNull(weeklyComparison(stats.copy(weekly = quietCurrent)))
+    }
+
+    @Test
+    fun weeklyComparisonCountsOnlyBelowBaseOfTwenty() {
+        // Previous week blocked 14 (< 20): counts, no percentage.
+        val stats = reportStats(
+            previous = week(87, List(7) { 2L }),
+            current = week(94, List(7) { 6L }),
+            dailySinceDay = 87,
+        )
+        val comparison = weeklyComparison(stats)!!
+        assertEquals(42L, comparison.currentBlocked)
+        assertEquals(14L, comparison.previousBlocked)
+        assertNull(comparison.percentChange)
+    }
+
+    @Test
+    fun weeklyModelAndShareHaveNoDomains() {
+        val stats = reportStats(
+            previous = week(87, List(7) { 10L }),
+            current = week(94, List(7) { 15L }),
+            dailySinceDay = 87,
+        )
+        val model = weeklyReportModel(stats)
+        assertEquals(105L, model.blocked)
+        assertEquals(70L, model.allowed)
+        assertEquals(175L, model.attempts)
+        assertTrue(model.hasActivity)
+        // Saved range brackets the point estimate.
+        assertTrue(model.savedRangeLow <= model.savedBytes)
+        assertTrue(model.savedRangeHigh >= model.savedBytes)
+
+        val share = weeklyShareText(
+            title = "Last 7 days report",
+            dates = "1 Jan 2026 to 7 Jan 2026",
+            attempts = "Of 175 requests, blocked 105",
+            saved = "Saved roughly between 5 KB and 20 KB",
+            comparison = "Last week 70; this week 105 (+50%)",
+        )
+        assertTrue(share.contains("1 Jan 2026 to 7 Jan 2026"))
+        assertTrue(share.contains("between 5 KB and 20 KB"))
+        assertFalse(share.contains("secret.example"))
+        // No comparison line when gated out.
+        val withoutComparison = weeklyShareText(
+            "t", "d", "a", "s", comparison = null,
+        )
+        assertEquals(4, withoutComparison.lines().size)
     }
 }

@@ -64,15 +64,19 @@ class SelectorRelayTest {
     private fun echoPort() = echoChannel.socket().localPort
 
     /** Opens a client socket whose traffic the relay forwards to echo. */
-    private fun relayedClient(idleTimeoutMs: Long = 300_000, onClose: () -> Unit = {}): Socket {
+    private fun relayedClient(
+        idleTimeoutMs: Long = 300_000,
+        upstreamPort: Int = echoPort(),
+        onClose: () -> Unit = {},
+    ): Socket {
         val pair = ServerSocketChannel.open()
         pair.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
         val client = Socket("127.0.0.1", pair.socket().localPort)
-        client.soTimeout = 10_000
+        client.soTimeout = 15_000
         val accepted = pair.accept()
         pair.close()
         val upstream = SocketChannel.open()
-        upstream.socket().connect(InetSocketAddress("127.0.0.1", echoPort()), 5_000)
+        upstream.socket().connect(InetSocketAddress("127.0.0.1", upstreamPort), 5_000)
         relay.register(accepted, upstream, ByteArray(0), idleTimeoutMs, onClose)
         return client
     }
@@ -131,6 +135,86 @@ class SelectorRelayTest {
         // Echo server sees EOF, closes; relay must end the connection.
         assertTrue(closed.await(10, TimeUnit.SECONDS))
         client.close()
+    }
+
+    @Test
+    fun largePayloadIsByteExactBothWays() {
+        val payload = ByteArray(1024 * 1024) { (it * 31 % 251).toByte() }
+        val client = relayedClient()
+        val writer = thread(isDaemon = true) {
+            client.getOutputStream().write(payload)
+            client.getOutputStream().flush()
+        }
+        val received = ByteArray(payload.size)
+        var read = 0
+        while (read < received.size) {
+            val n = client.getInputStream().read(received, read, received.size - read)
+            assertTrue(n > 0)
+            read += n
+        }
+        writer.join(10_000)
+        assertTrue(received.contentEquals(payload))
+        client.close()
+    }
+
+    @Test
+    fun halfCloseWithPendingBytesDeliversEverythingThenEof() {
+        // Receiver that does not read at first: the relay queue fills
+        // (partial writes, backpressure), then the client half-closes
+        // with bytes still pending. Every byte must still arrive, in
+        // order, followed by EOF.
+        val payload = ByteArray(1024 * 1024) { (it * 17 % 241).toByte() }
+        val server = java.net.ServerSocket(
+            0, 50, InetAddress.getByName("127.0.0.1"),
+        )
+        // Small receive window so partial writes really happen.
+        server.receiveBufferSize = 8192
+        val closed = CountDownLatch(1)
+        val client = relayedClient(
+            upstreamPort = server.localPort,
+            onClose = { closed.countDown() },
+        )
+        val accepted = server.accept()
+        accepted.soTimeout = 15_000
+        val writer = thread(isDaemon = true) {
+            client.getOutputStream().write(payload)
+            client.getOutputStream().flush()
+            client.shutdownOutput()
+        }
+        // Let pending bytes pile up against the unread socket.
+        Thread.sleep(700)
+        val received = accepted.getInputStream().readBytes()
+        assertTrue(received.contentEquals(payload))
+        writer.join(10_000)
+        accepted.close()
+        server.close()
+        assertTrue(closed.await(10, TimeUnit.SECONDS))
+        client.close()
+    }
+
+    @Test
+    fun gatheringWindowIsCappedAndKeepsQueueOrder() {
+        // Thousands of tiny queued chunks must not make each write
+        // attempt copy the whole queue: the window is the first 32
+        // buffers, in order, and the rest stay queued untouched.
+        val pending = java.util.ArrayDeque<java.nio.ByteBuffer>()
+        val buffers = (0 until 5_000).map { index ->
+            java.nio.ByteBuffer.wrap(byteArrayOf(index.toByte()))
+        }
+        buffers.forEach { pending.add(it) }
+        val window = SelectorRelay.gatheringWindow(pending, 32)
+        assertEquals(32, window.size)
+        window.forEachIndexed { index, buffer ->
+            assertTrue(buffer === buffers[index])
+        }
+        assertEquals(5_000, pending.size)
+        // Fewer queued than the cap: all of them, still in order.
+        val small = java.util.ArrayDeque(buffers.take(3))
+        val smallWindow = SelectorRelay.gatheringWindow(small, 32)
+        assertEquals(3, smallWindow.size)
+        smallWindow.forEachIndexed { index, buffer ->
+            assertTrue(buffer === buffers[index])
+        }
     }
 
     @Test

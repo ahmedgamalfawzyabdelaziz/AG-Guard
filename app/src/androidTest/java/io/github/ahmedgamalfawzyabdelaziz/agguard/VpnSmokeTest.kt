@@ -266,9 +266,17 @@ class VpnSmokeTest {
         // Bottom navigation: every tab must open and show its content.
         // (Arabic is the default UI language on a fresh install.)
         clickText("لوحة المعلومات", 10_000)
+        // The last-7-days report card sits at the top of the dashboard
+        // (v0.13.0), which pushes the blocked-ratio card below the fold
+        // on emulator-sized screens: assert the report first, then
+        // scroll to the ratio instead of expecting it visible at once.
+        assertTrue(
+            "Dashboard should show the last-7-days report",
+            waitForText("تقرير آخر 7 أيام", 10_000) != null,
+        )
         assertTrue(
             "Dashboard should show the blocked ratio",
-            waitForText("نسبة الحجب", 10_000) != null,
+            scrollUntilText("نسبة الحجب", 20_000) != null,
         )
         capture("02-dashboard")
 

@@ -99,10 +99,21 @@ object FilterStats {
         val dnsLatencyCount: Long = 0,
         /**
          * Last 7 days (oldest first, today last) from persisted daily
-         * buckets. Refreshed on the throttled persist, so it can lag
-         * live counters by up to the persist throttle (30s).
+         * buckets. Refreshed on the throttled persist and when the
+         * dashboard opens (refreshDailyWindow), so the date window
+         * is never stale there; counts can lag live counters by up
+         * to the persist throttle (60s) between refreshes.
          */
         val weekly: List<DayStat> = emptyList(),
+        /** The 7 days before [weekly] (oldest first), for comparison. */
+        val previousWeekly: List<DayStat> = emptyList(),
+        /**
+         * First epoch day daily recording is known to cover
+         * (persisted as daily_since_day); -1 if unknown. Days before
+         * it show zero because nothing was recorded, not because
+         * nothing happened -- the weekly comparison gates on this.
+         */
+        val dailySinceDay: Long = -1,
     ) {
         val totalBlocked: Long get() = blockedTcp + blockedDns
         val totalAllowed: Long get() = allowedTcp + allowedDns
@@ -121,7 +132,8 @@ object FilterStats {
 
     private const val MAX_RECENT = 50
     private const val PREFS = "agguard_stats"
-    private const val PERSIST_THROTTLE_MS = 30_000L
+    private const val PERSIST_THROTTLE_MS = 60_000L
+    private const val RETAINED_DAYS = 14
 
     private val _state = MutableStateFlow(Snapshot())
     val state: StateFlow<Snapshot> = _state.asStateFlow()
@@ -133,9 +145,10 @@ object FilterStats {
 
     // Daily buckets for weekly stats. Today's counts live in atomics
     // (hot path: three adds, no prefs write per event) and are flushed
-    // by the same 30s throttled persist as the totals. Only 7 days are
-    // kept; older buckets are pruned. No timer: rollover is noticed by
-    // the first counter event (or persist) of the new day.
+    // by the same 60s throttled persist as the totals. 14 days are
+    // kept (this week + the week before, for comparison); older
+    // buckets are pruned. No timer: rollover is noticed by the first
+    // counter event (or persist) of the new day.
     @Volatile
     private var dailyDay: Long = -1
     @Volatile
@@ -154,72 +167,139 @@ object FilterStats {
         return today.toEpochDay()
     }
 
+    /** Epoch day encoded in a day_<epochDay>_<field> key, or null. */
+    internal fun dayKeyEpochDay(key: String): Long? {
+        if (!key.startsWith("day_")) return null
+        return key.removePrefix("day_").substringBefore('_').toLongOrNull()
+    }
+
+    /** Keys outside the [RETAINED_DAYS]-day retention window. */
+    internal fun prunedDayKeys(keys: Set<String>, today: Long): List<String> =
+        keys.filter { key ->
+            val day = dayKeyEpochDay(key)
+            day != null && day < today - (RETAINED_DAYS - 1)
+        }
+
+    /**
+     * daily_since_day value: the persisted one if present, else
+     * migrated from the oldest retained daily bucket, else today
+     * (recording starts now). Never invents earlier coverage.
+     */
+    internal fun migratedDailySinceDay(
+        keys: Set<String>,
+        existing: Long?,
+        today: Long,
+    ): Long = existing
+        ?: keys.mapNotNull { dayKeyEpochDay(it) }.minOrNull()
+        ?: today
+
+    @Volatile
+    private var dailySinceDay: Long = -1
+
+    /**
+     * Rollover is forward-only: a clock/timezone step backwards
+     * (today <= the bucket day) must never rewind the buckets --
+     * rewinding would reload an older day over the live atomics
+     * and then overwrite a newer day's persisted bucket with them.
+     * Counting simply continues into the current bucket until the
+     * real date catches up. Initial load (dailyDay = -1) rolls.
+     */
+    internal fun shouldRollOver(currentDay: Long, today: Long): Boolean =
+        today > currentDay
+
+    /**
+     * Settles any pending forward rollover; call with [dailyLock]
+     * held. Returns the bucket day counts belong to right now
+     * (the later of the wall-clock day and the current bucket).
+     */
+    private fun ensureDailyDayLocked(): Long {
+        val today = todayEpochDay()
+        if (shouldRollOver(dailyDay, today)) rolloverLocked(today)
+        return if (dailyDay >= 0) dailyDay else today
+    }
+
     /** Loads/prunes daily buckets; call with [dailyLock] held. */
     private fun rolloverLocked(today: Long) {
         val p = prefs ?: return
-        if (dailyDay >= 0 && dailyDay != today) writeDailyBucket(p, dailyDay)
+        if (dailyDay >= 0 && !shouldRollOver(dailyDay, today)) return
+        val previousDay = dailyDay
+        val previousBlocked = dailyBlocked.get()
+        val previousAllowed = dailyAllowed.get()
+        val previousSaved = dailySaved.get()
         dailyDay = today
         dailyBlocked.set(p.getLong("day_${today}_blocked", 0))
         dailyAllowed.set(p.getLong("day_${today}_allowed", 0))
         dailySaved.set(p.getLong("day_${today}_saved", 0))
-        val editor = p.edit()
-        var pruned = false
-        for (key in p.all.keys) {
-            if (!key.startsWith("day_")) continue
-            val day = key.removePrefix("day_").substringBefore('_')
-                .toLongOrNull() ?: continue
-            if (day < today - 6) {
-                editor.remove(key)
-                pruned = true
-            }
+        val existingSince = if (p.contains("daily_since_day")) {
+            p.getLong("daily_since_day", today)
+        } else {
+            null
         }
-        if (pruned) editor.apply()
-    }
-
-    private fun writeDailyBucket(p: SharedPreferences, day: Long) {
-        p.edit()
-            .putLong("day_${day}_blocked", dailyBlocked.get())
-            .putLong("day_${day}_allowed", dailyAllowed.get())
-            .putLong("day_${day}_saved", dailySaved.get())
-            .apply()
+        val since = migratedDailySinceDay(p.all.keys, existingSince, today)
+        dailySinceDay = since
+        // One editor for the whole rollover: yesterday's bucket,
+        // retention pruning, and the since-day migration.
+        val editor = p.edit()
+        if (previousDay >= 0 && previousDay != today) {
+            editor.putLong("day_${previousDay}_blocked", previousBlocked)
+                .putLong("day_${previousDay}_allowed", previousAllowed)
+                .putLong("day_${previousDay}_saved", previousSaved)
+        }
+        prunedDayKeys(p.all.keys, today).forEach { editor.remove(it) }
+        if (existingSince == null) editor.putLong("daily_since_day", since)
+        editor.apply()
     }
 
     private fun dailyAdd(blocked: Long, allowed: Long, saved: Long) {
         if (prefs == null) return
-        val today = todayEpochDay()
-        if (today != dailyDay) {
-            synchronized(dailyLock) {
-                if (today != dailyDay) rolloverLocked(today)
+        // Day check and adds under one lock: without it, an event
+        // that read the date just before midnight could add into
+        // the next day's atomics after another thread rolled over
+        // (misattributed), and a rollover flushing/loading the
+        // atomics could drop a concurrent increment (lost). The
+        // lock is uncontended except at the midnight instant.
+        synchronized(dailyLock) {
+            ensureDailyDayLocked()
+            if (blocked != 0L) dailyBlocked.addAndGet(blocked)
+            if (allowed != 0L) dailyAllowed.addAndGet(allowed)
+            if (saved != 0L) dailySaved.addAndGet(saved)
+        }
+    }
+
+    /** Days [fromBack]..[toBack] days ago, oldest first. */
+    private fun dayList(fromBack: Int, toBack: Int): List<DayStat> {
+        val p = prefs ?: return emptyList()
+        // Window day and today's atomics read under the lock, so a
+        // midnight rollover cannot pair yesterday's label with
+        // today's counts (or the reverse).
+        synchronized(dailyLock) {
+            val today = ensureDailyDayLocked()
+            return (fromBack downTo toBack).map { back ->
+                val day = today - back
+                if (back == 0) {
+                    DayStat(
+                        day,
+                        dailyBlocked.get(),
+                        dailyAllowed.get(),
+                        dailySaved.get(),
+                    )
+                } else {
+                    DayStat(
+                        day,
+                        p.getLong("day_${day}_blocked", 0),
+                        p.getLong("day_${day}_allowed", 0),
+                        p.getLong("day_${day}_saved", 0),
+                    )
+                }
             }
         }
-        if (blocked != 0L) dailyBlocked.addAndGet(blocked)
-        if (allowed != 0L) dailyAllowed.addAndGet(allowed)
-        if (saved != 0L) dailySaved.addAndGet(saved)
     }
 
     /** Last 7 days oldest-first; today from the live atomics. */
-    private fun weeklyList(): List<DayStat> {
-        val p = prefs ?: return emptyList()
-        val today = todayEpochDay()
-        if (today != dailyDay) {
-            synchronized(dailyLock) {
-                if (today != dailyDay) rolloverLocked(today)
-            }
-        }
-        return (6 downTo 0).map { back ->
-            val day = today - back
-            if (back == 0) {
-                DayStat(day, dailyBlocked.get(), dailyAllowed.get(), dailySaved.get())
-            } else {
-                DayStat(
-                    day,
-                    p.getLong("day_${day}_blocked", 0),
-                    p.getLong("day_${day}_allowed", 0),
-                    p.getLong("day_${day}_saved", 0),
-                )
-            }
-        }
-    }
+    private fun weeklyList(): List<DayStat> = dayList(6, 0)
+
+    /** The 7 days before the last 7, oldest first. */
+    private fun previousWeeklyList(): List<DayStat> = dayList(13, 7)
 
     /** Loads persisted totals once at process start. */
     fun init(context: Context) {
@@ -247,6 +327,8 @@ object FilterStats {
         _state.update {
             it.copy(
                 weekly = weeklyList(),
+                previousWeekly = previousWeeklyList(),
+                dailySinceDay = dailySinceDay,
                 blockedTcp = blockedTcp,
                 allowedTcp = p.getLong("allowed_tcp", 0),
                 blockedDns = blockedDns,
@@ -273,8 +355,13 @@ object FilterStats {
         val now = System.currentTimeMillis()
         if (!force && now - lastPersistMs < PERSIST_THROTTLE_MS) return
         lastPersistMs = now
+        // Refreshing the day lists first settles any midnight
+        // rollover, so the daily bucket merged below is today's.
+        val weekly = weeklyList()
+        val previousWeekly = previousWeeklyList()
         val s = _state.value
-        p.edit()
+        // Totals and today's daily bucket in one editor / one apply.
+        val editor = p.edit()
             .putLong("blocked_tcp", s.blockedTcp)
             .putLong("allowed_tcp", s.allowedTcp)
             .putLong("blocked_dns", s.blockedDns)
@@ -284,11 +371,64 @@ object FilterStats {
             .putLong("saved_bytes_total", s.savedBytesTotal)
             .putLong("heartbeat_ms", now)
             .putString("saved_calibration", DataSaved.encodeCalibration())
-            .apply()
-        if (dailyDay >= 0) writeDailyBucket(p, dailyDay)
+        // Bucket day and its values snapshot under the lock: a
+        // rollover between reading dailyDay and the atomics would
+        // otherwise write the new day's values into the old day's
+        // keys, overwriting its flushed bucket.
+        val dailySnapshot = synchronized(dailyLock) {
+            if (dailyDay >= 0) {
+                longArrayOf(
+                    dailyDay,
+                    dailyBlocked.get(),
+                    dailyAllowed.get(),
+                    dailySaved.get(),
+                )
+            } else {
+                null
+            }
+        }
+        if (dailySnapshot != null) {
+            editor.putLong("day_${dailySnapshot[0]}_blocked", dailySnapshot[1])
+                .putLong("day_${dailySnapshot[0]}_allowed", dailySnapshot[2])
+                .putLong("day_${dailySnapshot[0]}_saved", dailySnapshot[3])
+        }
+        editor.apply()
+        if (_state.value.weekly != weekly ||
+            _state.value.previousWeekly != previousWeekly ||
+            _state.value.dailySinceDay != dailySinceDay
+        ) {
+            _state.update {
+                it.copy(
+                    weekly = weekly,
+                    previousWeekly = previousWeekly,
+                    dailySinceDay = dailySinceDay,
+                )
+            }
+        }
+    }
+
+    /**
+     * Re-checks the date and republishes the weekly window. The
+     * window otherwise only refreshes on the traffic-driven
+     * persist, so opening the dashboard after midnight with no
+     * traffic since would still label yesterday as today. Called
+     * when the dashboard opens/resumes; no timer involved.
+     */
+    fun refreshDailyWindow() {
+        if (prefs == null) return
         val weekly = weeklyList()
-        if (_state.value.weekly != weekly) {
-            _state.update { it.copy(weekly = weekly) }
+        val previousWeekly = previousWeeklyList()
+        if (_state.value.weekly != weekly ||
+            _state.value.previousWeekly != previousWeekly ||
+            _state.value.dailySinceDay != dailySinceDay
+        ) {
+            _state.update {
+                it.copy(
+                    weekly = weekly,
+                    previousWeekly = previousWeekly,
+                    dailySinceDay = dailySinceDay,
+                )
+            }
         }
     }
 
@@ -524,9 +664,19 @@ object FilterStats {
     /** User reset of the data-saved estimate (cumulative + session). */
     fun resetSavedBytes() {
         _state.update { it.copy(savedBytesTotal = 0, savedBytesSession = 0) }
-        // Today's weekly saved estimate resets too; past days stay as
-        // history (they are not part of the cumulative total anymore).
-        dailySaved.set(0)
+        // Every retained day's saved estimate resets too, so the
+        // weekly report cannot keep showing savings the user just
+        // cleared. Blocked/allowed counts are untouched.
+        synchronized(dailyLock) { dailySaved.set(0) }
+        prefs?.let { p ->
+            val editor = p.edit()
+            for (key in p.all.keys) {
+                if (dayKeyEpochDay(key) != null && key.endsWith("_saved")) {
+                    editor.putLong(key, 0)
+                }
+            }
+            editor.apply()
+        }
         persistThrottled(force = true)
     }
 

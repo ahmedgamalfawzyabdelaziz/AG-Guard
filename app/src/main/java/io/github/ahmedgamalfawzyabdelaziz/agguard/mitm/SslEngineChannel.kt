@@ -139,39 +139,84 @@ class SslEngineChannel(
         }
     }
 
-    /** Encrypts and writes application data, flushing to the network. */
+    /**
+     * Encrypts and writes application data, flushing to the network.
+     *
+     * Large writes (downloads) grow [netOut] lazily to ~64KB once and
+     * accumulate several TLS records before one flush, instead of a
+     * socket write + flush per ~16KB record. Small writes keep the
+     * packet-sized buffer and behave exactly as before. The flush at
+     * the end of the call always happens, so nothing is held back
+     * waiting for more data.
+     */
     fun writePlaintext(buffer: ByteArray, offset: Int, length: Int) {
         val source = ByteBuffer.wrap(buffer, offset, length)
         synchronized(outputLock) {
-            while (source.hasRemaining()) {
-                netOut.clear()
-                val result = synchronized(engineLock) { engine.wrap(source, netOut) }
-                when (result.status) {
-                    SSLEngineResult.Status.OK -> flushNetOut()
-                    SSLEngineResult.Status.BUFFER_OVERFLOW -> growNetOut()
-                    SSLEngineResult.Status.CLOSED ->
-                        throw SSLException("TLS engine closed while writing")
-                    SSLEngineResult.Status.BUFFER_UNDERFLOW ->
-                        throw SSLException("Unexpected BUFFER_UNDERFLOW on wrap")
-                }
-                if (result.bytesConsumed() == 0 && result.bytesProduced() == 0 &&
-                    result.status == SSLEngineResult.Status.OK
-                ) {
-                    if (result.handshakeStatus.name == "NEED_UNWRAP_AGAIN") {
-                        // TLS 1.3 post-handshake data buffered inside the
-                        // engine must be unwrapped before wrap can progress.
-                        // The reader may be blocked on the network, so drive
-                        // one empty unwrap here instead of spinning forever.
-                        driveUnwrapAgain()
-                    } else {
-                        // No progress: pending post-handshake data was
-                        // flushed (or the engine needs inbound data the
-                        // reader owns). Avoid spinning; the next wrap will
-                        // make progress once the reader processes inbound
-                        // records.
-                        Thread.yield()
+            if (length > LARGE_WRITE_BYTES &&
+                netOut.capacity() < LARGE_NET_OUT_BYTES
+            ) {
+                // Between calls netOut is empty (write mode, flushed),
+                // so replacing it drops nothing.
+                netOut = ByteBuffer.allocate(LARGE_NET_OUT_BYTES)
+            }
+            netOut.clear()
+            try {
+                while (source.hasRemaining()) {
+                    if (netOut.position() > 0 &&
+                        netOut.remaining() < engine.session.packetBufferSize
+                    ) {
+                        // Not room for another full record: flush the
+                        // accumulated ones and keep encrypting.
+                        flushNetOut()
+                    }
+                    val result = synchronized(engineLock) {
+                        engine.wrap(source, netOut)
+                    }
+                    when (result.status) {
+                        SSLEngineResult.Status.OK -> Unit // accumulate
+                        SSLEngineResult.Status.BUFFER_OVERFLOW -> {
+                            if (netOut.position() > 0) {
+                                // Flush what accumulated, then retry the
+                                // same source bytes into the empty buffer.
+                                flushNetOut()
+                            } else {
+                                // One record alone exceeds the buffer.
+                                growNetOut()
+                            }
+                        }
+                        SSLEngineResult.Status.CLOSED -> {
+                            flushNetOut()
+                            throw SSLException("TLS engine closed while writing")
+                        }
+                        SSLEngineResult.Status.BUFFER_UNDERFLOW ->
+                            throw SSLException("Unexpected BUFFER_UNDERFLOW on wrap")
+                    }
+                    if (result.bytesConsumed() == 0 && result.bytesProduced() == 0 &&
+                        result.status == SSLEngineResult.Status.OK
+                    ) {
+                        // Flush first: driveUnwrapAgain/wrapFlight reuse
+                        // netOut, and the peer should not wait on us.
+                        flushNetOut()
+                        if (result.handshakeStatus.name == "NEED_UNWRAP_AGAIN") {
+                            // TLS 1.3 post-handshake data buffered inside
+                            // the engine must be unwrapped before wrap can
+                            // progress. The reader may be blocked on the
+                            // network, so drive one empty unwrap here
+                            // instead of spinning forever.
+                            driveUnwrapAgain()
+                        } else {
+                            // No progress: pending post-handshake data was
+                            // flushed (or the engine needs inbound data the
+                            // reader owns). Avoid spinning; the next wrap
+                            // will make progress once the reader processes
+                            // inbound records.
+                            Thread.yield()
+                        }
+                        netOut.clear()
                     }
                 }
+            } finally {
+                flushNetOut()
             }
         }
     }
@@ -471,6 +516,11 @@ class SslEngineChannel(
         // Bound on consecutive no-progress NEED_UNWRAP_AGAIN unwraps, so a
         // stuck engine falls back to reading the network instead of spinning.
         const val MAX_UNWRAP_AGAIN = 16
+
+        // Writes above one TLS record grow netOut to hold ~4 records
+        // per flush; at or below it the packet-sized buffer is kept.
+        const val LARGE_WRITE_BYTES = 16 * 1024
+        const val LARGE_NET_OUT_BYTES = 64 * 1024
     }
 }
 
@@ -512,7 +562,7 @@ class SslEngineOutputStream(private val channel: SslEngineChannel) : OutputStrea
     }
 
     override fun flush() {
-        // writePlaintext already flushes every record to the network.
+        // writePlaintext flushes at the end of every call.
     }
 
     override fun close() {

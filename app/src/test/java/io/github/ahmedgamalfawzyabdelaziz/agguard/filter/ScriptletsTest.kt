@@ -137,6 +137,36 @@ class ScriptletsTest {
         assertTrue(js.contains("touchend"))
         assertTrue(js.contains("playRetry"))
         assertTrue(js.contains("playStarted"))
+        // v9 (battery): one merged observer, coalesced sweep, hidden
+        // pages skipped, 15s interval; click path guards unchanged.
+        assertTrue(PopupGuard.VERSION >= 9)
+        assertEquals(1, js.split("new MutationObserver").size - 1)
+        assertTrue(js.contains("scheduleSweep"))
+        assertTrue(js.contains("document.hidden"))
+        assertTrue(js.contains("visibilitychange"))
+        assertTrue(js.contains("killMeta(document)"))
+        // A meta refresh armed after insertion (setAttribute
+        // http-equiv/content on an existing node) produces no
+        // childList record: the merged observer must also watch
+        // those two attributes, narrowed by attributeFilter, and
+        // killMeta rides the visibility/interval passes as backstop.
+        assertTrue(js.contains("attributes:true"))
+        assertTrue(
+            js.contains("attributeFilter:['http-equiv','content']"),
+        )
+        assertTrue(js.contains("muts[i].type==='attributes'"))
+        assertTrue(js.contains("t.tagName==='META'"))
+        assertTrue(
+            js.contains(
+                "if(!document.hidden){killMeta(document);" +
+                    "scanFrames();scheduleSweep();}",
+            ),
+        )
+        assertTrue(js.contains("},15000)"))
+        assertFalse(js.contains("},5000)"))
+        assertTrue(js.contains("anchorGuard"))
+        assertTrue(js.contains("layerClick"))
+        assertTrue(js.all { it.code < 128 })
     }
 
     @Test
