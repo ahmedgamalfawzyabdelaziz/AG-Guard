@@ -39,3 +39,11 @@
 -keep class io.github.ahmedgamalfawzyabdelaziz.agguard.ui.UiSettings { *; }
 -keep class io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppLanguage { *; }
 -keep class io.github.ahmedgamalfawzyabdelaziz.agguard.ui.ThemeMode { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.update.AppUpdater { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.update.AppUpdater$* { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateChecker { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateFailure { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppSettings { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppSettings$* { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.BootReceiver { *; }
+-keep class io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.BootReceiver$* { *; }

@@ -33,7 +33,7 @@ object UpdateDownload {
             val speedBytesPerSec: Long,
         ) : State
         data class Ready(val version: String, val apk: File) : State
-        data class Failed(val version: String) : State
+        data class Failed(val version: String, val failure: UpdateFailure) : State
     }
 
     private val _state = MutableStateFlow<State>(State.Idle)
@@ -71,9 +71,16 @@ object UpdateDownload {
                     // Explicit cancel keeps partial files for resume
                     // and is not a failure to report. A superseded
                     // generation publishes nothing at all.
+                    val failure = AppUpdater.classify(e)
                     synchronized(lock) {
                         if (generation.get() == gen) {
-                            _state.value = State.Failed(info.version)
+                            UpdateChecker.recordFailure(
+                                appContext, "download", failure,
+                                toVersion = info.version,
+                                variant = info.variant,
+                                httpCode = AppUpdater.httpCodeOf(e),
+                            )
+                            _state.value = State.Failed(info.version, failure)
                         }
                     }
                 }
@@ -99,6 +106,15 @@ object UpdateDownload {
 
     /** Current generation, for tests of the guard above. */
     internal fun currentGeneration(): Long = generation.get()
+
+    /** Drops a Ready/Failed state (e.g. the verified file was
+     *  cleared from cache) so the update can be downloaded again. */
+    fun reset() {
+        synchronized(lock) {
+            generation.incrementAndGet()
+            _state.value = State.Idle
+        }
+    }
 
     /** The only way a download stops before finishing. */
     fun cancel() {

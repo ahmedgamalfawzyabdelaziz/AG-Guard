@@ -133,7 +133,23 @@ class ScriptletSet private constructor(
         private val CALL = Regex(
             """^(.+)#%#//scriptlet\(\s*(['"])([a-zA-Z-]+)\2\s*(?:,(.*))?\)\s*$""",
         )
-        private val ARG = Regex("""'([^']*)'|"([^"]*)\"""")
+        // Quoted args, allowing backslash-escaped quotes inside
+        // (the lists' syntax requires escaping special chars).
+        private val ARG = Regex(
+            """'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)\""""
+        )
+        // After the name, every argument must be a quoted string.
+        // An unquoted argument (e.g. a bare /regex/) must reject
+        // the whole rule: silently dropping it would shift the
+        // remaining args and could turn a narrow pattern into a
+        // block-everything rule.
+        private val ARGS_TAIL =
+            Regex("""^\s*(('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*")\s*(,\s*('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"))*)?$""")
+        private val EVENT_TYPE = Regex("""[A-Za-z][A-Za-z0-9_.:-]*""")
+        private val NUMBER = Regex("""-?\d+(\.\d+)?""")
+        // Segments that would let a list line walk into prototypes.
+        private val DANGEROUS_SEGMENTS =
+            setOf("__proto__", "constructor", "prototype")
         private val IDENT_CHAIN =
             Regex("""[A-Za-z_$][A-Za-z0-9_$]*(\.[A-Za-z_$][A-Za-z0-9_$]*)*""")
         private val COOKIE_NAME = Regex("""[A-Za-z0-9_.\-]+""")
@@ -165,8 +181,13 @@ class ScriptletSet private constructor(
                 val match = CALL.matchEntire(line) ?: return
                 val name = match.groupValues[3]
                 if (name !in SUPPORTED) return
+                if (!ARGS_TAIL.matches(match.groupValues[4])) return
                 val args = ARG.findAll(match.groupValues[4])
-                    .map { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+                    .map {
+                        unescapeArg(
+                            it.groupValues[1].ifEmpty { it.groupValues[2] },
+                        )
+                    }
                     .toList()
                 if (!validArgs(name, args)) return
                 val domains = match.groupValues[1]
@@ -213,15 +234,95 @@ class ScriptletSet private constructor(
          * data, and only shapes the runtime understands may pass.
          * Invalid rules are unsupported, not half-applied.
          */
+        /** Turns escaped quotes/backslashes in a quoted list arg
+         *  back into the literal characters. */
+        private fun unescapeArg(value: String): String {
+            if ('\\' !in value) return value
+            val out = StringBuilder(value.length)
+            var i = 0
+            while (i < value.length) {
+                val c = value[i]
+                if (c == '\\' && i + 1 < value.length &&
+                    value[i + 1] in "'\"\\"
+                ) {
+                    out.append(value[i + 1]); i += 2
+                } else {
+                    out.append(c); i++
+                }
+            }
+            return out.toString()
+        }
+
         private fun validArgs(name: String, args: List<String>): Boolean {
             if (args.size > 5 || args.any { it.length > 500 }) return false
+            // No control characters in any argument: they have no
+            // legitimate use in these types and break out of
+            // cookie/header-shaped values.
+            if (args.any { arg ->
+                    arg.any { (it.code < 0x20 && it != '\t') || it.code == 0x7f }
+                }) {
+                return false
+            }
+            fun pattern(index: Int, max: Int = 500): Boolean =
+                args.size <= index || args[index].length <= max
+            fun safeChain(chain: String): Boolean =
+                IDENT_CHAIN.matches(chain) &&
+                    chain.split('.').none { it in DANGEROUS_SEGMENTS }
+            // abort-current-inline-script legitimately wraps e.g.
+            // EventTarget.prototype.addEventListener: prototype is
+            // allowed as an intermediate segment, never final, and
+            // __proto__/constructor never anywhere.
+            fun safeApiChain(chain: String): Boolean {
+                if (!IDENT_CHAIN.matches(chain)) return false
+                val parts = chain.split('.')
+                return parts.none { it == "__proto__" || it == "constructor" } &&
+                    parts.last() != "prototype"
+            }
+            fun selector(index: Int): Boolean =
+                args.size <= index || args[index].isEmpty() ||
+                    (args[index].length <= 300 &&
+                        SAFE_SELECTOR_ARG.matches(args[index]))
             return when (name) {
+                // Documented forms take up to 4 args; runtime
+                // ignores them, so accept and bound them.
+                "prevent-window-open" -> args.size <= 4
+                // Empty pattern = every listener of that type on
+                // the rule's domains (list semantics, as below).
+                "prevent-addEventListener" ->
+                    args.isNotEmpty() && EVENT_TYPE.matches(args[0]) &&
+                        pattern(1)
+                // Empty pattern = block all of that API on the
+                // rule's domains; that is the lists' documented
+                // semantics, kept deliberately (domain-scoped
+                // blocking, not code execution).
+                // A pattern argument is required: with none, the
+                // lists mean log-only, and blocking everything
+                // would over-block. Empty string still means
+                // block-all on the rule's domains (list semantics).
+                "prevent-setTimeout", "prevent-setInterval",
+                "prevent-fetch", "prevent-xhr" ->
+                    args.isNotEmpty() && args.size <= 2 && pattern(0)
+                "abort-on-property-read", "abort-on-property-write" ->
+                    args.size == 1 && safeChain(args[0]) &&
+                        !args[0].contains('.')
+                // Search is optional (absent/empty = abort all
+                // calls of that API on the rule's domains).
+                "abort-current-inline-script" ->
+                    args.size in 1..2 && safeApiChain(args[0]) &&
+                        pattern(1)
+                "prevent-element-src-loading" ->
+                    args.size >= 2 && args[1].isNotEmpty() &&
+                        args[0].lowercase() in setOf("script", "img", "iframe") &&
+                        pattern(1)
                 "set-constant" ->
-                    args.size >= 2 && IDENT_CHAIN.matches(args[0])
-                "set-cookie", "trusted-set-cookie", "remove-cookie" ->
-                    args.isNotEmpty() && COOKIE_NAME.matches(args[0]) &&
-                        (args.size < 2 ||
-                            args[1].none { it == ';' || it == '\n' || it == '\r' })
+                    args.size in 2..3 && safeChain(args[0])
+                "set-cookie", "trusted-set-cookie" ->
+                    args.size >= 2 && args[0].length <= 100 &&
+                        COOKIE_NAME.matches(args[0]) &&
+                        args[1].none { it == ';' }
+                "remove-cookie" ->
+                    args.size == 1 && args[0].length <= 100 &&
+                        COOKIE_NAME.matches(args[0])
                 "set-local-storage-item", "trusted-set-local-storage-item",
                 "set-session-storage-item", "trusted-set-session-storage-item" ->
                     args.size >= 2 && args[0].isNotEmpty() &&
@@ -229,20 +330,22 @@ class ScriptletSet private constructor(
                 "trusted-click-element" ->
                     args.isNotEmpty() && args[0].length <= 300 &&
                         SAFE_SELECTOR_ARG.matches(args[0]) &&
-                        (args.size < 2 || args[1].isEmpty() ||
-                            (args[1].length <= 300 &&
-                                SAFE_SELECTOR_ARG.matches(args[1])))
+                        selector(1) &&
+                        (args.size < 3 || args[2].isEmpty() ||
+                            NUMBER.matches(args[2]))
                 "remove-class" ->
                     args.isNotEmpty() && CLASS_NAMES.matches(args[0]) &&
-                        (args.size < 2 || args[1].isEmpty() ||
-                            (args[1].length <= 300 &&
-                                SAFE_SELECTOR_ARG.matches(args[1])))
+                        selector(1)
                 "remove-attr" ->
                     args.isNotEmpty() && ATTR_NAME.matches(args[0]) &&
+                        selector(1)
+                "adjust-setInterval", "adjust-setTimeout" ->
+                    args.size <= 3 && pattern(0) &&
                         (args.size < 2 || args[1].isEmpty() ||
-                            (args[1].length <= 300 &&
-                                SAFE_SELECTOR_ARG.matches(args[1])))
-                else -> true
+                            args[1] == "*" || NUMBER.matches(args[1])) &&
+                        (args.size < 3 || args[2].isEmpty() ||
+                            NUMBER.matches(args[2]))
+                else -> false
             }
         }
 

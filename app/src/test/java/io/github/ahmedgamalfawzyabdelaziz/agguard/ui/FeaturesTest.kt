@@ -20,6 +20,12 @@ class FeaturesTest {
         assertFalse(FilterListId.ADGUARD_COOKIE in banking.enabledLists)
         val saver = presetPlan(ProtectionPreset.DATA_SAVER)
         assertEquals(PRESET_MANAGED, saver.enabledLists)
+        // Presets never opt the user into HTTPS inspection; only
+        // banking may turn it off.
+        assertEquals(null, kids.inspection)
+        assertEquals(null, saver.inspection)
+        assertEquals(null, presetPlan(ProtectionPreset.BALANCED).inspection)
+        assertEquals(null, presetPlan(ProtectionPreset.GAMES).inspection)
         // Adult pair is never toggled as a managed list.
         assertFalse(FilterListId.HAGEZI_NSFW in PRESET_MANAGED)
     }

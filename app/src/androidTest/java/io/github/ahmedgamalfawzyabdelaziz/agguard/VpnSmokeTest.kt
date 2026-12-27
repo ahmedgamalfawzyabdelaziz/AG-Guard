@@ -263,6 +263,49 @@ class VpnSmokeTest {
             !FilterStats.state.value.running
         }
 
+        // Forged OEM quick-boot broadcast must NOT start filtering
+        // (v0.13.2: QUICKBOOT_POWERON is unprotected/spoofable and
+        // no longer handled). Both shell delivery (manifest filter
+        // gone) and direct delivery (receiver guard) stay stopped.
+        runCatching {
+            device.executeShellCommand(
+                "am broadcast -a android.intent.action.QUICKBOOT_POWERON " +
+                    "-n ${context.packageName}/.vpn.BootReceiver",
+            )
+        }
+        BootReceiver().onReceive(
+            context,
+            Intent("android.intent.action.QUICKBOOT_POWERON"),
+        )
+        assertTrue(
+            "forged QUICKBOOT_POWERON must not start filtering",
+            !poll(5_000) { FilterStats.state.value.running },
+        )
+
+        // Package-replaced (update) respects a manual stop, and
+        // resumes when filtering was desired before the update.
+        AppSettings.setFilteringWasOn(context, false)
+        BootReceiver().onReceive(
+            context,
+            Intent(Intent.ACTION_MY_PACKAGE_REPLACED),
+        )
+        assertTrue(
+            "update after manual stop must stay stopped",
+            !poll(5_000) { FilterStats.state.value.running },
+        )
+        AppSettings.setFilteringWasOn(context, true)
+        BootReceiver().onReceive(
+            context,
+            Intent(Intent.ACTION_MY_PACKAGE_REPLACED),
+        )
+        waitUntil("filtering resumed after update", 30_000) {
+            FilterStats.state.value.running
+        }
+        AdBlockVpnService.stop(context)
+        waitUntil("filtering stopped after update-resume check", 15_000) {
+            !FilterStats.state.value.running
+        }
+
         // Bottom navigation: every tab must open and show its content.
         // (Arabic is the default UI language on a fresh install.)
         clickText("لوحة المعلومات", 10_000)
@@ -276,7 +319,10 @@ class VpnSmokeTest {
         )
         assertTrue(
             "Dashboard should show the blocked share of counted attempts",
-            scrollUntilText("نسبة المحجوب من المحاولات المعدودة", 20_000) != null,
+            (scrollUntilText("نسبة المحجوب من المحاولات المعدودة", 20_000)
+                ?: scrollUntilText(
+                    "نسبة المحجوب من المحاولات المعدودة", 20_000,
+                )) != null,
         )
         capture("02-dashboard")
 

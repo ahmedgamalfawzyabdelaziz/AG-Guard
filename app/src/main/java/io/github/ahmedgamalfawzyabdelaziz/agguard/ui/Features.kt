@@ -85,13 +85,16 @@ fun presetPlan(preset: ProtectionPreset): PresetPlan = when (preset) {
     ProtectionPreset.BANKING -> PresetPlan(
         CORE + FilterListId.TRACKING_PROTECTION, true, true, false, null,
     )
+    // Presets never turn HTTPS inspection ON: that is an explicit
+    // opt-in with its own consent explanation. They leave the user's
+    // choice untouched (banking above may turn it off).
     ProtectionPreset.KIDS -> PresetPlan(
         CORE + ANNOYANCES + FilterListId.TRACKING_PROTECTION +
             FilterListId.STEVENBLACK,
-        true, true, true, true,
+        true, true, null, true,
     )
     ProtectionPreset.DATA_SAVER -> PresetPlan(
-        PRESET_MANAGED, true, true, true, null,
+        PRESET_MANAGED, true, true, null, null,
     )
 }
 
@@ -176,7 +179,10 @@ fun PresetsCard(
                         val snapshot = encodeUndo(
                             filterLists.associate { it.id to it.enabled },
                             settings,
-                            caStatus?.inspectionEnabled ?: true,
+                            caStatus?.inspectionEnabled
+                                ?: io.github.ahmedgamalfawzyabdelaziz
+                                    .agguard.ca.CaManager(context)
+                                    .inspectionEnabled,
                             adultOn(),
                         )
                         prefs.edit().putString("undo", snapshot).apply()
@@ -278,11 +284,10 @@ private fun readSelfTestInputs(
         context.getSystemService(ConnectivityManager::class.java)
     val network = connectivity?.activeNetwork
     val properties = network?.let { connectivity.getLinkProperties(it) }
-    val privateDns = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+    // Both accessors are API 28+; Private DNS does not exist
+    // before Android 9, so the answer there is simply false.
+    val privateDns = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
         properties?.isPrivateDnsActive == true
-    } else {
-        properties?.privateDnsServerName != null
-    }
     val ipv6 = properties?.linkAddresses?.any {
         it.address is java.net.Inet6Address &&
             !it.address.isLinkLocalAddress && !it.address.isLoopbackAddress

@@ -19,14 +19,40 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
-data class UpdateInfo(val version: String, val apkUrl: String, val sha256Url: String)
+data class UpdateInfo(
+    val version: String,
+    val apkUrl: String,
+    val sha256Url: String,
+    /** Published variant chosen ("arm64-v8a"/"universal"); diagnostics only. */
+    val variant: String = "",
+)
+
+/**
+ * Why an update check/download failed, in terms the UI can turn
+ * into one plain sentence plus a next step. Internal exception
+ * messages never reach the user; only this reason does. The same
+ * reason code is what diagnostics records (aggregate only: no
+ * URLs, hosts, or queries).
+ */
+enum class UpdateFailure {
+    NETWORK, HTTP, TOO_LARGE, BAD_RELEASE, CHECKSUM,
+    SIGNER_MISMATCH, NOT_NEWER, UNREADABLE_APK, STORAGE,
+    INSTALL_LAUNCH, UNSUPPORTED_ABI, UNKNOWN,
+}
+
+/** Carries an [UpdateFailure] (and HTTP status class source code). */
+class UpdateException(
+    val failure: UpdateFailure,
+    val httpCode: Int = 0,
+    message: String = failure.name,
+) : Exception(message)
 
 /**
  * In-app updater against the project's public GitHub Releases.
  * No token is embedded: it only works once the repository is public,
  * which is intentional. A downloaded APK is installed only after its
  * SHA-256 matches the published checksum (required, never optional)
- * AND its signing certificate matches the currently installed app
+ * AND its full signer set matches the currently installed app
  * AND its versionCode is newer, so a tampered, differently signed,
  * or downgrade file can never replace the app or inherit its data.
  *
@@ -109,13 +135,24 @@ object AppUpdater {
                 name.endsWith("-universal.apk.sha256") -> universalSha = url
             }
         }
-        val chosen = apk ?: universal ?: return null
-        val chosenSha = (if (apk != null) sha else universalSha) ?: return null
+        // Prefer the device-ABI pair; if either half of it is
+        // missing, fall back to a complete universal pair instead
+        // of failing the whole update.
+        val chosen: String
+        val chosenSha: String
+        val variant: String
+        if (apk != null && sha != null) {
+            chosen = apk; chosenSha = sha; variant = abi
+        } else if (universal != null && universalSha != null) {
+            chosen = universal; chosenSha = universalSha; variant = "universal"
+        } else {
+            return null
+        }
         // Checksum is mandatory and both URLs must be ours.
         if (!isAllowedInitialUrl(chosen) || !isAllowedInitialUrl(chosenSha)) {
             return null
         }
-        return UpdateInfo(version, chosen, chosenSha)
+        return UpdateInfo(version, chosen, chosenSha, variant)
     }
 
     fun sha256Hex(bytes: ByteArray): String =
@@ -162,7 +199,10 @@ object AppUpdater {
             } else {
                 // 206 = resume accepted, 200 = server ignored Range
                 // (caller restarts from zero), 416 = stale partial.
-                check(code in 200..299 || code == 416) { "HTTP $code" }
+                if (code !in 200..299 && code != 416) {
+                    conn.disconnect()
+                    throw UpdateException(UpdateFailure.HTTP, code, "HTTP $code")
+                }
                 return conn
             }
         }
@@ -192,7 +232,9 @@ object AppUpdater {
             val read = input.read(buffer)
             if (read < 0) break
             total += read
-            check(total <= maxBytes) { "Update download too large" }
+            if (total > maxBytes) {
+                throw UpdateException(UpdateFailure.TOO_LARGE)
+            }
             // The sink write itself is generation-guarded: checking
             // isCancelled before the read is not enough, because a
             // cancel+restart during the read would let this (old)
@@ -209,7 +251,9 @@ object AppUpdater {
         val conn = open(url)
         try {
             val declared = conn.contentLengthLong
-            check(declared < 0 || declared <= maxBytes) { "Update too large" }
+            if (declared > maxBytes) {
+                throw UpdateException(UpdateFailure.TOO_LARGE)
+            }
             val out = java.io.ByteArrayOutputStream()
             conn.inputStream.use { input ->
                 copyCapped(input, maxBytes, sink = { buf, n -> out.write(buf, 0, n) })
@@ -238,34 +282,169 @@ object AppUpdater {
         )
     }.getOrDefault(0)
 
-    /** Blocking; call off the main thread. Null = already latest. */
-    fun check(currentVersion: String): UpdateInfo? {
-        val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
-        val info = parseRelease(
-            get(LATEST, MAX_JSON_BYTES.toLong()).decodeToString(), abi,
-        ) ?: return null
-        return if (compareVersions(info.version, currentVersion) > 0) info else null
+    /** ABIs the published APKs carry native libraries for. */
+    internal val SUPPORTED_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+
+    /**
+     * Pure: first supported ABI in the device's preference order,
+     * or null when the device has none (e.g. 32-bit x86, which no
+     * published APK can run on). Never guess a default ABI.
+     */
+    internal fun pickAbi(supportedAbis: List<String>): String? =
+        supportedAbis.firstOrNull { it in SUPPORTED_ABIS }
+
+    /** Outcome of an update check; failure is never "latest". */
+    sealed interface CheckResult {
+        data object Latest : CheckResult
+        data class Available(val info: UpdateInfo) : CheckResult
+        data class Failed(val failure: UpdateFailure, val httpCode: Int = 0) :
+            CheckResult
     }
 
-    private data class ApkIdentity(val signerSha256: String, val versionCode: Long)
+    /** Pure: version tag of a release JSON, or null if unusable. */
+    internal fun parseReleaseVersion(json: String): String? {
+        val version = Regex(""""tag_name"\s*:\s*"v?([^"]+)"""")
+            .find(json)?.groupValues?.get(1) ?: return null
+        return version.takeIf { VERSION_PATTERN.matches(it) }
+    }
+
+    /**
+     * Blocking; call off the main thread. A newer release whose
+     * assets cannot be used is [CheckResult.Failed], never
+     * reported as "already latest".
+     */
+    fun checkResult(
+        currentVersion: String,
+        supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList(),
+    ): CheckResult {
+        val abi = pickAbi(supportedAbis)
+            ?: return CheckResult.Failed(UpdateFailure.UNSUPPORTED_ABI)
+        return try {
+            val json = get(LATEST, MAX_JSON_BYTES.toLong()).decodeToString()
+            val version = parseReleaseVersion(json)
+                ?: return CheckResult.Failed(UpdateFailure.BAD_RELEASE)
+            if (compareVersions(version, currentVersion) <= 0) {
+                return CheckResult.Latest
+            }
+            val info = parseRelease(json, abi)
+                ?: return CheckResult.Failed(UpdateFailure.BAD_RELEASE)
+            CheckResult.Available(info)
+        } catch (e: Exception) {
+            val failure = classify(e)
+            CheckResult.Failed(failure, (e as? UpdateException)?.httpCode ?: 0)
+        }
+    }
+
+    /** Maps any updater exception to its plain-language reason. */
+    internal fun classify(e: Throwable): UpdateFailure {
+        var cause: Throwable? = e
+        while (cause is java.util.concurrent.ExecutionException) {
+            cause = cause.cause
+        }
+        return when (cause) {
+            is UpdateException -> cause.failure
+            is java.io.FileNotFoundException -> UpdateFailure.STORAGE
+            is java.net.SocketTimeoutException,
+            is java.net.UnknownHostException,
+            is java.net.ConnectException -> UpdateFailure.NETWORK
+            is java.io.IOException ->
+                if (cause.message?.contains("No space") == true) {
+                    UpdateFailure.STORAGE
+                } else {
+                    UpdateFailure.NETWORK
+                }
+            else -> when (cause?.message) {
+                "Update URL not allowed", "Update redirect not allowed",
+                "Too many update redirects", "Bad published checksum" ->
+                    UpdateFailure.BAD_RELEASE
+                "SHA-256 mismatch" -> UpdateFailure.CHECKSUM
+                "Signing certificate mismatch" -> UpdateFailure.SIGNER_MISMATCH
+                "Update is not newer than the installed app" ->
+                    UpdateFailure.NOT_NEWER
+                "Could not finalize update file" -> UpdateFailure.STORAGE
+                else -> UpdateFailure.UNKNOWN
+            }
+        }
+    }
+
+    /** HTTP status carried by [e], unwrapping segment failures. */
+    internal fun httpCodeOf(e: Throwable): Int {
+        var cause: Throwable? = e
+        while (cause is java.util.concurrent.ExecutionException) {
+            cause = cause.cause
+        }
+        return (cause as? UpdateException)?.httpCode ?: 0
+    }
+
+    /** Pure: exact signer-set identity (order-free, non-empty). */
+    internal fun sameSignerSet(
+        current: Collection<String>,
+        downloaded: Collection<String>,
+    ): Boolean = current.isNotEmpty() && current.toSet() == downloaded.toSet()
+
+    private data class ApkIdentity(
+        val signerSha256: Set<String>,
+        val versionCode: Long,
+    )
+
+    /**
+     * SHA-256 of every signer certificate of the installed app
+     * ([apk] null) or of an APK file; empty when unreadable.
+     * API 28+ uses apkContentsSigners (the exact set that signed
+     * the contents); API 26/27 has no SigningInfo, so it uses the
+     * legacy signatures array those versions enforce at install.
+     * Both flags are requested on API 28+ because archive parsing
+     * with only GET_SIGNING_CERTIFICATES returns a null
+     * signingInfo on some Android versions.
+     */
+    @Suppress("DEPRECATION")
+    internal fun signerSha256Set(context: Context, apk: File?): Set<String> {
+        val pm = context.packageManager
+        val modern = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        val flags = if (modern) {
+            PackageManager.GET_SIGNING_CERTIFICATES or
+                PackageManager.GET_SIGNATURES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val info = runCatching {
+            if (apk == null) {
+                pm.getPackageInfo(context.packageName, flags)
+            } else {
+                pm.getPackageArchiveInfo(apk.absolutePath, flags)
+            }
+        }.getOrNull() ?: return emptySet()
+        if (apk != null && info.packageName != context.packageName) {
+            return emptySet()
+        }
+        val certs = if (modern) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            info.signatures
+        }
+        if (certs.isNullOrEmpty()) return emptySet()
+        return certs.map { sha256Hex(it.toByteArray()) }.toSet()
+    }
 
     private fun identity(context: Context, apk: File?): ApkIdentity? {
         val pm = context.packageManager
-        val flags = PackageManager.GET_SIGNING_CERTIFICATES
-        val info = if (apk == null) {
-            pm.getPackageInfo(context.packageName, flags)
-        } else {
-            pm.getPackageArchiveInfo(apk.absolutePath, flags) ?: return null
-        }
+        val info = runCatching {
+            if (apk == null) {
+                pm.getPackageInfo(context.packageName, 0)
+            } else {
+                pm.getPackageArchiveInfo(apk.absolutePath, 0)
+            }
+        }.getOrNull() ?: return null
         if (apk != null && info.packageName != context.packageName) return null
-        val cert = info.signingInfo?.apkContentsSigners?.firstOrNull() ?: return null
+        val signers = signerSha256Set(context, apk)
+        if (signers.isEmpty()) return null
         @Suppress("DEPRECATION")
         val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             info.longVersionCode
         } else {
             info.versionCode.toLong()
         }
-        return ApkIdentity(sha256Hex(cert.toByteArray()), versionCode)
+        return ApkIdentity(signers, versionCode)
     }
 
     /** Splits [total] bytes into at most [parts] contiguous ranges. */
@@ -617,8 +796,8 @@ object AppUpdater {
                 }
                 val declared = conn.contentLengthLong
                 val total = if (declared >= 0) resumeFrom + declared else -1L
-                check(total < 0 || total <= MAX_APK_BYTES) {
-                    "Update APK too large"
+                if (total > MAX_APK_BYTES) {
+                    throw UpdateException(UpdateFailure.TOO_LARGE)
                 }
                 report(resumeFrom, total)
                 conn.inputStream.use { input ->
@@ -656,22 +835,23 @@ object AppUpdater {
             // Guarded: a superseded download must not delete the
             // new download's partial file.
             guardedWrite { part.delete() }
-            error("SHA-256 mismatch")
+            throw UpdateException(UpdateFailure.CHECKSUM)
         }
         var renamed = false
         check(guardedWrite { renamed = part.renameTo(file) }) {
             "Update download cancelled"
         }
-        check(renamed) { "Could not finalize update file" }
+        if (!renamed) throw UpdateException(UpdateFailure.STORAGE)
         try {
             val current = identity(context, null)
+                ?: throw UpdateException(UpdateFailure.UNKNOWN)
             val downloaded = identity(context, file)
-            check(current != null && downloaded != null &&
-                current.signerSha256 == downloaded.signerSha256) {
-                "Signing certificate mismatch"
+                ?: throw UpdateException(UpdateFailure.UNREADABLE_APK)
+            if (!sameSignerSet(current.signerSha256, downloaded.signerSha256)) {
+                throw UpdateException(UpdateFailure.SIGNER_MISMATCH)
             }
-            check(downloaded!!.versionCode > current!!.versionCode) {
-                "Update is not newer than the installed app"
+            if (downloaded.versionCode <= current.versionCode) {
+                throw UpdateException(UpdateFailure.NOT_NEWER)
             }
         } catch (e: Exception) {
             runCatching { guardedWrite { file.delete() } }

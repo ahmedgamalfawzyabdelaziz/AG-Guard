@@ -20,7 +20,8 @@ A simple step-by-step guide, no technical experience needed. English below.
 1. افتح صفحة **Releases** في مستودع المشروع على GitHub.
 2. نزّل أحدث ملف اسمه ينتهي بـ `arm64-v8a.apk` (يناسب معظم الهواتف
    الحديثة). لو لم يثبت أو ظهرت رسالة عن المعمارية، نزّل النسخة
-   `universal` بدلًا منه.
+   `universal` بدلًا منه (تدعم armeabi-v7a وx86_64؛ معمارية x86
+   ‏32-bit غير مدعومة).
 
 ### الخطوة 2: التثبيت
 
@@ -29,9 +30,11 @@ A simple step-by-step guide, no technical experience needed. English below.
    للمتصفح أو مدير الملفات الذي نزّلت منه، ثم ارجع واضغط «تثبيت».
    هذا إذن عادي لأي تطبيق من خارج متجر Play، ويمكن إلغاؤه بعدها من
    إعدادات أندرويد ← التطبيقات ← الوصول الخاص ← تثبيت تطبيقات غير معروفة.
-3. لو حذّرك «Play Protect» من تطبيق غير معروف: هذا يحدث مع التطبيقات
-   خارج المتجر. اختر «المزيد من التفاصيل» ثم «التثبيت على أي حال» فقط
-   إذا نزّلت الملف من صفحة Releases الرسمية للمشروع.
+3. قد يظهر تحذير «Play Protect» عند التثبيت من خارج متجر Play.
+   قبل المتابعة تحقق أنك نزّلت الملف من صفحة Releases الرسمية
+   للمشروع، وقارن SHA-256 المنشور بملف `.sha256` المرافق، وتأكد
+   أن اسم الحزمة هو `io.github.ahmedgamalfawzyabdelaziz.agguard`،
+   ثم أكمل من حوار أندرويد إن أتاح ذلك. لا توقف Play Protect.
 
 ### الخطوة 3: تشغيل الحجب
 
@@ -51,8 +54,10 @@ A simple step-by-step guide, no technical experience needed. English below.
 بدون هذه الخطوة تُحجب الإعلانات على مستوى النطاق فقط. بها تُحجب أيضًا
 الإعلانات والنوافذ المنبثقة داخل الصفحات المشفرة.
 
-1. في التطبيق: **الإعدادات ← فحص HTTPS والشهادة المحلية**.
-2. اضغط إنشاء الشهادة (تُولَّد على هاتفك فقط، ولا تغادره أبدًا).
+1. في التطبيق: **الإعدادات ← فحص HTTPS والشهادة المحلية**. الفحص
+   متوقف افتراضيًا ولا تُنشأ أي شهادة قبل موافقتك.
+2. اقرأ شرح النطاق ووافق، ثم اضغط إنشاء الشهادة (تُولَّد على هاتفك
+   فقط، صالحة حتى سنتين، ولا تغادره أبدًا).
 3. اضغط «حفظ الشهادة وفتح إعدادات التثبيت».
 4. في شاشة أندرويد اختر ملف `AG-Guard-CA.crt` من مجلد التنزيلات،
    وأعطه أي اسم، واختر «شهادة CA» إن سُئلت عن النوع، وأكّد برقم
@@ -126,7 +131,8 @@ A simple step-by-step guide, no technical experience needed. English below.
 1. Open the project's **Releases** page on GitHub.
 2. Download the newest file ending in `arm64-v8a.apk` (fits most modern
    phones). If it will not install or mentions architecture, use the
-   `universal` build instead.
+   `universal` build instead (armeabi-v7a and x86_64; 32-bit x86 is
+   not supported).
 
 ### Step 2: Install
 
@@ -135,9 +141,13 @@ A simple step-by-step guide, no technical experience needed. English below.
    the browser/file manager you downloaded with, then tap Install. This
    is normal for any app outside the Play Store and can be revoked later
    in Android Settings → Apps → Special access → Install unknown apps.
-3. If Play Protect warns about an unknown app, that is expected outside
-   the store. Choose "More details" → "Install anyway" only if you
-   downloaded from the project's official Releases page.
+3. A Play Protect warning may appear when installing from outside
+   the Play Store. Before continuing, make sure you downloaded
+   from the project's official Releases page, compare the
+   published SHA-256 in the matching `.sha256` file, and check the
+   package name is `io.github.ahmedgamalfawzyabdelaziz.agguard`,
+   then continue from Android's dialog if it offers that. Do not
+   disable Play Protect.
 
 ### Step 3: Start blocking
 
@@ -158,7 +168,11 @@ Without it, ads are blocked at domain level only. With it, ads and
 popups inside encrypted pages are blocked too.
 
 1. In the app: **Settings → HTTPS inspection & local certificate**.
-2. Create the certificate (generated on your phone only; it never leaves it).
+   Inspection is off by default and no certificate is created before
+   you agree.
+2. Read the scope explanation and agree, then create the certificate
+   (generated on your phone only, valid up to two years; it never
+   leaves it).
 3. Tap "Save certificate and open install settings".
 4. In the Android screen pick `AG-Guard-CA.crt` from Downloads, give it
    any name, choose "CA certificate" if asked for the type, and confirm

@@ -228,4 +228,55 @@ class ScriptletsTest {
         assertTrue(js.contains("trusted-click-element"))
         assertTrue(js.contains("MutationObserver"))
     }
+
+    @Test
+    fun `hostile scriptlet shapes are rejected, legit ones kept`() {
+        val set = ScriptletSet.parse(
+            listOf(
+                // Prototype pollution via set-constant chain.
+                "a.example#%#//scriptlet('set-constant', '__proto__.polluted', 'true')",
+                "a.example#%#//scriptlet('set-constant', 'x.constructor.prototype.y', 'true')",
+                "a.example#%#//scriptlet('abort-on-property-read', '__proto__')",
+                "a.example#%#//scriptlet('abort-current-inline-script', 'a.__proto__', 'x')",
+                // Unquoted argument must not be silently dropped
+                // (it would turn a pattern into block-everything).
+                "a.example#%#//scriptlet('prevent-fetch', /tracker/)",
+                "a.example#%#//scriptlet('set-constant', adConfig, 'true')",
+                // Bad shapes per type.
+                "a.example#%#//scriptlet('prevent-element-src-loading', 'video', 'x')",
+                "a.example#%#//scriptlet('prevent-addEventListener', 'click;evil', 'x')",
+                "a.example#%#//scriptlet('adjust-setTimeout', 'ad', 'soon', '0.1')",
+                "a.example#%#//scriptlet('trusted-click-element', 'button', '', 'later')",
+                "a.example#%#//scriptlet('set-cookie', 'ok', 'v; path=/evil')",
+                // Legitimate shapes still parse.
+                "a.example#%#//scriptlet('set-constant', 'adConfig.enabled', 'false')",
+                "a.example#%#//scriptlet('prevent-fetch', 'tracker.example')",
+                "a.example#%#//scriptlet('prevent-addEventListener', 'click', '')",
+                "a.example#%#//scriptlet('abort-on-property-read', 'adConfig')",
+                "a.example#%#//scriptlet('prevent-element-src-loading', 'script', 'ads')",
+                "a.example#%#//scriptlet('adjust-setTimeout', 'ad', '*', '0.01')",
+                // Documented legitimate forms (AdGuard reference).
+                "a.example#%#//scriptlet('abort-current-inline-script', 'EventTarget.prototype.addEventListener')",
+                "a.example#%#//scriptlet('adjust-setTimeout', 'example', '', '2')",
+                "a.example#%#//scriptlet('prevent-window-open', 'popup', '0', 'log')",
+                "a.example#%#//scriptlet('prevent-fetch', 'it\\'s-a-tracker')",
+                // Widening shapes: no-arg log-only forms and
+                // missing required arguments must not block all.
+                "a.example#%#//scriptlet('prevent-fetch')",
+                "a.example#%#//scriptlet('prevent-setTimeout')",
+                "a.example#%#//scriptlet('prevent-element-src-loading', 'script')",
+                "a.example#%#//scriptlet('set-cookie', 'onlyname')",
+            ),
+        )
+        assertEquals(
+            listOf(
+                "set-constant", "prevent-fetch", "prevent-addEventListener",
+                "abort-on-property-read", "prevent-element-src-loading",
+                "adjust-setTimeout", "abort-current-inline-script",
+                "adjust-setTimeout", "prevent-window-open",
+                "prevent-fetch",
+            ),
+            set.forHost("a.example").map { it.name },
+        )
+    }
 }

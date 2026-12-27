@@ -92,6 +92,25 @@ class CertificateAuthorityTest {
     }
 
     @Test
+    fun `new CA and leaf validity stay within two years and ninety days`() {
+        val dayMs = 24L * 60 * 60 * 1000
+        val caSpan = ca.certificate.notAfter.time - ca.certificate.notBefore.time
+        assertTrue("CA span ${caSpan / dayMs}d", caSpan <= 730 * dayMs)
+        assertTrue("CA span ${caSpan / dayMs}d", caSpan > 729 * dayMs)
+        val leaf = ca.issueLeaf("example.com")
+        val leafSpan =
+            leaf.certificate.notAfter.time - leaf.certificate.notBefore.time
+        assertTrue("leaf span ${leafSpan / dayMs}d", leafSpan <= 90 * dayMs)
+        assertTrue("leaf span ${leafSpan / dayMs}d", leafSpan > 89 * dayMs)
+    }
+
+    @Test
+    fun `leaf never outlives its CA`() {
+        val leaf = ca.issueLeaf("example.com", validityDays = 3650)
+        assertEquals(ca.certificate.notAfter.time, leaf.certificate.notAfter.time)
+    }
+
+    @Test
     fun `invalid host is rejected`() {
         assertThrows(IllegalArgumentException::class.java) { ca.issueLeaf("") }
         assertThrows(IllegalArgumentException::class.java) { ca.issueLeaf("bad host!") }

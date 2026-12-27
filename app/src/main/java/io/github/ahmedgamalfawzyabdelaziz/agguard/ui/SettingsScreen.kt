@@ -70,6 +70,8 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
 import io.github.ahmedgamalfawzyabdelaziz.agguard.update.AppUpdater
 import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateChecker
 import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateDownload
+import io.github.ahmedgamalfawzyabdelaziz.agguard.log.AppLog
+import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateFailure
 import io.github.ahmedgamalfawzyabdelaziz.agguard.update.UpdateInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -78,6 +80,22 @@ import java.text.DateFormat
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.Date
+
+/** Plain-language message for each update failure reason. */
+internal fun updateFailureString(failure: UpdateFailure): Int = when (failure) {
+    UpdateFailure.NETWORK -> R.string.update_fail_network
+    UpdateFailure.HTTP -> R.string.update_fail_http
+    UpdateFailure.TOO_LARGE -> R.string.update_fail_too_large
+    UpdateFailure.BAD_RELEASE -> R.string.update_fail_bad_release
+    UpdateFailure.CHECKSUM -> R.string.update_fail_checksum
+    UpdateFailure.SIGNER_MISMATCH -> R.string.update_fail_signer
+    UpdateFailure.NOT_NEWER -> R.string.update_fail_not_newer
+    UpdateFailure.UNREADABLE_APK -> R.string.update_fail_unreadable
+    UpdateFailure.STORAGE -> R.string.update_fail_storage
+    UpdateFailure.INSTALL_LAUNCH -> R.string.update_fail_install_launch
+    UpdateFailure.UNSUPPORTED_ABI -> R.string.update_fail_unsupported_abi
+    UpdateFailure.UNKNOWN -> R.string.update_fail_unknown
+}
 
 private enum class SettingsPage { HOME, FILTERS, FAMILY, HTTPS, BYPASS, SCHEDULE, BOOT, APPEARANCE, BACKUP, UPDATE, ABOUT }
 
@@ -139,6 +157,31 @@ fun SettingsScreen(
     BackHandler(enabled = page != SettingsPage.HOME) { page = SettingsPage.HOME }
     var showRegenerateDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    // HTTPS-inspection consent: shown before first enabling/generating
+    // when no CA exists yet. Session-scoped on purpose: if the process
+    // dies between agreeing and generating, generation asks again.
+    var showConsentDialog by remember { mutableStateOf(false) }
+    var consentThenGenerate by remember { mutableStateOf(false) }
+    var caConsentGiven by remember { mutableStateOf(false) }
+    // Backup import that would turn inspection on waits here for
+    // the same consent; declining imports with inspection clamped
+    // off instead of silently opting in.
+    var consentImportData by remember {
+        mutableStateOf<SettingsBackupData?>(null)
+    }
+    // Every path that turns inspection on (toggle, preset undo,
+    // backup import) goes through this gate: no consent, no opt-in.
+    fun guardedInspectionToggle(turningOn: Boolean) {
+        if (inspectionConsentNeeded(
+                turningOn, caStatus?.generated == true, caConsentGiven,
+            )
+        ) {
+            consentThenGenerate = false
+            showConsentDialog = true
+        } else {
+            onInspectionToggle(turningOn)
+        }
+    }
 
     // Backup export/import via the system file picker (SAF): no storage
     // permission. Registered unconditionally; used from the backup page.
@@ -151,6 +194,20 @@ fun SettingsScreen(
     val backupExportFailed = stringResource(R.string.settings_backup_export_failed)
     val backupFailed = stringResource(R.string.settings_backup_failed)
     val backupImported = stringResource(R.string.settings_backup_imported)
+    fun applyImport(data: SettingsBackupData) {
+        backupBusy = true
+        backupScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    SettingsBackup.apply(backupContext, data)
+                }.isSuccess
+            }
+            backupBusy = false
+            backupStatus = if (ok) backupImported else backupFailed
+            if (ok) onBackupImported()
+        }
+    }
+
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
     ) { uri ->
@@ -229,7 +286,7 @@ fun SettingsScreen(
                 settings = settings,
                 onSettingsChange = onSettingsChange,
                 caStatus = caStatus,
-                onInspectionToggle = onInspectionToggle,
+                onInspectionToggle = { guardedInspectionToggle(it) },
                 filterLists = filterLists,
                 onListToggle = onListToggle,
             )
@@ -519,9 +576,9 @@ fun SettingsScreen(
                     .heightIn(min = 56.dp)
                     .semantics(mergeDescendants = true) {}
                     .toggleable(
-                        value = caStatus?.inspectionEnabled ?: true,
+                        value = caStatus?.inspectionEnabled ?: false,
                         role = Role.Switch,
-                        onValueChange = onInspectionToggle,
+                        onValueChange = { guardedInspectionToggle(it) },
                     ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -539,7 +596,7 @@ fun SettingsScreen(
                     )
                 }
                 Switch(
-                    checked = caStatus?.inspectionEnabled ?: true,
+                    checked = caStatus?.inspectionEnabled ?: false,
                     onCheckedChange = null,
                 )
             }
@@ -646,7 +703,16 @@ fun SettingsScreen(
 
                 if (!caStatus.generated) {
                     Button(
-                        onClick = onGenerateCa,
+                        onClick = {
+                            // Hard gate: no CA is ever generated before
+                            // the consent explanation is confirmed.
+                            if (caConsentGiven) {
+                                onGenerateCa()
+                            } else {
+                                consentThenGenerate = true
+                                showConsentDialog = true
+                            }
+                        },
                         enabled = !caBusy,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
@@ -1001,6 +1067,10 @@ fun SettingsScreen(
             var available by remember { mutableStateOf<UpdateInfo?>(null) }
             var checkingNow by remember { mutableStateOf(false) }
             var needPermission by remember { mutableStateOf(false) }
+            var installLaunchFailed by remember { mutableStateOf(false) }
+            var lastFailure by remember {
+                mutableStateOf<UpdateFailure?>(null)
+            }
             // The download itself lives in app scope (UpdateDownload),
             // so leaving this page neither cancels it nor loses
             // progress; this screen only observes its state.
@@ -1024,31 +1094,129 @@ fun SettingsScreen(
             )
             val checking = stringResource(R.string.settings_update_checking)
             val latest = stringResource(R.string.settings_update_latest)
-            val failed = stringResource(R.string.settings_update_failed)
             val downloading = stringResource(R.string.settings_update_downloading)
-            val verifyFailed = stringResource(R.string.settings_update_verify_failed)
+            val sendLogLabel = stringResource(R.string.settings_update_send_log)
             fun check() {
                 if (busy) return
                 checkingNow = true; status = checking
                 scope.launch {
-                    runCatching { withContext(Dispatchers.IO) { AppUpdater.check(currentVersion) } }
-                        .onSuccess { info ->
-                            available = info
-                            UpdateChecker.recordResult(ctx, info)
-                            status = if (info == null) latest else null
+                    when (val result = withContext(Dispatchers.IO) {
+                        AppUpdater.checkResult(currentVersion)
+                    }) {
+                        is AppUpdater.CheckResult.Available -> {
+                            available = result.info
+                            UpdateChecker.recordResult(ctx, result.info)
+                            status = null
                         }
-                        .onFailure { status = failed }
+                        AppUpdater.CheckResult.Latest -> {
+                            available = null
+                            UpdateChecker.recordResult(ctx, null)
+                            status = latest
+                        }
+                        is AppUpdater.CheckResult.Failed -> {
+                            // Keep any known update; show the reason.
+                            UpdateChecker.recordFailure(
+                                ctx, "check", result.failure,
+                                httpCode = result.httpCode,
+                            )
+                            lastFailure = result.failure
+                            status = ctx.getString(
+                                updateFailureString(result.failure),
+                            )
+                        }
+                    }
                     checkingNow = false
                 }
             }
-            // A download that finished while the user was on another
-            // page opens the installer when they come back here.
-            LaunchedEffect(ready?.version) {
-                ready?.let {
+            fun launchInstaller() {
+                val target = ready ?: return
+                if (!target.apk.exists()) {
+                    // Verified file was cleared from cache: drop the
+                    // stale Ready state so it can be downloaded again
+                    // instead of retrying a missing file forever.
+                    UpdateDownload.reset()
+                    installLaunchFailed = false
+                    lastFailure = UpdateFailure.UNREADABLE_APK
+                    status = ctx.getString(R.string.update_fail_missing_file)
+                    UpdateChecker.recordFailure(
+                        ctx, "install", UpdateFailure.UNREADABLE_APK,
+                        toVersion = target.version,
+                        variant = available?.variant ?: "",
+                    )
+                    return
+                }
+                if (!AppUpdater.canInstall(ctx)) {
+                    needPermission = true
+                    return
+                }
+                needPermission = false
+                UpdateChecker.recordInstallAttempt(ctx, available)
+                runCatching {
+                    ctx.startActivity(AppUpdater.installIntent(ctx, target.apk))
+                }.onSuccess {
+                    installLaunchFailed = false
+                }.onFailure {
+                    installLaunchFailed = true
+                    lastFailure = UpdateFailure.INSTALL_LAUNCH
+                    UpdateChecker.recordFailure(
+                        ctx, "install", UpdateFailure.INSTALL_LAUNCH,
+                        toVersion = target.version,
+                        variant = available?.variant ?: "",
+                    )
+                }
+            }
+            fun shareDiagnostics(failure: UpdateFailure) {
+                // One tap to the system share sheet with the .txt
+                // attached; the user picks the recipient and reviews
+                // before anything is sent. No automatic upload.
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) {
+                        AppLog.writeReportFile(ctx)
+                    }
+                    if (file == null) {
+                        status = ctx.getString(R.string.update_fail_unknown)
+                        return@launch
+                    }
+                    val uri = androidx.core.content.FileProvider.getUriForFile(
+                        ctx, "${ctx.packageName}.fileprovider", file,
+                    )
+                    val send = android.content.Intent(
+                        android.content.Intent.ACTION_SEND,
+                    ).apply {
+                        type = "text/plain"
+                        putExtra(
+                            android.content.Intent.EXTRA_SUBJECT,
+                            "AG-Guard diagnostics",
+                        )
+                        putExtra(
+                            android.content.Intent.EXTRA_TEXT,
+                            ctx.getString(
+                                R.string.settings_update_share_text,
+                                currentVersion,
+                                Build.MODEL ?: "-",
+                                ctx.getString(updateFailureString(failure)),
+                            ),
+                        )
+                        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                        addFlags(
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        )
+                    }
                     runCatching {
-                        ctx.startActivity(AppUpdater.installIntent(ctx, it.apk))
+                        ctx.startActivity(
+                            android.content.Intent.createChooser(send, sendLogLabel),
+                        )
+                    }.onFailure {
+                        status = ctx.getString(R.string.update_fail_unknown)
                     }
                 }
+            }
+            // A download that finished while the user was on another
+            // page opens the installer when they come back here; the
+            // explicit Install button below stays for retries (e.g.
+            // the installer was closed or refused to open).
+            LaunchedEffect(ready?.version) {
+                if (ready != null) launchInstaller()
             }
             // The daily auto-check runs on app open / while filtering
             // (UpdateChecker); here we only surface its cached result so
@@ -1103,11 +1271,40 @@ fun SettingsScreen(
                     ) else downloading,
                     style = MaterialTheme.typography.bodySmall,
                 )
-                downloadState is UpdateDownload.State.Failed ->
-                    Text(verifyFailed, style = MaterialTheme.typography.bodySmall)
+                downloadState is UpdateDownload.State.Failed -> Text(
+                    stringResource(
+                        updateFailureString(
+                            (downloadState as UpdateDownload.State.Failed).failure,
+                        ),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                installLaunchFailed -> Text(
+                    stringResource(R.string.update_fail_install_launch),
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 else -> status?.let {
                     Text(it, style = MaterialTheme.typography.bodySmall)
                 }
+            }
+            if (ready != null) {
+                Button(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    onClick = { launchInstaller() },
+                ) { Text(stringResource(R.string.settings_update_install_now)) }
+            }
+            val failedState = downloadState as? UpdateDownload.State.Failed
+            val shareFailure = failedState?.failure ?: lastFailure
+            if (shareFailure != null) {
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    onClick = { shareDiagnostics(shareFailure) },
+                ) { Text(stringResource(R.string.settings_update_send_log)) }
+                Text(
+                    stringResource(R.string.settings_update_send_log_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (running != null) {
                 OutlinedButton(
@@ -1128,7 +1325,17 @@ fun SettingsScreen(
                 Text(stringResource(R.string.settings_update_unknown_sources),
                     style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), onClick = {
-                    runCatching { ctx.startActivity(AppUpdater.unknownSourcesIntent(ctx)) }
+                    runCatching {
+                        ctx.startActivity(AppUpdater.unknownSourcesIntent(ctx))
+                    }.onFailure {
+                        lastFailure = UpdateFailure.INSTALL_LAUNCH
+                        status = ctx.getString(R.string.update_fail_install_launch)
+                        UpdateChecker.recordFailure(
+                            ctx, "install", UpdateFailure.INSTALL_LAUNCH,
+                            toVersion = available?.version,
+                            variant = available?.variant ?: "",
+                        )
+                    }
                 }) { Text(stringResource(R.string.settings_update_open_settings)) }
             }
             OutlinedButton(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -1378,6 +1585,61 @@ fun SettingsScreen(
         }
     }
 
+    if (showConsentDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showConsentDialog = false
+                consentImportData?.let { data ->
+                    consentImportData = null
+                    applyImport(data.copy(inspectionEnabled = false))
+                }
+            },
+            title = { Text(stringResource(R.string.ca_consent_title)) },
+            text = { Text(stringResource(R.string.ca_consent_body)) },
+            confirmButton = {
+                TextButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = {
+                        showConsentDialog = false
+                        caConsentGiven = true
+                        val import = consentImportData
+                        consentImportData = null
+                        if (import != null) {
+                            applyImport(import)
+                        } else {
+                            onInspectionToggle(true)
+                            if (consentThenGenerate) onGenerateCa()
+                        }
+                    },
+                ) {
+                    Text(
+                        stringResource(
+                            if (consentThenGenerate) {
+                                R.string.ca_consent_confirm_create
+                            } else {
+                                R.string.ca_consent_confirm_enable
+                            },
+                        ),
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = {
+                        showConsentDialog = false
+                        consentImportData?.let { data ->
+                            consentImportData = null
+                            applyImport(data.copy(inspectionEnabled = false))
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
     if (showRegenerateDialog) {
         AlertDialog(
             onDismissRequest = { showRegenerateDialog = false },
@@ -1416,16 +1678,17 @@ fun SettingsScreen(
                     modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
                         pendingImport = null
-                        backupBusy = true
-                        backupScope.launch {
-                            val ok = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    SettingsBackup.apply(backupContext, data)
-                                }.isSuccess
-                            }
-                            backupBusy = false
-                            backupStatus = if (ok) backupImported else backupFailed
-                            if (ok) onBackupImported()
+                        if (data.inspectionEnabled &&
+                            caStatus?.inspectionEnabled != true &&
+                            !caConsentGiven
+                        ) {
+                            // Restoring must not silently opt into
+                            // inspection: same consent as enabling.
+                            consentImportData = data
+                            consentThenGenerate = false
+                            showConsentDialog = true
+                        } else {
+                            applyImport(data)
                         }
                     },
                 ) {
@@ -1453,6 +1716,7 @@ fun SettingsScreen(
                     modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
                         showDeleteDialog = false
+                        caConsentGiven = false
                         onDeleteCa()
                     },
                 ) {
@@ -1584,3 +1848,16 @@ private fun AppIcon(packageName: String) {
 /** Minutes after midnight as HH:MM (24h, locale-independent digits). */
 private fun formatMinute(minute: Int): String =
     "%02d:%02d".format(minute / 60, minute % 60)
+
+/**
+ * Pure consent decision, unit-tested: turning inspection ON needs the
+ * consent explanation only when no CA exists yet and the user has not
+ * already agreed this session. Turning OFF never asks, and a user who
+ * already has a CA (generated under an earlier consent) toggles
+ * directly.
+ */
+internal fun inspectionConsentNeeded(
+    turningOn: Boolean,
+    caGenerated: Boolean,
+    consentGiven: Boolean,
+): Boolean = turningOn && !caGenerated && !consentGiven

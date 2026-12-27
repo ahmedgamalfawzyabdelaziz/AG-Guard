@@ -49,16 +49,24 @@ copies for stores live under
 
 1. Download the latest `AG-Guard-<version>-arm64-v8a.apk` from
    [Releases](https://github.com/ahmedgamalfawzyabdelaziz/AG-Guard/releases/latest)
-   (most modern phones; `universal` for other architectures). A matching
-   `.sha256` file is published for verification.
+   (most modern phones; `universal` for armeabi-v7a and x86_64;
+   32-bit x86 is not supported). A matching `.sha256` file is
+   published for verification.
 2. Install it (Android may ask once to allow installs from your browser
-   or file manager).
+   or file manager). A Play Protect warning may appear when
+   installing from outside the Play Store: before continuing,
+   verify the published SHA-256 and that the package name is
+   `io.github.ahmedgamalfawzyabdelaziz.agguard`, then continue
+   from Android's dialog if it offers that. Do not disable
+   Play Protect.
 3. Open AG-Guard, tap **Start blocking**, approve Android's VPN prompt.
    DNS/SNI blocking is now active in all apps.
-4. **Optional, recommended for browsers:** enable HTTPS inspection in
-   Settings → HTTPS inspection, install the locally generated certificate
-   when Android asks, and ads/popups inside encrypted pages are filtered
-   as well.
+4. **Optional, recommended for browsers:** HTTPS inspection is off by
+   default. To use it, open Settings → HTTPS inspection, read the
+   explanation, agree, create the local certificate (generated on
+   your phone only, valid up to two years), and install it manually
+   in Android settings when asked. You can turn inspection off or
+   delete the certificate at any time.
 5. Future updates install from inside the app (Settings → App update),
    after SHA-256 and signing-certificate verification.
 
@@ -73,7 +81,7 @@ Non-technical walkthrough with troubleshooting: [docs/INSTALL.md](docs/INSTALL.m
 | Filter lists | Real lists downloaded on-device from official sources, auto-updated every 24 h, grouped in a searchable Filters page; every toggle applies instantly; your allowlist always wins |
 | Annoyances | Cookie notices, mobile banners, widgets, social widgets, popup/popunder networks |
 | Popup guard | Injected guard stops popunder tabs before they open, while genuine links and buttons keep working; first tap still plays the video |
-| HTTPS inspection | Per-device local CA (key encrypted with Android Keystore, never leaves the phone), one-tap off, automatic bypass for certificate-pinning apps |
+| HTTPS inspection | Off by default, explicit consent before any certificate is created; per-device local CA (key encrypted with Android Keystore, never leaves the phone), one-tap off, automatic bypass for certificate-pinning apps |
 | Family protection | Optional adult-site blocking (off by default) with a calm blocked message; mixed-content sites are judged per page, not wholesale |
 | Per-app exclusion | Split tunneling for banking apps or rewarded ads, with a lockdown-mode warning |
 | Scheduling & stats | Daily scheduled blocking, 7-day statistics, estimated data saved, blocked-domain log |
