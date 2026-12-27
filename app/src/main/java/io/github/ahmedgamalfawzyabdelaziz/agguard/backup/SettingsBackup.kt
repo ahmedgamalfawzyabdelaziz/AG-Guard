@@ -62,7 +62,10 @@ object SettingsBackup {
     fun collect(context: Context): SettingsBackupData = SettingsBackupData(
         ui = AppSettings(context).load(),
         schedule = FilterSchedule.load(context),
-        inspectionEnabled = CaManager(context).inspectionEnabled,
+        // The effective state the switch shows, never the raw
+        // preference: a stale true with no certificate behind it
+        // exports as off, exactly as displayed.
+        inspectionEnabled = CaManager(context).status().inspectionEnabled,
         filterEnabled = FilterLists.status(context)
             .filter { it.id != FilterListId.STEVENBLACK_ADULT }
             .associate { it.id.key to it.enabled },

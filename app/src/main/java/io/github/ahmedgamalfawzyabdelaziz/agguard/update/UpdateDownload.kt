@@ -32,7 +32,11 @@ object UpdateDownload {
             val total: Long,
             val speedBytesPerSec: Long,
         ) : State
-        data class Ready(val version: String, val apk: File) : State
+        data class Ready(
+            val version: String,
+            val apk: File,
+            val variant: String = "",
+        ) : State
         data class Failed(val version: String, val failure: UpdateFailure) : State
     }
 
@@ -47,6 +51,8 @@ object UpdateDownload {
     fun start(context: Context, info: UpdateInfo) {
         synchronized(lock) {
             if (shouldKeep(_state.value, info.version)) return
+            // A new download attempt supersedes any stored failure.
+            UpdateChecker.clearFailure(context)
             val gen = generation.incrementAndGet()
             _state.value = State.Running(info.version, 0, -1, 0)
             val appContext = context.applicationContext
@@ -64,7 +70,8 @@ object UpdateDownload {
                     }
                     synchronized(lock) {
                         if (generation.get() == gen) {
-                            _state.value = State.Ready(info.version, apk)
+                            _state.value =
+                                State.Ready(info.version, apk, info.variant)
                         }
                     }
                 } catch (e: Exception) {
@@ -85,6 +92,41 @@ object UpdateDownload {
                     }
                 }
             }, "agguard-update-download").apply { isDaemon = true; start() }
+        }
+    }
+
+    /**
+     * Restores a Ready state after process death (e.g. killed
+     * while the system installer was open) from the verified
+     * APK still in the update cache, for the version an
+     * unresolved install attempt or a stored install failure
+     * points at. No network, no auto-launch: the caller still
+     * judges the attempt and the stored failure blocks any
+     * auto-launch, so this only brings back the manual install
+     * button the failure text refers to. Does nothing unless
+     * idle and the cached file re-verifies.
+     */
+    fun restoreReadyIfVerified(context: Context) {
+        synchronized(lock) {
+            if (_state.value != State.Idle) return
+        }
+        val pendingTo = UpdateChecker.pendingInstallTo(context)
+        val failureTo = UpdateChecker.persistedFailureTo(context)
+            .takeIf {
+                isInstallFailure(UpdateChecker.persistedFailure(context))
+            }
+        val version = pendingTo ?: failureTo ?: return
+        val variant = if (pendingTo != null) {
+            UpdateChecker.pendingInstallVariant(context)
+        } else {
+            UpdateChecker.persistedFailureVariant(context)
+        }
+        val apk = AppUpdater.verifiedCachedApk(context, version)
+            ?: return
+        synchronized(lock) {
+            if (_state.value == State.Idle) {
+                _state.value = State.Ready(version, apk, variant)
+            }
         }
     }
 

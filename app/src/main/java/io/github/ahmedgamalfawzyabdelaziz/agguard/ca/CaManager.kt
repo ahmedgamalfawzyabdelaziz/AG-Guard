@@ -150,10 +150,20 @@ class CaManager(context: Context) {
         return status()
     }
 
-    /** Removes the CA certificate, encrypted key, and Keystore wrapping key. */
+    /**
+     * Removes the CA certificate, encrypted key, and Keystore
+     * wrapping key, and turns the inspection preference OFF with
+     * it: the switch must never keep reading "on" with no
+     * certificate behind it, and creating a new certificate later
+     * needs a fresh explicit consent + opt-in, never a leftover
+     * preference silently re-activating inspection.
+     */
     fun deleteCa() {
         synchronized(lock) {
             deleteLocked()
+            prefs.edit()
+                .putBoolean(KEY_INSPECTION_ENABLED, false)
+                .commit()
             clearTrustCache()
             AppLog.log(TAG, "Local CA deleted")
         }
@@ -272,7 +282,10 @@ class CaManager(context: Context) {
     fun status(): CaStatus {
         val ca = loadCertificateAuthority()
         val installed = ca != null && isCaInstalledInTrustStore()
-        val enabled = inspectionEnabled
+        // Never report "enabled" with no certificate behind it
+        // (e.g. a stale preference left by an older version after
+        // deletion): the UI switch must reflect reality.
+        val enabled = effectiveInspectionEnabled(inspectionEnabled, ca != null)
         return CaStatus(
             generated = ca != null,
             installedInTrustStore = installed,
@@ -410,3 +423,14 @@ class CaManager(context: Context) {
  */
 internal fun resolveInspectionEnabled(stored: Boolean?, caGenerated: Boolean): Boolean =
     stored ?: caGenerated
+
+/**
+ * Pure effective-state decision, unit-tested: inspection reads
+ * enabled only with a certificate behind it. The switch, the
+ * status and the settings-backup export all use this, so a stale
+ * stored true with no certificate displays and exports as off.
+ */
+internal fun effectiveInspectionEnabled(
+    preference: Boolean,
+    caGenerated: Boolean,
+): Boolean = preference && caGenerated

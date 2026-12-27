@@ -92,6 +92,11 @@
     <string name="ca_consent_body">HTTPS inspection decrypts encrypted web traffic on this device only, so AG-Guard can block ads and pop-ups inside pages. A unique local certificate and private key will be created on your phone; the key is encrypted, never leaves the phone, and is never shared. Nothing activates until you install the certificate yourself in Android settings. It mainly covers browsers and apps that allow user certificates; banking and certificate-pinning apps may refuse to connect and can be excluded. A new certificate is valid for up to two years. You can turn inspection off or delete the certificate at any time.</string>
     <string name="ca_consent_confirm_enable">I agree, turn it on</string>
     <string name="ca_consent_confirm_create">I agree, create certificate</string>
+    <string name="ca_consent_confirm_import">I agree, import with HTTPS inspection</string>
+    <string name="settings_backup_import_consent_note">The settings you are importing had HTTPS inspection on. Choose: import with inspection, import everything else with inspection off, or cancel the import so nothing changes.</string>
+    <string name="settings_backup_import_without_inspection">Import without HTTPS inspection</string>
+    <string name="settings_backup_cancel_import">Cancel import</string>
+    <string name="settings_https_no_certificate">Off — there is no certificate on this device, so nothing is inspected. To use it, agree to create a certificate below and install it in Android settings.</string>
     <string name="ca_regenerate">Regenerate</string>
     <string name="ca_delete">Delete certificate</string>
     <string name="ca_refresh_status">Refresh status</string>
@@ -198,7 +203,8 @@
     <string name="update_fail_not_newer">Downloaded file is not newer than the installed app, so it was not installed.</string>
     <string name="update_fail_unreadable">Downloaded file could not be read as an AG-Guard update, so it was not installed. Download again; if it repeats, send the diagnostics log.</string>
     <string name="update_fail_storage">Update failed: could not save the downloaded file. Free some storage space and try again.</string>
-    <string name="update_fail_install_launch">Could not open the Android installer. Tap “Install downloaded update” to try again, or send the diagnostics log.</string>
+    <string name="update_fail_install_launch">Could not open the Android installer. Try again with the buttons below, or send the diagnostics log.</string>
+    <string name="update_fail_install_not_completed">The update was downloaded and verified, but the install did not complete — the old version is still installed (the Android installer may have refused it, blocked it, or it was cancelled). Try again with the buttons below; do not uninstall the current version. If it repeats, send the diagnostics log below.</string>
     <string name="update_fail_unsupported_abi">This device processor type is not supported by AG-Guard updates (supported: arm64-v8a, armeabi-v7a, x86_64).</string>
     <string name="update_fail_unknown">Update failed for an unknown reason. Try again; if it repeats, send the diagnostics log.</string>
     <string name="home_https_hint">Tap to manage HTTPS inspection and the certificate</string>

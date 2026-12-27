@@ -28,26 +28,6 @@ data class UpdateInfo(
 )
 
 /**
- * Why an update check/download failed, in terms the UI can turn
- * into one plain sentence plus a next step. Internal exception
- * messages never reach the user; only this reason does. The same
- * reason code is what diagnostics records (aggregate only: no
- * URLs, hosts, or queries).
- */
-enum class UpdateFailure {
-    NETWORK, HTTP, TOO_LARGE, BAD_RELEASE, CHECKSUM,
-    SIGNER_MISMATCH, NOT_NEWER, UNREADABLE_APK, STORAGE,
-    INSTALL_LAUNCH, UNSUPPORTED_ABI, UNKNOWN,
-}
-
-/** Carries an [UpdateFailure] (and HTTP status class source code). */
-class UpdateException(
-    val failure: UpdateFailure,
-    val httpCode: Int = 0,
-    message: String = failure.name,
-) : Exception(message)
-
-/**
  * In-app updater against the project's public GitHub Releases.
  * No token is embedded: it only works once the repository is public,
  * which is intentional. A downloaded APK is installed only after its
@@ -84,16 +64,8 @@ object AppUpdater {
         "release-assets.githubusercontent.com",
     )
 
-    fun compareVersions(a: String, b: String): Int {
-        fun parts(v: String) = v.trim().removePrefix("v").split('.')
-            .map { it.takeWhile { c -> c.isDigit() }.toIntOrNull() ?: 0 }
-        val pa = parts(a); val pb = parts(b)
-        for (i in 0 until maxOf(pa.size, pb.size)) {
-            val d = (pa.getOrElse(i) { 0 }).compareTo(pb.getOrElse(i) { 0 })
-            if (d != 0) return d
-        }
-        return 0
-    }
+    fun compareVersions(a: String, b: String): Int =
+        compareVersionNames(a, b)
 
     /**
      * True only for this project's own release/API URLs over HTTPS:
@@ -385,6 +357,7 @@ object AppUpdater {
     private data class ApkIdentity(
         val signerSha256: Set<String>,
         val versionCode: Long,
+        val versionName: String,
     )
 
     /**
@@ -444,7 +417,7 @@ object AppUpdater {
         } else {
             info.versionCode.toLong()
         }
-        return ApkIdentity(signers, versionCode)
+        return ApkIdentity(signers, versionCode, info.versionName ?: "")
     }
 
     /** Splits [total] bytes into at most [parts] contiguous ranges. */
@@ -857,6 +830,37 @@ object AppUpdater {
             runCatching { guardedWrite { file.delete() } }
             throw e
         }
+        return file
+    }
+
+    /**
+     * The already-downloaded APK for [version] in the app-private
+     * update cache, re-verified locally (same package, full
+     * signer set identical to the installed app, newer
+     * versionCode, archive version name exactly [version]), or
+     * null. This is what lets a verified download survive
+     * process death during the system installer: the manual
+     * install button comes back instead of the failure text
+     * pointing at a button that no longer exists. The file was
+     * SHA-256-verified against the published checksum when it
+     * was downloaded and lives in app-private storage; the
+     * signer/package/version re-check gates it again here.
+     */
+    fun verifiedCachedApk(context: Context, version: String): File? {
+        if (!VERSION_PATTERN.matches(version)) return null
+        val dir = File(context.cacheDir, "updates")
+        val file = File(dir, "AG-Guard-$version.apk")
+        if (!file.isFile) return null
+        if (file.canonicalFile.parentFile != dir.canonicalFile) {
+            return null
+        }
+        val current = identity(context, null) ?: return null
+        val cached = identity(context, file) ?: return null
+        if (!sameSignerSet(current.signerSha256, cached.signerSha256)) {
+            return null
+        }
+        if (cached.versionCode <= current.versionCode) return null
+        if (cached.versionName != version) return null
         return file
     }
 

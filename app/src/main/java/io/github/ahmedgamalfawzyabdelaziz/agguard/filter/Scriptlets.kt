@@ -282,14 +282,39 @@ class ScriptletSet private constructor(
                 args.size <= index || args[index].isEmpty() ||
                     (args[index].length <= 300 &&
                         SAFE_SELECTOR_ARG.matches(args[index]))
+            // Timer matchDelay: integer, a documented range
+            // ('100-500', '100-', '-500'), literal 'NaN', any of
+            // those negated ('!300' = every delay except 300),
+            // or empty/absent.
+            fun delayArg(index: Int): Boolean =
+                args.size <= index || args[index].isEmpty() ||
+                    Regex("!?(\\d+(-\\d*)?|-\\d+|NaN)")
+                        .matches(args[index])
             return when (name) {
-                // Documented forms take up to 4 args; runtime
-                // ignores them, so accept and bound them.
-                "prevent-window-open" -> args.size <= 4
-                // Empty pattern = every listener of that type on
-                // the rule's domains (list semantics, as below).
+                // (match[, delay[, replacement]]): every argument
+                // is honoured by jsFor — match narrows which URLs
+                // are blocked ('!' = all except matching), 'log'
+                // replacement blocks nothing. Unknown extra args
+                // reject the rule instead of being silently
+                // dropped into a wider block.
+                // (match[, delay[, replacement]]) plus the
+                // documented old syntax ('1'/'0'/'' + search +
+                // replacement); normalizeWindowOpen decides and
+                // rejects anything else instead of dropping args
+                // into a wider block.
+                "prevent-window-open" ->
+                    normalizeWindowOpen(args) != null
+                // (typeSearch[, listenerSearch]): the type is a
+                // plain event name (matched by equality, so
+                // 'click' never swallows dblclick/auxclick) or a
+                // /regex/flags; an empty type would block every
+                // listener and is rejected, never half-applied.
+                // An empty listener search matches all listeners
+                // of that type (list semantics).
                 "prevent-addEventListener" ->
-                    args.isNotEmpty() && EVENT_TYPE.matches(args[0]) &&
+                    args.size in 1..2 && args[0].isNotEmpty() &&
+                        (EVENT_TYPE.matches(args[0]) ||
+                            Regex("/.+/[dgimsuvy]*").matches(args[0])) &&
                         pattern(1)
                 // Empty pattern = block all of that API on the
                 // rule's domains; that is the lists' documented
@@ -299,7 +324,11 @@ class ScriptletSet private constructor(
                 // lists mean log-only, and blocking everything
                 // would over-block. Empty string still means
                 // block-all on the rule's domains (list semantics).
-                "prevent-setTimeout", "prevent-setInterval",
+                // Timers also honour matchDelay (arg 2): a rule
+                // narrowed to one delay must not block every delay.
+                "prevent-setTimeout", "prevent-setInterval" ->
+                    args.isNotEmpty() && args.size <= 2 && pattern(0) &&
+                        delayArg(1)
                 "prevent-fetch", "prevent-xhr" ->
                     args.isNotEmpty() && args.size <= 2 && pattern(0)
                 "abort-on-property-read", "abort-on-property-write" ->
@@ -311,7 +340,7 @@ class ScriptletSet private constructor(
                     args.size in 1..2 && safeApiChain(args[0]) &&
                         pattern(1)
                 "prevent-element-src-loading" ->
-                    args.size >= 2 && args[1].isNotEmpty() &&
+                    args.size == 2 && args[1].isNotEmpty() &&
                         args[0].lowercase() in setOf("script", "img", "iframe") &&
                         pattern(1)
                 "set-constant" ->
@@ -342,7 +371,9 @@ class ScriptletSet private constructor(
                 "adjust-setInterval", "adjust-setTimeout" ->
                     args.size <= 3 && pattern(0) &&
                         (args.size < 2 || args[1].isEmpty() ||
-                            args[1] == "*" || NUMBER.matches(args[1])) &&
+                            args[1] == "*" ||
+                            Regex("\\d+(-\\d*)?|-\\d+|NaN")
+                                .matches(args[1])) &&
                         (args.size < 3 || args[2].isEmpty() ||
                             NUMBER.matches(args[2]))
                 else -> false
@@ -403,20 +434,202 @@ class ScriptletSet private constructor(
          * ~15s. Kept as one string so it can be executed verbatim
          * in a Node DOM harness before release.
          */
-        // AG_RUNTIME_BEGIN
-        private val RUNTIME_JS: String = """
-(function(rules){
-var matchPat=function(pat,str){
-if(!pat)return true;
+
+        /**
+         * Shared compiled pattern matcher for every scriptlet path
+         * (runtime and jsFor alike, so semantics cannot drift):
+         * mk(pat, neg, invalidAll[, ci]) compiles a rule's pattern
+         * ONCE and returns the test function used on hot paths
+         * (addEventListener, timers, inline-script API calls), so
+         * no RegExp is rebuilt per call. Empty pattern matches
+         * all; /regex/flags is a regular expression with its
+         * flags honoured (g/y dropped: they only make test()
+         * stateful); plain text is a substring; neg=true allows a
+         * leading '!' (match all EXCEPT); invalidAll decides an
+         * invalid regex (the lists define it per scriptlet:
+         * match-all for window-open and timers, inert for the
+         * others). Scanned text is capped at 16384 chars: enough
+         * for URLs, stacks and the head of any listener/callback
+         * source where list patterns look, bounded so a huge
+         * inline script or function body cannot make every call
+         * scan megabytes. A catastrophic pattern (a quantified
+         * group whose body itself quantifies or alternates, e.g.
+         * (a+)+$ or (a|aa)+) is inert instead of hanging the page
+         * or widening the block: fail-open, never ReDoS.
+         * mkd(pat) compiles a timer matchDelay once: exact value,
+         * documented ranges ('100-500', '100-', '-500'), literal
+         * 'NaN', optional '!' negation, and the browser's own
+         * delay conversion (300.9 executes as 300, -5 and NaN as
+         * 0) so matching follows what the browser will run.
+         */
+        private const val MATCH_JS: String = """
+var dg=function(s){var st=[],i,c,g,n,q;
+for(i=0;i<s.length;i++){c=s.charAt(i);
+if(c==='\\'){i++;continue;}
+if(c==='['){i++;if(s.charAt(i)==='^')i++;if(s.charAt(i)===']')i++;
+while(i<s.length&&s.charAt(i)!==']'){if(s.charAt(i)==='\\')i++;i++;}
+continue;}
+if(c==='('){st.push([0,0]);if(s.charAt(i+1)==='?')i++;continue;}
+if(c===')'){g=st.pop();n=s.charAt(i+1);
+q=n==='+'||n==='*'||(n==='{'&&/^\{\d+(,\d*)?\}/.test(s.slice(i+1))&&
+!/^\{0,1\}/.test(s.slice(i+1))&&!/^\{1\}/.test(s.slice(i+1)));
+if(q&&g&&(g[0]||g[1]))return true;
+if(st.length){if(q||(g&&g[0]))st[st.length-1][0]=1;
+if(g&&g[1])st[st.length-1][1]=1;}
+continue;}
+if(!st.length)continue;
+if(c==='|')st[st.length-1][1]=1;
+else if(c==='+'||c==='*'||c==='?')st[st.length-1][0]=1;
+else if(c==='{'&&/^\{\d+(,\d*)?\}/.test(s.slice(i)))
+st[st.length-1][0]=1;}
+return false;};
+var mk=function(pat,neg,invalidAll,ci){
+if(!pat)return function(){return true;};
+var p=String(pat),inv=false;
+if(neg&&p.charAt(0)==='!'){inv=true;p=p.slice(1);
+if(!p)return function(){return true;};}
+var re=null,m=/^\/(.+)\/([a-z]*)$/.exec(p);
+if(m&&/^[dgimsuvy]*$/.test(m[2])){
+if(dg(m[1]))return function(){return false;};
+var fl=m[2].replace(/[gy]/g,'');
+if(ci&&fl.indexOf('i')<0)fl+='i';
+try{re=new RegExp(m[1],fl);}catch(e){
+return function(){return !!invalidAll;}}}
+var needle=ci?p.toLowerCase():p;
+return function(str){
 str=String(str==null?'':str);
-if(pat.length>2&&pat.charAt(0)==='/'&&pat.charAt(pat.length-1)==='/'){
-try{return new RegExp(pat.slice(1,-1)).test(str);}catch(e){return false;}}
-return str.indexOf(pat)!==-1;};
-var matchReq=function(pat,url,method){
-if(!pat)return true;
-if(pat.indexOf('method:')===0)
-return String(method||'GET').toUpperCase()===pat.slice(7).toUpperCase();
-return matchPat(pat,url);};
+if(str.length>16384)str=str.slice(0,16384);
+var r=re?re.test(str):
+(ci?str.toLowerCase():str).indexOf(needle)!==-1;
+return inv?!r:r;};};
+var mkd=function(pat){
+if(!pat)return function(){return true;};
+var p=String(pat),inv=false;
+if(p.charAt(0)==='!'){inv=true;p=p.slice(1);}
+if(p==='NaN')return function(d){
+var r=isNaN(Number(d));return inv?!r:r;};
+var lo,hi,m=/^(\d+)-(\d*)$/.exec(p)||/^-(\d+)$/.exec(p);
+if(m&&m.length===3){lo=Number(m[1]);
+hi=m[2]?Number(m[2]):Infinity;}
+else if(m){lo=0;hi=Number(m[1]);}
+else if(/^\d+$/.test(p)){lo=hi=Number(p);}
+else return function(){return false;};
+return function(d){
+var v=Number(d);
+if(isNaN(v))v=0;
+v=Math.floor(v);if(v<0)v=0;
+var r=v>=lo&&v<=hi;return inv?!r:r;};};
+"""
+
+        /** Normalized prevent-window-open rule, or null if invalid. */
+        private data class WindowOpenRule(
+            val pattern: String,
+            /** Sham lifetime in ms; -1 when no delay was given. */
+            val delayMs: Long,
+            val replacement: String,
+        )
+
+        /**
+         * Both documented prevent-window-open syntaxes:
+         * modern (match[, delaySeconds[, replacement]]) where no
+         * delay means a blocked call returns null and a delay
+         * returns a sham window removed after it, and the old
+         * syntax (matchFlag, search[, replacement]) where a
+         * positive flag blocks calls whose arguments match the
+         * search, '0'/'' blocks those that do not, an empty
+         * search blocks all, and the default return is a noop
+         * function. The old form is recognised when the first
+         * argument is numeric/empty and the second cannot be a
+         * modern delay (or the replacement is an old-style
+         * constant); anything else invalid rejects the rule.
+         */
+        private fun normalizeWindowOpen(
+            args: List<String>,
+        ): WindowOpenRule? {
+            if (args.size > 3) return null
+            val a0 = args.getOrElse(0) { "" }
+            val a1 = args.getOrElse(1) { "" }
+            val a2 = args.getOrElse(2) { "" }
+            val replacements = setOf(
+                "", "obj", "log", "blank", "trueFunc", "falseFunc",
+                "noopFunc", "undefined", "null", "true", "false",
+                "emptyObj", "emptyArr",
+            )
+            val validReplacement = a2 in replacements ||
+                NUMBER.matches(a2) ||
+                Regex(
+                    """\{[A-Za-z_$][A-Za-z0-9_$]*=""" +
+                        """(noopFunc|trueFunc|falseFunc)\}""",
+                ).matches(a2)
+            if (!validReplacement) return null
+            val numericFirst =
+                Regex("""\d+(\.\d+)?""").matches(a0)
+            val oldReplacement =
+                a2 !in setOf("", "obj", "log", "blank")
+            val legacy = (numericFirst || a0.isEmpty()) &&
+                args.size >= 2 &&
+                (!NUMBER.matches(a1) || oldReplacement) &&
+                !(a0.isEmpty() && a1.isEmpty() && !oldReplacement)
+            if (legacy) {
+                val matching = (a0.toDoubleOrNull() ?: 0.0) > 0.0
+                val pattern = when {
+                    a1.isEmpty() -> ""
+                    matching -> a1
+                    else -> "!$a1"
+                }
+                return WindowOpenRule(
+                    pattern, -1, a2.ifEmpty { "noopFunc" },
+                )
+            }
+            if (args.size >= 2 && a1.isNotEmpty() &&
+                !NUMBER.matches(a1)
+            ) {
+                return null
+            }
+            val delayMs = if (a1.isEmpty()) {
+                -1L
+            } else {
+                (a1.toDouble() * 1000).toLong()
+                    .coerceIn(0, Int.MAX_VALUE.toLong())
+            }
+            return WindowOpenRule(a0, delayMs, a2)
+        }
+
+        // AG_RUNTIME_BEGIN
+        private val RUNTIME_JS: String = MATCH_JS + """
+(function(rules){
+var mkReq=function(pat){
+if(!pat||pat==='*')return function(){return true;};
+var known={url:1,method:1,mode:1,credentials:1,cache:1,
+redirect:1,referrer:1,referrerPolicy:1,integrity:1,keepalive:1,
+async:1,user:1,password:1,withCredentials:1,timeout:1,
+responseType:1,body:1,headers:1,signal:1};
+var exactOrPat=function(p,ci){
+if(/^\/.+\/[dgimsuvy]*$/.test(p))return mk(p,false,true,ci);
+var want=ci?p.toLowerCase():p;
+return function(v){
+v=String(v==null?'':v);
+return (ci?v.toLowerCase():v)===want;};};
+var toks=String(pat).split(/\s+/),checks=[];
+for(var i=0;i<toks.length;i++){var t=toks[i];
+if(!t||t==='*')continue;
+var name=null,val=t;
+var rm=/^(\/[^\/]+\/[a-z]*):(.+)$/.exec(t);
+if(rm){name=rm[1];val=rm[2];}
+else{var c=t.indexOf(':');
+if(c>0&&known[t.slice(0,c)]){name=t.slice(0,c);val=t.slice(c+1);}}
+checks.push([name?exactOrPat(name,false):null,
+name?exactOrPat(val,name==='method'):mk(val,false,true)]);}
+return function(props){
+for(var i=0;i<checks.length;i++){
+var nm=checks[i][0],vm=checks[i][1],ok=false;
+if(!nm)ok=vm(props.url||'');
+else for(var k in props){
+var v=props[k]==null?'':String(props[k]);
+if(nm(k)&&(vm(v)||(k==='method'&&vm(v.toLowerCase())))){
+ok=true;break;}}
+if(!ok)return false;}
+return true;};};
 var valOf=function(v){
 switch(v){
 case 'undefined':return undefined;
@@ -452,6 +665,11 @@ var apply=function(r){
 var name=r[0],a=r.slice(1);
 switch(name){
 case 'set-constant':{
+// Optional stack-search arg narrows the rule to matching
+// callers: it is matched at every property access, in the
+// getter, against the reader's stack -- matching readers see
+// the constant, everyone else sees the page's own value.
+var stackPat=a[2]?mk(a[2],false,false):null;
 var parts=a[0].split('.'),obj=window;
 for(var i=0;i<parts.length-1;i++){
 if(obj[parts[i]]==null||typeof obj[parts[i]]!=='object'){
@@ -460,8 +678,13 @@ try{Object.defineProperty(obj,parts[i],
 catch(e){obj[parts[i]]={};}}
 obj=obj[parts[i]];}
 var last=parts[parts.length-1],value=valOf(a[1]);
-try{Object.defineProperty(obj,last,{get:function(){return value;},
-set:function(){},configurable:true});}
+var backing;try{backing=obj[last];}catch(e){backing=undefined;}
+try{Object.defineProperty(obj,last,{
+get:function(){
+if(!stackPat)return value;
+var st='';try{st=String((new Error()).stack||'');}catch(e){}
+return stackPat(st)?value:backing;},
+set:function(v){backing=v;},configurable:true});}
 catch(e){try{obj[last]=value;}catch(e2){}}
 break;}
 case 'set-cookie':case 'trusted-set-cookie':
@@ -479,23 +702,36 @@ if(a[1]==='\x24remove\x24')store.removeItem(a[0]);
 else store.setItem(a[0],storeVal(a[1]));
 break;}
 case 'prevent-fetch':{
-var of=window.fetch;
+var of=window.fetch,reqF=mkReq(a[0]);
 if(typeof of==='function'){window.fetch=function(input,init){
-var url=typeof input==='string'?input:(input&&input.url)||'';
-var method=(init&&init.method)||
-(input&&input.method)||'GET';
-if(matchReq(a[0],url,method))
+var props={url:typeof input==='string'?input:
+(input&&input.url)||'',method:'GET',mode:'cors',
+credentials:'same-origin',cache:'default',redirect:'follow'};
+var srcs=[input,init],extra=['referrer','referrerPolicy',
+'integrity','keepalive','body','headers','signal'];
+for(var s=0;s<2;s++){var o=srcs[s];
+if(o&&typeof o==='object'){
+for(var k in props)if(o[k]!=null)props[k]=o[k];
+for(var e=0;e<extra.length;e++)
+if(o[extra[e]]!=null)props[extra[e]]=o[extra[e]];}}
+if(reqF(props))
 return Promise.reject(new TypeError('blocked'));
 return of.apply(window,arguments);};}
 break;}
 case 'prevent-xhr':{
-var X=window.XMLHttpRequest;
+var X=window.XMLHttpRequest,reqX=mkReq(a[0]);
 if(X&&X.prototype){var oo=X.prototype.open,os=X.prototype.send;
-X.prototype.open=function(method,url){
-this.__agMethod=method;this.__agUrl=url;
+X.prototype.open=function(method,url,async,user,password){
+this.__agProps={method:method,url:url,
+async:async===undefined?true:!!async,
+user:user||'',password:password||''};
 return oo.apply(this,arguments);};
 X.prototype.send=function(){
-if(matchReq(a[0],this.__agUrl||'',this.__agMethod)){
+var props=this.__agProps||{method:'GET',url:'',async:true};
+props.withCredentials=!!this.withCredentials;
+props.timeout=this.timeout||0;
+props.responseType=this.responseType||'';
+if(reqX(props)){
 var self=this;
 setTimeout(function(){try{
 self.dispatchEvent(new Event('error'));}catch(e){}},0);
@@ -503,9 +739,9 @@ return;}
 return os.apply(this,arguments);};}
 break;}
 case 'prevent-setInterval':{
-var oi=window.setInterval;
+var oi=window.setInterval,cmI=mk(a[0],true,true),dmI=mkd(a[1]);
 window.setInterval=function(f,d){
-if(f&&matchPat(a[0],String(f)))return 0;
+if(cmI(String(f))&&dmI(d))return 0;
 return oi.apply(window,arguments);};
 break;}
 case 'adjust-setTimeout':case 'adjust-setInterval':{
@@ -513,10 +749,13 @@ var isInterval=name==='adjust-setInterval';
 var orig=isInterval?window.setInterval:window.setTimeout;
 var factor=parseFloat(a[2]);
 if(!(factor>0)||factor>1)factor=1;
+var cmA=mk(a[0],false,false);
+var dmA=a[1]==='*'?null:mkd(a[1]||'1000');
 var wrapped=function(f,d){
 var args=Array.prototype.slice.call(arguments);
-if(f&&matchPat(a[0],String(f))&&
-(!a[1]||a[1]==='*'||String(d)===a[1]))
+// matchDelay defaults to 1000 in the lists' semantics; only
+// '*' means any delay. Invalid callback regex = rule inert.
+if(f&&cmA(String(f))&&(!dmA||dmA(d)))
 args[1]=Math.max(0,(d||0)*factor);
 return orig.apply(window,args);};
 if(isInterval)window.setInterval=wrapped;
@@ -564,40 +803,128 @@ try{apply(rules[k]);}catch(e){}}
         // AG_RUNTIME_END
 
         private fun jsFor(scriptlet: Scriptlet): String = when (scriptlet.name) {
-            "prevent-window-open" ->
-                // window.open alone is not enough (device v0.6.6: injection
-                // ran, popup tab still opened): popunder scripts also use
-                // a real/synthetic click on an <a target=_blank> overlay.
-                // Block cross-origin _blank anchors in capture phase and
-                // via synthetic .click(); same-origin links keep working.
-                "window.open=function(){return{closed:false,focus:function(){}," +
-                    "blur:function(){},close:function(){}," +
-                    "location:{href:'',replace:function(){},assign:function(){}}," +
-                    "document:{write:function(){},close:function(){}}}};" +
-                    "var bad=function(a){try{var u=new URL(a.href,location.href);" +
-                    "return(a.target==='_blank'||a.target==='_new')&&" +
-                    "u.origin!==location.origin;}catch(e){return false;}};" +
-                    "var guard=function(e){var a=e.target&&e.target.closest?" +
-                    "e.target.closest('a[href]'):null;" +
-                    "if(a&&bad(a)){e.preventDefault();e.stopPropagation();}};" +
-                    "document.addEventListener('click',guard,true);" +
-                    "document.addEventListener('auxclick',guard,true);" +
-                    "var ac=HTMLAnchorElement.prototype.click;" +
-                    "HTMLAnchorElement.prototype.click=function(){" +
-                    "if(bad(this))return;return ac.apply(this,arguments);};"
+            "prevent-window-open" -> {
+                // Honour the rule's own scope and return value:
+                // a match string/regex blocks only calls whose
+                // joined window.open arguments match, '!x' blocks
+                // all except x, 'log' blocks nothing, no delay
+                // returns null, a delay returns a sham window
+                // closed after it, 'blank' opens about:blank,
+                // and the old syntax returns its replacement
+                // (noopFunc by default). A narrow rule must
+                // never close every window.open on the page.
+                val rule = normalizeWindowOpen(scriptlet.args)
+                if (rule == null || rule.replacement == "log") {
+                    ""
+                } else {
+                    // window.open alone is not enough (device
+                    // v0.6.6: injection ran, popup tab still
+                    // opened): popunder scripts also use a
+                    // real/synthetic click on an <a target=_blank>
+                    // overlay. Block cross-origin _blank anchors
+                    // in capture phase and via synthetic .click(),
+                    // narrowed by the same match; same-origin and
+                    // non-matching links keep working.
+                    MATCH_JS +
+                        "var wm=mk(${quoted(rule.pattern)},true,true);" +
+                        "var delayMs=${rule.delayMs};" +
+                        "var repl=${quoted(rule.replacement)};" +
+                        "var oo=window.open,ost=window.setTimeout;" +
+                        "var fake=function(){var w={closed:false," +
+                        "focus:function(){},blur:function(){}," +
+                        "close:function(){w.closed=true;}," +
+                        "location:{href:'about:blank'," +
+                        "replace:function(){},assign:function(){}}," +
+                        "document:{write:function(){}," +
+                        "close:function(){}}};return w;};" +
+                        "var ret=function(args){" +
+                        "if(repl==='blank'){" +
+                        "var w=oo.call(window,'about:blank'," +
+                        "args[1],args[2]);" +
+                        "if(w&&delayMs>=0)ost(function(){" +
+                        "try{w.close();}catch(e){}},delayMs);" +
+                        "return w;}" +
+                        "if(repl==='trueFunc')" +
+                        "return function(){return true;};" +
+                        "if(repl==='falseFunc')" +
+                        "return function(){return false;};" +
+                        "if(repl==='noopFunc')return function(){};" +
+                        "if(repl==='undefined')return undefined;" +
+                        "if(repl==='null')return null;" +
+                        "if(repl==='true')return true;" +
+                        "if(repl==='false')return false;" +
+                        "if(repl==='emptyObj')return {};" +
+                        "if(repl==='emptyArr')return [];" +
+                        "if(/^-?\\d+(\\.\\d+)?$/.test(repl))" +
+                        "return parseFloat(repl);" +
+                        "var om=/^\\{([A-Za-z_$][A-Za-z0-9_$]*)=" +
+                        "(noopFunc|trueFunc|falseFunc)\\}$/" +
+                        ".exec(repl);" +
+                        "if(om){var o={};o[om[1]]=" +
+                        "om[2]==='trueFunc'?" +
+                        "function(){return true;}:" +
+                        "om[2]==='falseFunc'?" +
+                        "function(){return false;}:" +
+                        "function(){};return o;}" +
+                        "if(repl==='obj'||delayMs>=0){var f=fake();" +
+                        "if(delayMs>=0)ost(function(){" +
+                        "f.closed=true;},delayMs);return f;}" +
+                        "return null;};" +
+                        "window.open=function(){" +
+                        "var joined='';" +
+                        "for(var i=0;i<arguments.length;i++)" +
+                        "joined+=(i?' ':'')+(arguments[i]==null?'':" +
+                        "String(arguments[i]));" +
+                        "if(!wm(joined))" +
+                        "return oo.apply(window,arguments);" +
+                        "return ret(arguments);};" +
+                        "var bad=function(a){try{var u=new URL(a.href,location.href);" +
+                        "return(a.target==='_blank'||a.target==='_new')&&" +
+                        "u.origin!==location.origin&&" +
+                        "wm(u.href);}catch(e){return false;}};" +
+                        "var guard=function(e){var a=e.target&&e.target.closest?" +
+                        "e.target.closest('a[href]'):null;" +
+                        "if(a&&bad(a)){e.preventDefault();e.stopPropagation();}};" +
+                        "document.addEventListener('click',guard,true);" +
+                        "document.addEventListener('auxclick',guard,true);" +
+                        "var ac=HTMLAnchorElement.prototype.click;" +
+                        "HTMLAnchorElement.prototype.click=function(){" +
+                        "if(bad(this))return;return ac.apply(this,arguments);};"
+                }
+            }
             "prevent-addEventListener" -> {
+                // Plain type names match by equality ('click'
+                // must not swallow dblclick/auxclick); a
+                // /regex/flags type keeps regex semantics. An
+                // empty type blocks nothing here and is rejected
+                // at parse time. The listener search is compiled
+                // once; an invalid regex makes the rule inert,
+                // never wider.
                 val type = quoted(scriptlet.args.getOrElse(0) { "" })
                 val pattern = quoted(scriptlet.args.getOrElse(1) { "" })
-                "var o=EventTarget.prototype.addEventListener;" +
+                MATCH_JS +
+                    "var tp=$type;" +
+                    "var tm=!tp?function(){return false;}:" +
+                    "/^\\/.+\\/[dgimsuvy]*$/.test(tp)?" +
+                    "mk(tp,false,false):" +
+                    "function(t){return t===tp;};" +
+                    "var lm=mk($pattern,false,false);" +
+                    "var o=EventTarget.prototype.addEventListener;" +
                     "EventTarget.prototype.addEventListener=function(t,f,p){" +
-                    "if(t===$type&&f&&String(f).indexOf($pattern)!==-1)return;" +
+                    "if(tm(String(t))&&" +
+                    "lm(f?String(f.handleEvent||f):''))return;" +
                     "return o.call(this,t,f,p);};"
             }
             "prevent-setTimeout" -> {
+                // Callback match ('!' = all except) AND matchDelay
+                // both narrow the rule; neither may be dropped.
                 val pattern = quoted(scriptlet.args.getOrElse(0) { "" })
-                "var o=window.setTimeout;" +
+                val delay = quoted(scriptlet.args.getOrElse(1) { "" })
+                MATCH_JS +
+                    "var cm=mk($pattern,true,true),dm=mkd($delay);" +
+                    "var o=window.setTimeout;" +
                     "window.setTimeout=function(f,d){" +
-                    "if(f&&String(f).indexOf($pattern)!==-1)return 0;" +
+                    "if(cm(String(f))&&dm(d))return 0;" +
                     "return o.apply(window,arguments);};"
             }
             "abort-on-property-read", "abort-on-property-write" -> {
@@ -619,12 +946,14 @@ try{apply(rules[k]);}catch(e){}}
                 if (!api.matches(Regex("[A-Za-z_$][A-Za-z0-9_$.]*"))) {
                     ""
                 } else {
-                    "var parts=${quoted(api)}.split('.'),obj=window;" +
+                    MATCH_JS +
+                        "var sm=mk($pattern,false,false);" +
+                        "var parts=${quoted(api)}.split('.'),obj=window;" +
                         "for(var i=0;i<parts.length-1;i++)obj=obj[parts[i]];" +
                         "var last=parts[parts.length-1],orig=obj[last];" +
                         "if(typeof orig==='function'){obj[last]=function(){" +
                         "var cs=document.currentScript;" +
-                        "if(cs&&cs.textContent&&cs.textContent.indexOf($pattern)!==-1)" +
+                        "if(cs&&sm(cs.textContent||''))" +
                         "throw new ReferenceError('aborted');" +
                         "return orig.apply(this,arguments);};}"
                 }
@@ -640,10 +969,12 @@ try{apply(rules[k]);}catch(e){}}
                         "img" -> "HTMLImageElement"
                         else -> "HTMLIFrameElement"
                     }
-                    "var d=Object.getOwnPropertyDescriptor($proto.prototype,'src');" +
+                    MATCH_JS +
+                        "var em=mk($pattern,false,false);" +
+                        "var d=Object.getOwnPropertyDescriptor($proto.prototype,'src');" +
                         "if(d&&d.set){Object.defineProperty($proto.prototype,'src',{" +
                         "get:d.get,set:function(v){" +
-                        "if(v&&String(v).indexOf($pattern)!==-1)return;" +
+                        "if(v&&em(String(v)))return;" +
                         "return d.set.call(this,v);},configurable:true});}"
                 }
             }

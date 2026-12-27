@@ -43,6 +43,11 @@ object UpdateChecker {
     const val KEY_LAST_FAILURE_HTTP = "last_failure_http"
     const val KEY_LAST_FAILURE_CAN_INSTALL = "last_failure_can_install"
     const val KEY_LAST_FAILURE_API = "last_failure_api"
+    private const val KEY_PENDING_INSTALL_TO = "pending_install_to"
+    private const val KEY_PENDING_INSTALL_FROM = "pending_install_from"
+    private const val KEY_PENDING_INSTALL_VARIANT =
+        "pending_install_variant"
+    private const val KEY_PENDING_INSTALL_AT = "pending_install_at"
     private const val CHANNEL_ID = "app_updates"
     private const val NOTIFICATION_ID = 1002
     private val checking = AtomicBoolean(false)
@@ -67,12 +72,97 @@ object UpdateChecker {
         }
     }
 
-    /** Records a check result (manual or automatic) for badge/page. */
+    /**
+     * Records a check result (manual or automatic) for badge/page.
+     * A stored failure is cleared only when this result makes it
+     * obsolete (see [failureClearedByCheck]); re-finding the very
+     * version whose install failed keeps the failure visible.
+     * "Latest" also drops any stale pending-install record.
+     */
     fun recordResult(context: Context, info: UpdateInfo?) {
-        prefs(context).edit()
+        val prefs = prefs(context)
+        val editor = prefs.edit()
             .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
             .putString(KEY_AVAILABLE, info?.version)
-            .apply()
+        if (failureClearedByCheck(
+                prefs.getString(KEY_LAST_FAILURE_TO, null),
+                info?.version,
+            )
+        ) {
+            clearFailure(editor)
+        }
+        if (info == null) clearPendingInstall(editor)
+        editor.apply()
+    }
+
+    private fun clearFailure(
+        editor: android.content.SharedPreferences.Editor,
+    ) {
+        editor.remove(KEY_LAST_FAILURE)
+            .remove(KEY_LAST_FAILURE_STAGE)
+            .remove(KEY_LAST_FAILURE_FROM)
+            .remove(KEY_LAST_FAILURE_TO)
+            .remove(KEY_LAST_FAILURE_AT)
+            .remove(KEY_LAST_FAILURE_VARIANT)
+            .remove(KEY_LAST_FAILURE_HTTP)
+            .remove(KEY_LAST_FAILURE_CAN_INSTALL)
+            .remove(KEY_LAST_FAILURE_API)
+    }
+
+    private fun clearPendingInstall(
+        editor: android.content.SharedPreferences.Editor,
+    ) {
+        editor.remove(KEY_PENDING_INSTALL_TO)
+            .remove(KEY_PENDING_INSTALL_FROM)
+            .remove(KEY_PENDING_INSTALL_VARIANT)
+            .remove(KEY_PENDING_INSTALL_AT)
+    }
+
+    /** Clears the stored failure (a new attempt supersedes it). */
+    fun clearFailure(context: Context) {
+        val editor = prefs(context).edit()
+        clearFailure(editor)
+        editor.commit()
+    }
+
+    /** The stored failure, restored across navigation/process death. */
+    fun persistedFailure(context: Context): UpdateFailure? =
+        parseUpdateFailure(prefs(context).getString(KEY_LAST_FAILURE, null))
+
+    /** Target version of the stored failure, if any. */
+    fun persistedFailureTo(context: Context): String? =
+        prefs(context).getString(KEY_LAST_FAILURE_TO, null)
+
+    /** Target version of an unresolved installer attempt, if any. */
+    fun pendingInstallTo(context: Context): String? =
+        prefs(context).getString(KEY_PENDING_INSTALL_TO, null)
+
+    /** Variant of an unresolved installer attempt (diagnostics). */
+    fun pendingInstallVariant(context: Context): String =
+        prefs(context).getString(KEY_PENDING_INSTALL_VARIANT, "") ?: ""
+
+    /** Variant of the stored failure (diagnostics). */
+    fun persistedFailureVariant(context: Context): String =
+        prefs(context).getString(KEY_LAST_FAILURE_VARIANT, "") ?: ""
+
+    /**
+     * The stored failure as a current problem for the update
+     * page, or null when it is only an old transient check
+     * failure (see [shouldDisplayStoredFailure]). The stored
+     * record itself is kept for diagnostics either way.
+     */
+    fun displayedFailure(context: Context): UpdateFailure? {
+        val prefs = prefs(context)
+        val failure =
+            parseUpdateFailure(prefs.getString(KEY_LAST_FAILURE, null))
+        return failure.takeIf {
+            shouldDisplayStoredFailure(
+                it,
+                prefs.getString(KEY_LAST_FAILURE_STAGE, null),
+                prefs.getLong(KEY_LAST_FAILURE_AT, 0L),
+                System.currentTimeMillis(),
+            )
+        }
     }
 
     /**
@@ -91,6 +181,27 @@ object UpdateChecker {
     ) {
         val appContext = context.applicationContext
         val from = currentVersion(appContext)
+        // A transient check failure never overwrites a stored
+        // install failure: that failure (and its send-log
+        // button) is what the user still has to act on, and
+        // erasing it would re-arm auto-launch over a refusal.
+        // The check failure is still logged below.
+        if (!failureOverwriteAllowed(
+                persistedFailure(appContext), stage,
+            )
+        ) {
+            AppLog.log(
+                "Update",
+                "failed stage=$stage reason=${failure.name} " +
+                    "http=$httpCode from=$from " +
+                    "to=${toVersion ?: "-"} " +
+                    "variant=${variant.ifBlank { "-" }} " +
+                    "canInstall=${AppUpdater.canInstall(appContext)} " +
+                    "api=${Build.VERSION.SDK_INT} " +
+                    "keptStoredInstallFailure=true",
+            )
+            return
+        }
         prefs(appContext).edit()
             .putString(KEY_LAST_FAILURE, failure.name)
             .putString(KEY_LAST_FAILURE_STAGE, stage)
@@ -104,7 +215,9 @@ object UpdateChecker {
                 AppUpdater.canInstall(appContext),
             )
             .putInt(KEY_LAST_FAILURE_API, Build.VERSION.SDK_INT)
-            .apply()
+            // commit, not apply: the failure must survive the
+            // process dying right after it happens.
+            .commit()
         AppLog.log(
             "Update",
             "failed stage=$stage reason=${failure.name} http=$httpCode " +
@@ -114,18 +227,95 @@ object UpdateChecker {
         )
     }
 
-    /** Logs an installer launch attempt (result is not observable
-     *  through ACTION_VIEW; the attempt itself is what diagnostics
-     *  can honestly record). */
-    fun recordInstallAttempt(context: Context, info: UpdateInfo?) {
+    /**
+     * Records an installer attempt BEFORE launching it. The result
+     * is not observable through ACTION_VIEW, so the attempt is
+     * persisted (commit: the process may be replaced or killed
+     * while the installer runs) and judged by
+     * [resolvePendingInstall] when the user returns. A new attempt
+     * supersedes any stored failure.
+     */
+    fun recordInstallAttempt(
+        context: Context,
+        toVersion: String,
+        variant: String,
+    ) {
         val appContext = context.applicationContext
+        val from = currentVersion(appContext)
+        val editor = prefs(appContext).edit()
+            .putString(KEY_PENDING_INSTALL_TO, toVersion)
+            .putString(KEY_PENDING_INSTALL_FROM, from)
+            .putString(KEY_PENDING_INSTALL_VARIANT, variant)
+            .putLong(KEY_PENDING_INSTALL_AT, System.currentTimeMillis())
+        clearFailure(editor)
+        editor.commit()
         AppLog.log(
             "Update",
-            "install attempt from=${currentVersion(appContext)} " +
-                "to=${info?.version ?: "-"} variant=${info?.variant?.ifBlank { "-" } ?: "-"} " +
+            "install attempt from=$from " +
+                "to=$toVersion variant=${variant.ifBlank { "-" }} " +
                 "canInstall=${AppUpdater.canInstall(appContext)} " +
                 "api=${Build.VERSION.SDK_INT}",
         )
+    }
+
+    /** Drops the pending attempt (the installer never launched). */
+    fun clearPendingInstall(context: Context) {
+        val editor = prefs(context).edit()
+        clearPendingInstall(editor)
+        editor.commit()
+    }
+
+    /**
+     * Judges a recorded installer attempt against the version now
+     * installed. Success clears the attempt and any stored
+     * failure; still being on an older version records an
+     * INSTALL_NOT_COMPLETED failure (once — the attempt is
+     * cleared, so returning again does not re-record it) that the
+     * update page restores until a new attempt or success. Also
+     * clears a stored not-completed failure whose target has
+     * since been reached some other way (e.g. manual install).
+     */
+    fun resolvePendingInstall(context: Context): InstallOutcome {
+        val appContext = context.applicationContext
+        val prefs = prefs(appContext)
+        val current = currentVersion(appContext)
+        val pendingTo = prefs.getString(KEY_PENDING_INSTALL_TO, null)
+        when (val outcome = installOutcome(pendingTo, current)) {
+            InstallOutcome.SUCCEEDED -> {
+                val editor = prefs.edit()
+                clearPendingInstall(editor)
+                clearFailure(editor)
+                editor.commit()
+                AppLog.log(
+                    "Update",
+                    "install succeeded to=${pendingTo ?: "-"} " +
+                        "current=$current",
+                )
+                return outcome
+            }
+            InstallOutcome.NOT_COMPLETED -> {
+                val variant =
+                    prefs.getString(KEY_PENDING_INSTALL_VARIANT, "") ?: ""
+                clearPendingInstall(appContext)
+                recordFailure(
+                    appContext, "install",
+                    UpdateFailure.INSTALL_NOT_COMPLETED,
+                    toVersion = pendingTo,
+                    variant = variant,
+                )
+                return outcome
+            }
+            InstallOutcome.NONE -> Unit
+        }
+        if (persistedFailure(appContext) ==
+            UpdateFailure.INSTALL_NOT_COMPLETED &&
+            installOutcome(persistedFailureTo(appContext), current) ==
+            InstallOutcome.SUCCEEDED
+        ) {
+            clearFailure(appContext)
+            return InstallOutcome.SUCCEEDED
+        }
+        return InstallOutcome.NONE
     }
 
     /**

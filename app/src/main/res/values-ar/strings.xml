@@ -99,6 +99,11 @@
     <string name="ca_consent_body">فحص HTTPS يفك تشفير حركة الويب المشفرة على هذا الجهاز فقط، حتى يستطيع AG-Guard حجب الإعلانات والنوافذ المنبثقة داخل الصفحات. ستُنشأ شهادة محلية فريدة ومفتاح خاص على هاتفك؛ المفتاح مشفّر ولا يغادر الهاتف ولا يُشارك أبدًا. لن يعمل أي شيء حتى تثبّت الشهادة بنفسك في إعدادات أندرويد. يغطي أساسًا المتصفحات والتطبيقات التي تسمح بشهادات المستخدم؛ تطبيقات البنوك وتثبيت الشهادات قد ترفض الاتصال ويمكن استثناؤها. الشهادة الجديدة صالحة حتى سنتين. يمكنك إيقاف الفحص أو حذف الشهادة في أي وقت.</string>
     <string name="ca_consent_confirm_enable">أوافق، شغّله</string>
     <string name="ca_consent_confirm_create">أوافق، أنشئ الشهادة</string>
+    <string name="ca_consent_confirm_import">أوافق، استورد مع فحص HTTPS</string>
+    <string name="settings_backup_import_consent_note">الإعدادات التي تستوردها كان فحص HTTPS فيها مفعّلًا. اختر: الاستيراد مع الفحص، أو استيراد كل شيء آخر والفحص متوقف، أو إلغاء الاستيراد فلا يتغيّر شيء.</string>
+    <string name="settings_backup_import_without_inspection">استيراد بدون فحص HTTPS</string>
+    <string name="settings_backup_cancel_import">إلغاء الاستيراد</string>
+    <string name="settings_https_no_certificate">متوقف — لا توجد شهادة على هذا الجهاز، فلا يُفحص أي شيء. لاستخدامه وافق على إنشاء شهادة بالأسفل ثم ثبّتها في إعدادات أندرويد.</string>
     <string name="ca_regenerate">إعادة الإنشاء</string>
     <string name="ca_delete">حذف الشهادة</string>
     <string name="ca_refresh_status">تحديث الحالة</string>
@@ -207,7 +212,8 @@
     <string name="update_fail_not_newer">الملف المنزّل ليس أحدث من التطبيق المثبّت فلم يُثبّت.</string>
     <string name="update_fail_unreadable">تعذّرت قراءة الملف المنزّل كتحديث لـ AG-Guard فلم يُثبّت. نزّله مجددًا، وإن تكرر أرسل سجل التشخيص.</string>
     <string name="update_fail_storage">فشل التحديث: تعذّر حفظ الملف المنزّل. حرّر مساحة تخزين وحاول مجددًا.</string>
-    <string name="update_fail_install_launch">تعذّر فتح مثبّت أندرويد. اضغط «تثبيت التحديث المنزّل» للمحاولة مجددًا، أو أرسل سجل التشخيص.</string>
+    <string name="update_fail_install_launch">تعذّر فتح مثبّت أندرويد. حاول مجددًا بالأزرار بالأسفل، أو أرسل سجل التشخيص.</string>
+    <string name="update_fail_install_not_completed">نُزّل التحديث وتم التحقق منه، لكن التثبيت لم يكتمل — ما زال الإصدار القديم مثبّتًا (ربما رفضه مثبّت أندرويد أو منعه أو أُلغي). حاول مجددًا بالأزرار بالأسفل، ولا تحذف النسخة الحالية. وإن تكرر أرسل سجل التشخيص بالأسفل.</string>
     <string name="update_fail_unsupported_abi">نوع معالج هذا الجهاز غير مدعوم في تحديثات AG-Guard (المدعوم: arm64-v8a وarmeabi-v7a وx86_64).</string>
     <string name="update_fail_unknown">فشل التحديث لسبب غير معروف. حاول مجددًا، وإن تكرر أرسل سجل التشخيص.</string>
     <string name="home_https_hint">اضغط لإدارة فحص HTTPS والشهادة</string>

@@ -279,4 +279,129 @@ class ScriptletsTest {
             set.forHost("a.example").map { it.name },
         )
     }
+
+    @Test
+    fun `narrow scriptlet rules keep their own scope`() {
+        // Behaviour verified by executing the generated JS in a
+        // Node DOM harness: a match-narrowed prevent-window-open
+        // blocks only matching URLs (a normal intended
+        // window.open/link works), '!x' blocks all except x,
+        // 'log' blocks nothing, a regex match works, and timer
+        // rules honour matchDelay. These assertions pin the
+        // generated shape so the narrowing cannot silently drop.
+        val narrow = ScriptletSet.toJs(
+            listOf(Scriptlet("prevent-window-open", listOf("ads.example"))),
+        )
+        assertTrue(narrow.contains("var wm=mk('ads.example',true,true)"))
+        assertTrue(narrow.contains("wm(joined)"))
+        assertTrue(narrow.contains("oo.apply(window,arguments)"))
+        assertTrue(narrow.contains("wm(u.href)"))
+        // No delay given: a blocked call returns null.
+        assertTrue(narrow.contains("var delayMs=-1"))
+        val negated = ScriptletSet.toJs(
+            listOf(Scriptlet("prevent-window-open", listOf("!good.example"))),
+        )
+        assertTrue(negated.contains("var wm=mk('!good.example',true,true)"))
+        // Log-only replacement: no window.open wrapper at all.
+        val logOnly = ScriptletSet.toJs(
+            listOf(
+                Scriptlet(
+                    "prevent-window-open",
+                    listOf("ads.example", "0", "log"),
+                ),
+            ),
+        )
+        assertFalse(logOnly.contains("window.open"))
+        // No-arg still blocks all (documented list semantics).
+        val all = ScriptletSet.toJs(
+            listOf(Scriptlet("prevent-window-open", emptyList())),
+        )
+        assertTrue(all.contains("var wm=mk('',true,true)"))
+        // Timer delay narrowing, both paths.
+        val timeout = ScriptletSet.toJs(
+            listOf(Scriptlet("prevent-setTimeout", listOf("adcheck", "300"))),
+        )
+        assertTrue(timeout.contains("mkd('300')"))
+        val interval = ScriptletSet.toJs(
+            listOf(Scriptlet("prevent-setInterval", listOf("adcheck", "300"))),
+        )
+        assertTrue(interval.contains("mkd(a[1])"))
+        // Regex searches reach the matcher instead of literal
+        // substring checks that could never match.
+        val aeld = ScriptletSet.toJs(
+            listOf(
+                Scriptlet(
+                    "prevent-addEventListener",
+                    listOf("click", "/pop|under/"),
+                ),
+            ),
+        )
+        assertTrue(aeld.contains("mk('/pop|under/',false,false)"))
+        // Unknown extra arguments reject the rule instead of
+        // being dropped into a wider block.
+        val rejected = ScriptletSet.parse(
+            listOf(
+                "a.example#%#//scriptlet('prevent-window-open', 'x', '0', 'obj', 'extra')",
+                "a.example#%#//scriptlet('prevent-window-open', 'x', 'soon')",
+                "a.example#%#//scriptlet('prevent-setTimeout', 'x', 'soon')",
+                "a.example#%#//scriptlet('prevent-element-src-loading', 'script', 'x', 'extra')",
+                "a.example#%#//scriptlet('prevent-window-open', '!good.example')",
+                "a.example#%#//scriptlet('prevent-setTimeout', '!keep', '!300')",
+            ),
+        )
+        assertEquals(
+            listOf("prevent-window-open", "prevent-setTimeout"),
+            rejected.forHost("a.example").map { it.name },
+        )
+    }
+
+    @Test
+    fun `documented legacy and range forms parse, widening forms do not`() {
+        // Behaviour of each accepted form is verified by executing
+        // the generated JS in a Node harness (legacy window-open
+        // returns, blank/delay/null, event-type equality, regex
+        // flags, fetch/xhr properties, timer ranges and browser
+        // delay conversion, set-constant stack per access, ReDoS
+        // pattern inert). These assertions pin parse acceptance.
+        val set = ScriptletSet.parse(
+            listOf(
+                "a.example#%#//scriptlet('prevent-window-open', '1', '/example\\./')",
+                "a.example#%#//scriptlet('prevent-window-open', '0', 'example')",
+                "a.example#%#//scriptlet('prevent-window-open', '', '', 'trueFunc')",
+                "a.example#%#//scriptlet('prevent-window-open', 'ads.example', '0', 'blank')",
+                "a.example#%#//scriptlet('prevent-window-open', '1', '', '{propName=noopFunc}')",
+                "a.example#%#//scriptlet('prevent-addEventListener', 'click', 'popunder')",
+                "a.example#%#//scriptlet('prevent-addEventListener', '/^click$/i', 'popunder')",
+                "a.example#%#//scriptlet('prevent-setTimeout', 'adcheck', '100-500')",
+                "a.example#%#//scriptlet('prevent-setTimeout', 'adcheck', '-500')",
+                "a.example#%#//scriptlet('prevent-setTimeout', 'adcheck', '100-')",
+                "a.example#%#//scriptlet('prevent-setTimeout', 'adcheck', '!100-500')",
+                "a.example#%#//scriptlet('prevent-setTimeout', 'adcheck', 'NaN')",
+                "a.example#%#//scriptlet('adjust-setTimeout', 'adcheck', '100-500', '0.1')",
+                "a.example#%#//scriptlet('set-constant', 'adFlag', 'true', 'checking.js')",
+                // Rejected: empty event type would block every
+                // listener; non-numeric modern delay / timer delay
+                // and unknown replacement reject the whole rule.
+                "a.example#%#//scriptlet('prevent-addEventListener', '', 'popunder')",
+                "a.example#%#//scriptlet('prevent-window-open', 'x', 'soon')",
+                "a.example#%#//scriptlet('prevent-window-open', 'x', '0', 'bogus')",
+                "a.example#%#//scriptlet('prevent-setTimeout', 'adcheck', 'soon')",
+            ),
+        )
+        assertEquals(14, set.forHost("a.example").size)
+        // Compiled-once matcher with flags and the text cap and
+        // catastrophic-pattern guard reach every path.
+        val js = ScriptletSet.toJs(
+            listOf(
+                Scriptlet("prevent-addEventListener", listOf("click", "/(a+)+$/")),
+                Scriptlet("set-constant", listOf("adFlag", "true", "checking.js")),
+                Scriptlet("prevent-fetch", listOf("mode:cors")),
+            ),
+        )
+        assertTrue(js.contains("16384"))
+        assertTrue(js.contains("var dg=function"))
+        assertTrue(js.contains("stackPat(st)?value:backing"))
+        assertTrue(js.contains("exactOrPat"))
+        assertTrue(js.all { it.code < 128 })
+    }
 }
