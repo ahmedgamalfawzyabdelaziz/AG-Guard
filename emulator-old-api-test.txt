@@ -1,11 +1,11 @@
 job: emulator-old-api-test
 status: success
-commit: e39b5214bd1a6b2dbd822134b43d13399ca675ca
+commit: b4a6cf73df833b9a96245cab2815118837a68d6d
 ref: refs/heads/main
 version: 0.13.2
-run_id: 52066254945
+run_id: 52067050292
 run_attempt: 1
-timestamp_utc: 2026-12-27T06:08:54Z
+timestamp_utc: 2026-12-27T06:16:19Z
 
 --- tail of emulator-old-api.log (last 200 lines) ---
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
@@ -31,8 +31,8 @@ Daemon will be stopped at the end of the build
 > Task :app:preReleaseAndroidTestBuild SKIPPED
 > Task :app:javaPreCompileRelease
 > Task :app:checkReleaseAndroidTestAarMetadata
-> Task :app:processReleaseAndroidTestNavigationResources
 > Task :app:processReleaseManifestForPackage
+> Task :app:processReleaseAndroidTestNavigationResources
 > Task :app:compileReleaseAndroidTestNavigationResources
 > Task :app:generateReleaseAndroidTestResValues
 > Task :app:mapReleaseAndroidTestSourceSetPaths
@@ -40,10 +40,10 @@ Daemon will be stopped at the end of the build
 > Task :app:mergeReleaseAndroidTestResources
 > Task :app:processReleaseAndroidTestManifest
 > Task :app:javaPreCompileReleaseAndroidTest
-> Task :app:processReleaseAndroidTestResources
 > Task :app:checkReleaseDuplicateClasses
-> Task :app:mergeReleaseArtProfile
 > Task :app:extractProguardFiles
+> Task :app:mergeReleaseArtProfile
+> Task :app:processReleaseAndroidTestResources
 > Task :app:mergeReleaseStartupProfile
 > Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
@@ -57,9 +57,9 @@ Daemon will be stopped at the end of the build
 > Task :app:configureNdkBuildRelease[arm64-v8a]
 > Task :app:buildNdkBuildRelease[arm64-v8a]
 > Task :app:configureNdkBuildRelease[armeabi-v7a]
-> Task :app:compileReleaseKotlin
 > Task :app:buildNdkBuildRelease[armeabi-v7a]
 > Task :app:configureNdkBuildRelease[x86_64]
+> Task :app:compileReleaseKotlin
 > Task :app:buildNdkBuildRelease[x86_64]
 > Task :app:mergeReleaseJniLibFolders
 > Task :app:validateSigningRelease
@@ -69,9 +69,9 @@ Daemon will be stopped at the end of the build
 > Task :app:mergeReleaseAndroidTestShaders
 > Task :app:compileReleaseAndroidTestShaders NO-SOURCE
 > Task :app:generateReleaseAndroidTestAssets UP-TO-DATE
+> Task :app:stripReleaseDebugSymbols
 > Task :app:mergeReleaseAndroidTestAssets
 > Task :app:compressReleaseAndroidTestAssets
-> Task :app:stripReleaseDebugSymbols
 > Task :app:checkReleaseAndroidTestDuplicateClasses
 > Task :app:mergeReleaseAndroidTestJniLibFolders
 > Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
@@ -100,13 +100,13 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:mergeReleaseGeneratedProguardFiles
 > Task :app:bundleReleaseClassesToCompileJar
 > Task :app:processReleaseJavaRes
-> Task :app:expandReleaseArtProfileWildcards
-> Task :app:mergeReleaseJavaResource
-> Task :app:generateReleaseLintVitalReportModel
 
 > Task :app:compileReleaseAndroidTestKotlin
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github/ahmedgamalfawzyabdelaziz/agguard/VpnSmokeTest.kt:121:40 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
 
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:mergeReleaseJavaResource
+> Task :app:generateReleaseLintVitalReportModel
 > Task :app:compileReleaseAndroidTestJavaWithJavac NO-SOURCE
 > Task :app:processReleaseAndroidTestJavaRes
 > Task :app:mergeReleaseAndroidTestJavaResource
@@ -131,9 +131,9 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github
 Starting 3 tests on emulator-5554 - 8.0.0
 
 Finished 3 tests on emulator-5554 - 8.0.0
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798351498446.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798351951479.json
 
-BUILD SUCCESSFUL in 4m
+BUILD SUCCESSFUL in 3m 53s
 83 actionable tasks: 83 executed
 
 --- tail of app/build/outputs/androidTest-results/connected/release/TEST-emulator-5554 ---
