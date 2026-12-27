@@ -1,11 +1,11 @@
 job: emulator-old-api-test
-status: failure
-commit: b3bfaff1df7e017adb8937f3dde09599c13648da
+status: success
+commit: 2e93707f271766c95f984ff2636039c2f1798272
 ref: refs/heads/main
 version: 0.13.2
-run_id: 52063275537
+run_id: 52064251836
 run_attempt: 1
-timestamp_utc: 2026-12-27T05:38:28Z
+timestamp_utc: 2026-12-27T05:48:11Z
 
 --- tail of emulator-old-api.log (last 200 lines) ---
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
@@ -21,37 +21,37 @@ Daemon will be stopped at the end of the build
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
+> Task :app:mergeReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
 > Task :app:parseReleaseLocalResources
-> Task :app:mergeReleaseResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
 > Task :app:processReleaseManifestForPackage
 > Task :app:javaPreCompileRelease
 > Task :app:verifyHevSubmodule
 > Task :app:preReleaseAndroidTestBuild SKIPPED
-> Task :app:processReleaseAndroidTestNavigationResources
 > Task :app:checkReleaseAndroidTestAarMetadata
-> Task :app:compileReleaseAndroidTestNavigationResources
+> Task :app:processReleaseAndroidTestNavigationResources
 > Task :app:generateReleaseAndroidTestResValues
+> Task :app:compileReleaseAndroidTestNavigationResources
 > Task :app:mapReleaseAndroidTestSourceSetPaths
 > Task :app:generateReleaseAndroidTestResources
 > Task :app:mergeReleaseAndroidTestResources
 > Task :app:processReleaseAndroidTestManifest
 > Task :app:javaPreCompileReleaseAndroidTest
 > Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseArtProfile
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseStartupProfile
-> Task :app:mergeReleaseArtProfile
-> Task :app:processReleaseAndroidTestResources
 > Task :app:mergeReleaseShaders
+> Task :app:processReleaseAndroidTestResources
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
 > Task :app:mergeReleaseAssets
-> Task :app:processReleaseResources
-> Task :app:compressReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
+> Task :app:compressReleaseAssets
+> Task :app:processReleaseResources
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
 > Task :app:configureNdkBuildRelease[arm64-v8a]
@@ -69,9 +69,9 @@ Daemon will be stopped at the end of the build
 > Task :app:mergeReleaseAndroidTestShaders
 > Task :app:compileReleaseAndroidTestShaders NO-SOURCE
 > Task :app:generateReleaseAndroidTestAssets UP-TO-DATE
+> Task :app:stripReleaseDebugSymbols
 > Task :app:mergeReleaseAndroidTestAssets
 > Task :app:compressReleaseAndroidTestAssets
-> Task :app:stripReleaseDebugSymbols
 > Task :app:checkReleaseAndroidTestDuplicateClasses
 > Task :app:mergeReleaseAndroidTestJniLibFolders
 > Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
@@ -101,19 +101,19 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:bundleReleaseClassesToCompileJar
 > Task :app:processReleaseJavaRes
 > Task :app:expandReleaseArtProfileWildcards
+> Task :app:generateReleaseLintVitalReportModel
 > Task :app:mergeReleaseJavaResource
 
 > Task :app:compileReleaseAndroidTestKotlin
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github/ahmedgamalfawzyabdelaziz/agguard/VpnSmokeTest.kt:121:40 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
 
-> Task :app:generateReleaseLintVitalReportModel
 > Task :app:compileReleaseAndroidTestJavaWithJavac NO-SOURCE
 > Task :app:processReleaseAndroidTestJavaRes
 > Task :app:mergeReleaseAndroidTestJavaResource
 > Task :app:produceReleaseComposeMapping
 > Task :app:reportReleaseComposeMappingErrors
-> Task :app:minifyReleaseWithR8
 > Task :app:lintVitalAnalyzeRelease
+> Task :app:minifyReleaseWithR8
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
 > Task :app:mergeReleaseComposeMapping
@@ -130,29 +130,10 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github
 > Task :app:connectedReleaseAndroidTest
 Starting 3 tests on emulator-5554 - 8.0.0
 
-io.github.ahmedgamalfawzyabdelaziz.agguard.UpdaterInstallPathTest > recordedUpdateFailureAppearsInDiagnosticsSafely[emulator-5554 - 8.0.0] [31mFAILED [0m
-	java.lang.NoSuchMethodError: No virtual method getPrivateDnsServerName()Ljava/lang/String; in class Landroid/net/LinkProperties; or its super classes (declaration of 'android.net.LinkProperties' appears in /system/framework/framework.jar)
-	at g0.u.p(r8-map-id-7f8aad01fe653e2688c3aa214ad6408f5841e13104a47a5bfbf011608bf19b51:1)
-Tests on emulator-5554 - 8.0.0 failed: There was 1 failure(s).
-
 Finished 3 tests on emulator-5554 - 8.0.0
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798350270813.json
 
-> Task :app:connectedReleaseAndroidTest FAILED
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798349686239.json
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:connectedReleaseAndroidTest'.
-> There were failing tests. See the report at: file:///home/runner/work/AG-Guard/AG-Guard/app/build/reports/androidTests/connected/release/index.html
-
-* Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
-
-BUILD FAILED in 3m 46s
+BUILD SUCCESSFUL in 3m 45s
 83 actionable tasks: 83 executed
 
 --- tail of app/build/outputs/androidTest-results/connected/release/TEST-emulator-5554 ---
