@@ -1,15 +1,15 @@
 job: build-and-release
 status: success
-commit: b4a6cf73df833b9a96245cab2815118837a68d6d
+commit: 646c44c7a36c13cd4b83f3f2d0ff15db97de4969
 ref: refs/heads/main
-version: 0.13.2
-run_id: 52067050292
+version: 0.13.3
+run_id: 52106583460
 run_attempt: 1
-timestamp_utc: 2026-12-27T06:25:38Z
+timestamp_utc: 2026-12-27T12:27:06Z
 
 --- tail of release.log (last 200 lines) ---
 
-BUILD SUCCESSFUL in 1m
+BUILD SUCCESSFUL in 1m 32s
 26 actionable tasks: 26 executed
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
@@ -46,9 +46,9 @@ Daemon will be stopped at the end of the build
 > Task :app:processReleaseJavaRes UP-TO-DATE
 > Task :app:processReleaseUnitTestJavaRes UP-TO-DATE
 > Task :app:testReleaseUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798352505099.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798374122067.json
 
-BUILD SUCCESSFUL in 26s
+BUILD SUCCESSFUL in 34s
 27 actionable tasks: 3 executed, 24 up-to-date
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
@@ -94,8 +94,12 @@ Daemon will be stopped at the end of the build
 > Task :app:extractReleaseVersionControlInfo
 > Task :app:extractProguardFiles
 > Task :app:collectReleaseDependencies
-> Task :app:processReleaseResources
 > Task :app:sdkReleaseDependencyData
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:verifyHevSubmodule
+> Task :app:processReleaseResources
 > Task :app:compileReleaseKotlin UP-TO-DATE
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:mergeExtDexRelease
@@ -104,10 +108,6 @@ Daemon will be stopped at the end of the build
 > Task :app:generateReleaseLintVitalReportModel
 > Task :app:processReleaseJavaRes UP-TO-DATE
 > Task :app:mergeReleaseJavaResource
-> Task :app:validateSigningRelease
-> Task :app:writeReleaseAppMetadata
-> Task :app:writeReleaseSigningConfigVersions
-> Task :app:verifyHevSubmodule
 > Task :app:optimizeReleaseResources
 > Task :app:mergeDexRelease
 > Task :app:compileReleaseArtProfile
@@ -117,11 +117,11 @@ Daemon will be stopped at the end of the build
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798352532309.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798374156635.json
 
-BUILD SUCCESSFUL in 1m 14s
+BUILD SUCCESSFUL in 1m 45s
 58 actionable tasks: 44 executed, 14 up-to-date
-SIZE unminified universal: 12689361 bytes
+SIZE unminified universal: 12710013 bytes
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
 > Task :app:preBuild UP-TO-DATE
@@ -155,12 +155,12 @@ Daemon will be stopped at the end of the build
 > Task :app:processReleaseManifestForPackage UP-TO-DATE
 > Task :app:javaPreCompileRelease UP-TO-DATE
 > Task :app:mergeReleaseArtProfile UP-TO-DATE
+> Task :app:mergeReleaseResources
 > Task :app:extractProguardFiles UP-TO-DATE
 > Task :app:mergeReleaseStartupProfile UP-TO-DATE
 > Task :app:mergeReleaseShaders UP-TO-DATE
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseResources
 > Task :app:mergeReleaseAssets UP-TO-DATE
 > Task :app:compressReleaseAssets UP-TO-DATE
 > Task :app:extractReleaseVersionControlInfo UP-TO-DATE
@@ -186,64 +186,64 @@ Daemon will be stopped at the end of the build
 > Task :app:lintVitalRelease
 > Task :app:mergeReleaseComposeMapping
 > Task :app:convertShrunkResourcesToBinaryRelease
-> Task :app:optimizeReleaseResources
 > Task :app:compileReleaseArtProfile
+> Task :app:optimizeReleaseResources
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798352606901.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798374262316.json
 
-BUILD SUCCESSFUL in 2m 2s
+BUILD SUCCESSFUL in 2m 41s
 60 actionable tasks: 25 executed, 35 up-to-date
-SIZE minified universal: 3534271 bytes
-SIZE minified arm64-v8a: 2926763 bytes
-package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='87' versionName='0.13.2' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+SIZE minified universal: 3538539 bytes
+SIZE minified arm64-v8a: 2931031 bytes
+package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='88' versionName='0.13.3' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
 APK signer SHA-256 (app/build/outputs/apk/release/app-arm64-v8a-release.apk): 39cbb4948390311e9e63d46a2cfb42c03c6d806108f732fcae6e968d74631bb5
-package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='87' versionName='0.13.2' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='88' versionName='0.13.3' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
 APK signer SHA-256 (app/build/outputs/apk/release/app-universal-release.apk): 39cbb4948390311e9e63d46a2cfb42c03c6d806108f732fcae6e968d74631bb5
 Signer matches pinned private release certificate.
 Merged manifest has no QUICKBOOT_POWERON.
 total 6.2M
--rw-r--r-- 1 runner runner 2.8M Dec 27 06:25 AG-Guard-0.13.2-arm64-v8a.apk
--rw-r--r-- 1 runner runner   96 Dec 27 06:25 AG-Guard-0.13.2-arm64-v8a.apk.sha256
--rw-r--r-- 1 runner runner 3.4M Dec 27 06:25 AG-Guard-0.13.2-universal.apk
--rw-r--r-- 1 runner runner   96 Dec 27 06:25 AG-Guard-0.13.2-universal.apk.sha256
+-rw-r--r-- 1 runner runner 2.8M Dec 27 12:27 AG-Guard-0.13.3-arm64-v8a.apk
+-rw-r--r-- 1 runner runner   96 Dec 27 12:27 AG-Guard-0.13.3-arm64-v8a.apk.sha256
+-rw-r--r-- 1 runner runner 3.4M Dec 27 12:27 AG-Guard-0.13.3-universal.apk
+-rw-r--r-- 1 runner runner   96 Dec 27 12:27 AG-Guard-0.13.3-universal.apk.sha256
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-27T06:21:55.567Z" hostname="runnervmee2he" time="0.008">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2026-12-27T12:22:16.949Z" hostname="runnervmee2he" time="0.012">
   <properties/>
   <testcase name="empty stream yields no head and no raw bytes" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
-  <testcase name="oversized head is bounded and lossless" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.004"/>
-  <testcase name="parses origin-form request with host header" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
+  <testcase name="oversized head is bounded and lossless" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.007"/>
+  <testcase name="parses origin-form request with host header" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
   <testcase name="http2 preface is not treated as http1" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
   <testcase name="non-HTTP payload is rejected after first line with raw preserved" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
-  <testcase name="block decision uses SNI host and Host header" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
+  <testcase name="block decision uses SNI host and Host header" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.002"/>
   <testcase name="host header wins over absolute-form authority" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
   <testcase name="raw bytes are exactly what was consumed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
-  <testcase name="absolute-form target supplies host and path" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.001"/>
+  <testcase name="absolute-form target supplies host and path" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HttpRequestHeadTest" time="0.0"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-27T06:21:53.530Z" hostname="runnervmee2he" time="0.273">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-27T12:22:14.046Z" hostname="runnervmee2he" time="0.383">
   <properties/>
   <testcase name="push infrastructure never blocked" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.005"/>
-  <testcase name="adult report validates host and matches segment boundary" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <testcase name="tracking protection is the light easyprivacy list" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
+  <testcase name="adult report validates host and matches segment boundary" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
+  <testcase name="tracking protection is the light easyprivacy list" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
   <testcase name="rule counting rejects html error pages and count collapse" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
   <testcase name="next check delay arms for oldest list going stale" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <testcase name="adult report store is fifo capped" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.005"/>
-  <testcase name="never-inspect and list protection are separate precise policies" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.164"/>
-  <testcase name="compact domain set handles both lists scale" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.094"/>
-  <testcase name="stevenblack hosts parsing" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
+  <testcase name="adult report store is fifo capped" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.008"/>
+  <testcase name="never-inspect and list protection are separate precise policies" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.194"/>
+  <testcase name="compact domain set handles both lists scale" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.163"/>
+  <testcase name="stevenblack hosts parsing" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
   <testcase name="hagezi popupads list is default on and parses" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
   <testcase name="adult list is opt-in and parses" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
   <testcase name="merge user allowlist always wins" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
-  <testcase name="download redirect stays https on the list host" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
-  <testcase name="youtube stays uninspected for speed but domain-blockable" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
+  <testcase name="download redirect stays https on the list host" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.002"/>
+  <testcase name="youtube stays uninspected for speed but domain-blockable" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.002"/>
   <testcase name="staleness logic" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.0"/>
   <testcase name="adguard dns syntax parsing" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListsTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
@@ -252,9 +252,9 @@ total 6.2M
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-27T06:21:52.389Z" hostname="runnervmee2he" time="0.002">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-27T12:22:12.688Z" hostname="runnervmee2he" time="0.002">
   <properties/>
-  <testcase name="fragment intents target encryption and credentials" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" time="0.0"/>
+  <testcase name="fragment intents target encryption and credentials" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" time="0.001"/>
   <testcase name="download file name and mime are picker friendly" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" time="0.0"/>
   <testcase name="settings candidates are deepest first and well formed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaInstallSettingsTest" time="0.001"/>
   <system-out><![CDATA[]]></system-out>
