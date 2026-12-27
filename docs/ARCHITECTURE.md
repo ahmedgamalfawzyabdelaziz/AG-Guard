@@ -96,10 +96,13 @@ counted as ignored, not silently misapplied.
   wrapped by Android Keystore (AES-GCM, key material never leaves the
   Keystore/TEE where available). The certificate (public) is exported for
   the user to install via Settings → Security → Install a certificate.
-- MITM is **on by default once the user installs the CA** (installing
-  the certificate is the explicit opt-in; before that, inspection never
-  runs), with a one-tap disable in Settings. Per-app bypass/opt-in is
-  deferred to Phase 4. QUIC (UDP/443) and ECH are not inspected.
+- MITM is **off by default**: no CA is generated before the user reads
+  the scope explanation and explicitly agrees in Settings, and
+  nothing activates until they also install the certificate manually
+  in Android settings. New CAs are valid up to two years, leaf
+  certificates up to 90 days. One-tap disable and certificate
+  deletion are always available. QUIC (UDP/443) and ECH are not
+  inspected.
 - Reality checks that must be surfaced in the UI:
   - Since **Android 7**, apps ignore user-installed CAs by default unless
     they opt in via `networkSecurityConfig`. Most browsers honour user CAs;

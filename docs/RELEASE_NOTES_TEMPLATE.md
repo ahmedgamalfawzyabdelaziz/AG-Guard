@@ -39,7 +39,7 @@ and put the same short version in
 - التحديث من داخل التطبيق: الإعدادات ← تحديث التطبيق، ويثبت فوق
   النسخة الحالية مع حفظ الإعدادات والشهادة والاستثناءات.
 - تثبيت جديد: نزّل `AG-Guard-<X.Y.Z>-arm64-v8a.apk` من هذه الصفحة
-  (أو `universal` لمعمارية أخرى)، واتبع دليل التثبيت في docs/INSTALL.md.
+  (أو `universal` لمعماريتي armeabi-v7a وx86_64؛ x86 ‏32-bit غير مدعوم)، واتبع دليل التثبيت في docs/INSTALL.md.
 
 ---
 
@@ -58,7 +58,7 @@ and put the same short version in
 - Update in-app: Settings → App update; installs over the current
   version, keeping settings, certificate, and exclusions.
 - Fresh install: download `AG-Guard-<X.Y.Z>-arm64-v8a.apk` from this
-  page (or `universal` for other architectures) and follow
+  page (or `universal` for armeabi-v7a/x86_64; 32-bit x86 unsupported) and follow
   docs/INSTALL.md.
 ```
 

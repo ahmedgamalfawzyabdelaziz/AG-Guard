@@ -23,7 +23,7 @@ data class CaStatus(
     val generated: Boolean,
     /** The exact CA certificate is present in Android's user trust store. */
     val installedInTrustStore: Boolean,
-    /** User preference; default true. Only takes effect once installed. */
+    /** Resolved preference; off by default, see [resolveInspectionEnabled]. */
     val inspectionEnabled: Boolean,
     /** generated && installedInTrustStore && inspectionEnabled. */
     val inspectionActive: Boolean,
@@ -42,13 +42,16 @@ data class CaStatus(
  *    Keystore (alias [KEYSTORE_ALIAS], no user-auth requirement so the VPN
  *    can run unattended/always-on).
  *  - SharedPreferences [PREFS_NAME] / [KEY_INSPECTION_ENABLED] — the
- *    inspection on/off preference, default true.
+ *    inspection on/off preference. Off by default on a fresh install:
+ *    enabling it is an explicit opt-in, and no CA is generated before
+ *    the user confirms the consent explanation in Settings. Upgrades
+ *    that already have a CA keep their previous state (see
+ *    [resolveInspectionEnabled]).
  *
  * MITM is only active when the preference is on AND a CA exists AND that
  * exact certificate is installed in the Android user trust store
- * ([isInspectionActive]). Gating on trust-store installation is what makes
- * "default ON" safe: before the user installs the CA, HTTPS traffic is
- * never intercepted, so nothing breaks with certificate errors.
+ * ([isInspectionActive]), so HTTPS traffic is never intercepted before
+ * the user installs the CA.
  *
  * Note the platform limits the UI must explain: since Android 7, apps
  * targeting API 24+ trust user-installed CAs only if their network security
@@ -90,9 +93,24 @@ class CaManager(context: Context) {
 
     // ------------------------------------------------------------ preference
 
-    /** HTTPS inspection preference. Default true; effective once installed. */
+    /**
+     * HTTPS inspection preference. An explicit stored value always
+     * wins; with none stored (fresh install, or an upgrade that never
+     * touched the toggle) it resolves from CA existence, so a fresh
+     * install starts OFF while an existing CA keeps working.
+     */
     var inspectionEnabled: Boolean
-        get() = prefs.getBoolean(KEY_INSPECTION_ENABLED, true)
+        get() {
+            // Short-circuit: this is read on the per-connection hot
+            // path, so never load the CA when a stored choice exists.
+            if (prefs.contains(KEY_INSPECTION_ENABLED)) {
+                return prefs.getBoolean(KEY_INSPECTION_ENABLED, false)
+            }
+            return resolveInspectionEnabled(
+                stored = null,
+                caGenerated = loadCertificateAuthority() != null,
+            )
+        }
         set(value) {
             prefs.edit().putBoolean(KEY_INSPECTION_ENABLED, value).apply()
         }
@@ -382,3 +400,13 @@ class CaManager(context: Context) {
         private const val TRUST_CACHE_TTL_MS = 30_000L
     }
 }
+
+/**
+ * Pure preference resolution, unit-tested. [stored] is the explicit
+ * user choice, or null when the toggle was never touched. Fresh
+ * installs (no stored value, no CA) start with inspection OFF;
+ * upgrades that already generated a CA under the old default keep
+ * it on, so their installed certificate keeps working untouched.
+ */
+internal fun resolveInspectionEnabled(stored: Boolean?, caGenerated: Boolean): Boolean =
+    stored ?: caGenerated

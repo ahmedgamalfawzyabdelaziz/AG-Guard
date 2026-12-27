@@ -67,7 +67,8 @@ class AppUpdaterTest {
         try {
             AppUpdater.copyCapped(data.inputStream(), 1_000) { _, n -> written += n }
             org.junit.Assert.fail("expected cap failure")
-        } catch (e: IllegalStateException) {
+        } catch (e: UpdateException) {
+            assertEquals(UpdateFailure.TOO_LARGE, e.failure)
             assertTrue(written <= 1_000)
         }
         assertEquals(10_000L, AppUpdater.copyCapped(
@@ -140,7 +141,7 @@ class AppUpdaterTest {
         assertFalse(UpdateDownload.shouldKeep(running, "0.10.9"))
         assertFalse(UpdateDownload.shouldKeep(UpdateDownload.State.Idle, "0.10.8"))
         assertFalse(UpdateDownload.shouldKeep(
-            UpdateDownload.State.Failed("0.10.8"), "0.10.8"))
+            UpdateDownload.State.Failed("0.10.8", UpdateFailure.NETWORK), "0.10.8"))
     }
 
     @Test fun cancelledGenerationCannotWriteAfterImmediateRestart() {
@@ -206,5 +207,72 @@ class AppUpdaterTest {
         assertEquals(1, AppUpdater.countReleasesBehind(json, "0.10.2"))
         assertEquals(0, AppUpdater.countReleasesBehind(json, "0.10.3"))
         assertEquals(0, AppUpdater.countReleasesBehind("[]", "0.10.1"))
+    }
+
+    @Test fun abiSelectionMatrix() {
+        assertEquals("arm64-v8a", AppUpdater.pickAbi(listOf("arm64-v8a", "armeabi-v7a")))
+        assertEquals("armeabi-v7a", AppUpdater.pickAbi(listOf("armeabi-v7a")))
+        assertEquals("x86_64", AppUpdater.pickAbi(listOf("x86_64", "x86")))
+        // Primary unsupported, secondary supported: secondary wins.
+        assertEquals("arm64-v8a", AppUpdater.pickAbi(listOf("x86", "arm64-v8a")))
+        // 32-bit x86 alone is honestly unsupported, never a guess.
+        assertNull(AppUpdater.pickAbi(listOf("x86")))
+        assertNull(AppUpdater.pickAbi(emptyList()))
+    }
+
+    @Test fun parseFallsBackToUniversalPair() {
+        // ABI apk present but its checksum missing; universal pair
+        // complete -> universal is chosen instead of failing.
+        val json = """{"tag_name":"v0.13.2","assets":[
+          {"name":"AG-Guard-0.13.2-arm64-v8a.apk","browser_download_url":"$base/a.apk"},
+          {"name":"AG-Guard-0.13.2-universal.apk","browser_download_url":"$base/u.apk"},
+          {"name":"AG-Guard-0.13.2-universal.apk.sha256","browser_download_url":"$base/u.apk.sha256"}]}"""
+        val info = AppUpdater.parseRelease(json, "arm64-v8a")!!
+        assertEquals("$base/u.apk", info.apkUrl)
+        assertEquals("universal", info.variant)
+        // armeabi-v7a / x86_64 have no dedicated asset: universal.
+        assertEquals("universal",
+            AppUpdater.parseRelease(json, "armeabi-v7a")!!.variant)
+        assertEquals("universal",
+            AppUpdater.parseRelease(json, "x86_64")!!.variant)
+    }
+
+    @Test fun signerSetMustMatchExactly() {
+        assertTrue(AppUpdater.sameSignerSet(setOf("a"), setOf("a")))
+        assertTrue(AppUpdater.sameSignerSet(setOf("a", "x"), setOf("x", "a")))
+        // Extra signer (either side), missing, different, empty: no.
+        assertFalse(AppUpdater.sameSignerSet(setOf("a"), setOf("a", "x")))
+        assertFalse(AppUpdater.sameSignerSet(setOf("a", "x"), setOf("a")))
+        assertFalse(AppUpdater.sameSignerSet(setOf("a"), setOf("x")))
+        assertFalse(AppUpdater.sameSignerSet(emptySet(), emptySet()))
+        assertFalse(AppUpdater.sameSignerSet(emptySet(), setOf("a")))
+    }
+
+    @Test fun failuresClassifyToPlainReasons() {
+        assertEquals(UpdateFailure.NETWORK,
+            AppUpdater.classify(java.net.SocketTimeoutException()))
+        assertEquals(UpdateFailure.NETWORK,
+            AppUpdater.classify(java.io.IOException("reset")))
+        assertEquals(UpdateFailure.HTTP,
+            AppUpdater.classify(UpdateException(UpdateFailure.HTTP, 403)))
+        assertEquals(UpdateFailure.CHECKSUM,
+            AppUpdater.classify(UpdateException(UpdateFailure.CHECKSUM)))
+        // Segment failures arrive wrapped in ExecutionException.
+        assertEquals(UpdateFailure.NETWORK, AppUpdater.classify(
+            java.util.concurrent.ExecutionException(
+                java.io.IOException("stall"))))
+        assertEquals(UpdateFailure.UNKNOWN,
+            AppUpdater.classify(IllegalStateException("???")))
+    }
+
+    @Test fun skipVersionAndReleaseVersionParsing() {
+        // Jumping several releases: latest is simply newer.
+        assertTrue(AppUpdater.compareVersions("0.13.2", "0.12.2") > 0)
+        assertTrue(AppUpdater.compareVersions("0.13.2", "0.8.3") > 0)
+        assertEquals(0, AppUpdater.compareVersions("0.13.2", "0.13.2"))
+        assertEquals("0.13.2",
+            AppUpdater.parseReleaseVersion("""{"tag_name":"v0.13.2"}"""))
+        assertNull(AppUpdater.parseReleaseVersion("""{"tag_name":"v0.13"}"""))
+        assertNull(AppUpdater.parseReleaseVersion("""{}"""))
     }
 }

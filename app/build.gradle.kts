@@ -23,11 +23,11 @@ android {
         applicationId = "io.github.ahmedgamalfawzyabdelaziz.agguard"
         minSdk = 26
         targetSdk = 36
-        versionCode = 86
+        versionCode = 87
         // Single source of truth for the release version: CI tags the
         // GitHub Release v<versionName> and names the APK
         // AG-Guard-<versionName>.apk. Bump both fields for every release.
-        versionName = "0.13.1"
+        versionName = "0.13.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
@@ -40,7 +40,7 @@ android {
     // the workflow to a temp file outside the repo and passed as
     // AG_GUARD_KEYSTORE_PATH). No keystore or password is ever committed;
     // *.jks/*.keystore are gitignored. Without all four variables the
-    // release build stays unsigned and CI ships the debug APK instead.
+    // release build stays unsigned locally and CI refuses to publish.
     val releaseKeystorePath = System.getenv("AG_GUARD_KEYSTORE_PATH")
     val releaseKeystorePassword = System.getenv("AG_GUARD_KEYSTORE_PASSWORD")
     val releaseKeyAlias = System.getenv("AG_GUARD_KEY_ALIAS")
@@ -68,8 +68,8 @@ android {
     }
 
     // R8 on release only (debuggable builds disable R8 optimizations).
-    // CI ships the release APK signed with the fixed test key when no
-    // release secrets exist, and the emulator gate runs
+    // CI signs the release APK with the private release key from
+    // secrets (and refuses to publish without them); the emulator gate runs
     // connectedReleaseAndroidTest, so the gate tests the exact
     // minified, non-debuggable code the user installs.
     // -Pagguard.minify=false exists only so CI can measure the

@@ -82,7 +82,10 @@ class CertificateAuthority(
         val keyPair = generateEcKeyPair()
         val now = System.currentTimeMillis()
         val notBefore = Date(now - CLOCK_SKEW_MS)
-        val notAfter = Date(now + validityDays.toLong() * DAY_MS)
+        // A leaf must never outlive its issuer.
+        val notAfter = Date(
+            minOf(now + validityDays.toLong() * DAY_MS, certificate.notAfter.time),
+        )
         // CN is capped at 64 chars by X.520; the SAN carries the host either
         // way, so long hosts simply omit the CN.
         val subject = if (normalized.length <= 64) {
@@ -141,8 +144,13 @@ class CertificateAuthority(
 
     companion object {
         const val CA_COMMON_NAME = "AG-Guard Local CA"
-        const val CA_VALIDITY_DAYS = 5 * 365
-        const val LEAF_VALIDITY_DAYS = 365
+        // New CAs live at most two years and leaves at most 90 days
+        // (the -1 offsets the one-day clock-skew notBefore, so the
+        // total span stays within the bound). Existing CAs are never
+        // rotated automatically; these constants only affect newly
+        // generated CAs and newly issued leaves.
+        const val CA_VALIDITY_DAYS = 2 * 365 - 1
+        const val LEAF_VALIDITY_DAYS = 90 - 1
 
         private const val SIGNATURE_ALGORITHM = "SHA256withRSA"
         private const val DAY_MS = 24L * 60 * 60 * 1000

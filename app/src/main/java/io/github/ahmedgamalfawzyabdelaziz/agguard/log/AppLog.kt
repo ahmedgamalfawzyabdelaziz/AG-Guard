@@ -89,8 +89,13 @@ object AppLog {
     // Compiled once: sanitize runs on every log line, and building
     // these patterns per call was pure allocation churn.
     private val ipv4Pattern = Regex("""\b\d{1,3}(\.\d{1,3}){3}\b""")
+    // Final label must be alphabetic (a real TLD), so version
+    // numbers like 0.13.2 in update diagnostics survive redaction.
     private val hostPattern =
-        Regex("""\b[a-z0-9-]+(\.[a-z0-9-]+)+\b""", RegexOption.IGNORE_CASE)
+        Regex(
+            """\b[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}\b""",
+            RegexOption.IGNORE_CASE,
+        )
     private val urlPattern = Regex("""https?://\S+""")
     private val legacyIpv4Pattern = Regex("""\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b""")
     private val legacyHostPattern = Regex(
@@ -277,6 +282,26 @@ object AppLog {
                         io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.AppBypass
                             .loadExcluded(context).size,
                 )
+            }
+            runCatching {
+                val updatePrefs = context.getSharedPreferences(
+                    "agguard_update", Context.MODE_PRIVATE,
+                )
+                val failure = updatePrefs.getString("last_failure", null)
+                if (failure != null) {
+                    appendLine(
+                        "last update failure: stage=" +
+                            "${updatePrefs.getString("last_failure_stage", "-")} " +
+                            "reason=$failure " +
+                            "from=${updatePrefs.getString("last_failure_from", "-")} " +
+                            "to=${updatePrefs.getString("last_failure_to", "-")} " +
+                            "variant=${updatePrefs.getString("last_failure_variant", "-")} " +
+                            "http=${updatePrefs.getInt("last_failure_http", 0)} " +
+                            "canInstall=${updatePrefs.getBoolean("last_failure_can_install", false)} " +
+                            "api=${updatePrefs.getInt("last_failure_api", 0)} " +
+                            "at=${readableDate(updatePrefs.getLong("last_failure_at", 0L))}",
+                    )
+                }
             }
             appendLine("mode: IPv4-only (IPv6 removed by design)")
             appendLine("network: ${networkSummary(context)}")

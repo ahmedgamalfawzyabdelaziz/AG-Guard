@@ -20,11 +20,12 @@ import java.time.LocalDateTime
  * Android 12+ foreground-service-from-background restrictions exempt
  * apps responding to BOOT_COMPLETED, so startForegroundService from
  * here is allowed; the service calls startForeground promptly in
- * onStartCommand as required. The OEM QUICKBOOT_POWERON variant is
- * only a best-effort extra attempt, not an official guarantee like
- * BOOT_COMPLETED — Android Always-on VPN is the real guarantee. The
- * HTC variant is deliberately not handled: any app can spoof it and
- * start filtering against the user's manual stop.
+ * onStartCommand as required. OEM quick-boot broadcasts
+ * (QUICKBOOT_POWERON and its HTC variant) are deliberately not
+ * handled: they are not protected system broadcasts, so any app
+ * could spoof one and start filtering against the user's manual
+ * stop. BOOT_COMPLETED plus Android Always-on VPN is the
+ * guarantee.
  *
  * If VPN consent was revoked meanwhile, VpnService.prepare returns an
  * intent we cannot show from a receiver; we log and skip — the user
@@ -73,9 +74,7 @@ class BootReceiver : BroadcastReceiver() {
             retryOnce(context)
             return
         }
-        if (action != Intent.ACTION_BOOT_COMPLETED &&
-            action != ACTION_QUICKBOOT
-        ) return
+        if (action != Intent.ACTION_BOOT_COMPLETED) return
         // An enabled schedule overrides start-on-boot: filtering starts
         // only inside the window, and the next boundary is armed either
         // way (alarms do not survive reboot).
@@ -107,7 +106,7 @@ class BootReceiver : BroadcastReceiver() {
             )
             return
         }
-        AppLog.log(TAG, "Boot ($action): auto-starting filtering (always-on-boot)")
+        AppLog.log(TAG, "Boot: auto-starting filtering (always-on-boot)")
         if (tryStart(context)) return
         retryOnce(context)
     }
@@ -140,8 +139,6 @@ class BootReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "BootReceiver"
-        private const val ACTION_QUICKBOOT =
-            "android.intent.action.QUICKBOOT_POWERON"
         private const val RETRY_DELAY_MS = 5_000L
 
         /**

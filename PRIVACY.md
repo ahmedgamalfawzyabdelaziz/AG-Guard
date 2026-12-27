@@ -81,13 +81,23 @@ AG-Guard is designed to run entirely on your phone:
      identifier.
   2. Checking/downloading app updates from the project's Releases page —
      no identifier, and no token embedded in the app.
-- The HTTPS-inspection certificate is generated on your device only; its
-  private key never leaves the device, is never exported, and is stored
-  encrypted with an Android Keystore key. Inspection decryption is local
-  and no URL or content is logged.
+- HTTPS inspection is off by default: no certificate is generated
+  before you read the scope explanation and explicitly agree, and it
+  activates only after you install the certificate manually in
+  Android settings. The certificate is generated on your device only
+  (new certificates are valid up to two years); its private key never
+  leaves the device, is never exported, and is stored encrypted with
+  an Android Keystore key. Inspection decryption is local and no URL
+  or content is logged. You can turn inspection off or delete the
+  certificate at any time.
 - The shareable diagnostics report from the Log screen contains only
   app/Android versions and counters — no device model, domains, URLs, or browsing
-  history — and is sent only if you share it yourself. The shareable
+  history — and is sent only if you share it yourself. After an
+  update failure the update page offers the same file through the
+  Android share sheet with a short editable message naming the app
+  version, device model, and failure stage; you choose the recipient
+  and review it before sending, and nothing is uploaded
+  automatically. The shareable
   last-7-days report on the dashboard contains only totals, dates, and
   the estimated saving range — no domains or app names.
 - The internal SOCKS server binds to `127.0.0.1` only, with a random

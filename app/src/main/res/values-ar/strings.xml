@@ -80,7 +80,7 @@
 
     <string name="settings_https_section">فحص HTTPS</string>
     <string name="settings_https_toggle">فحص حركة HTTPS</string>
-    <string name="settings_https_toggle_sub">يفك تشفير HTTPS على هذا الجهاز فقط باستخدام شهادتك المحلية، حتى يمكن حجب الإعلانات داخل الصفحات المشفرة. لا يعمل إلا بعد تثبيت الشهادة بالأسفل.</string>
+    <string name="settings_https_toggle_sub">متوقف افتراضيًا. يفك تشفير HTTPS على هذا الجهاز فقط باستخدام شهادتك المحلية، حتى يمكن حجب الإعلانات داخل الصفحات المشفرة. لا يعمل إلا بعد موافقتك بالأسفل وإنشاء الشهادة وتثبيتها في إعدادات أندرويد.</string>
     <string name="settings_https_warning">تنبيه: بعض التطبيقات — خصوصًا البنكية والتي تستخدم تثبيت الشهادات (Certificate Pinning) — قد ترفض الاتصال أثناء تفعيل الفحص. إذا تعطّل تطبيق، أوقف الفحص من هنا أو استثنِ التطبيق من الأسفل. منذ أندرويد 7 تتجاهل معظم التطبيقات شهادات المستخدم ما لم تسمح بها صراحة، لذا يغطي الفحص أساسًا المتصفحات والتطبيقات التي تسمح بذلك.</string>
     <string name="settings_disable_inspection_now">إيقاف الفحص الآن</string>
 
@@ -95,6 +95,10 @@
     <string name="ca_subject">الموضوع: %1$s</string>
     <string name="ca_expires">صالحة حتى %1$s</string>
     <string name="ca_generate">إنشاء الشهادة</string>
+    <string name="ca_consent_title">تشغيل فحص HTTPS؟</string>
+    <string name="ca_consent_body">فحص HTTPS يفك تشفير حركة الويب المشفرة على هذا الجهاز فقط، حتى يستطيع AG-Guard حجب الإعلانات والنوافذ المنبثقة داخل الصفحات. ستُنشأ شهادة محلية فريدة ومفتاح خاص على هاتفك؛ المفتاح مشفّر ولا يغادر الهاتف ولا يُشارك أبدًا. لن يعمل أي شيء حتى تثبّت الشهادة بنفسك في إعدادات أندرويد. يغطي أساسًا المتصفحات والتطبيقات التي تسمح بشهادات المستخدم؛ تطبيقات البنوك وتثبيت الشهادات قد ترفض الاتصال ويمكن استثناؤها. الشهادة الجديدة صالحة حتى سنتين. يمكنك إيقاف الفحص أو حذف الشهادة في أي وقت.</string>
+    <string name="ca_consent_confirm_enable">أوافق، شغّله</string>
+    <string name="ca_consent_confirm_create">أوافق، أنشئ الشهادة</string>
     <string name="ca_regenerate">إعادة الإنشاء</string>
     <string name="ca_delete">حذف الشهادة</string>
     <string name="ca_refresh_status">تحديث الحالة</string>
@@ -103,7 +107,7 @@
     <string name="ca_open_security_settings">فتح إعدادات تثبيت الشهادة</string>
     <string name="ca_busy">جارٍ العمل…</string>
     <string name="ca_regenerate_title">إعادة إنشاء الشهادة؟</string>
-    <string name="ca_regenerate_body">سيتم إنشاء مفتاح وشهادة جديدين تمامًا على هذا الجهاز. الشهادة المثبّتة حاليًا في أندرويد ستصبح غير صالحة، وسيتوقف فحص HTTPS حتى تزيل الشهادة القديمة من إعدادات أندرويد وتثبّت الجديدة. لا تُعد الإنشاء إلا إذا كنت تحتاج شهادة جديدة فعلًا.</string>
+    <string name="ca_regenerate_body">سيتم إنشاء مفتاح وشهادة جديدين تمامًا على هذا الجهاز. الشهادة المثبّتة حاليًا في أندرويد ستصبح غير صالحة، وسيتوقف فحص HTTPS حتى تزيل الشهادة القديمة من إعدادات أندرويد وتثبّت الجديدة. لا تُعد الإنشاء إلا إذا كنت تحتاج شهادة جديدة فعلًا. الشهادة الجديدة صالحة حتى سنتين.</string>
     <string name="ca_delete_title">حذف الشهادة؟</string>
     <string name="ca_delete_body">سيتم مسح الشهادة المحلية ومفتاحها الخاص من هذا الجهاز وسيتوقف فحص HTTPS. إذا كنت قد ثبّت الشهادة في أندرويد، أزلها أيضًا من إعدادات أمان أندرويد.</string>
     <string name="action_cancel">إلغاء</string>
@@ -187,8 +191,25 @@
     <string name="settings_update_progress">جارٍ التنزيل… %1$d%% · %2$s</string>
     <string name="settings_update_failed">فشل فحص التحديث. تحقق من الاتصال وحاول مجددًا.</string>
     <string name="settings_update_verify_failed">الملف المنزّل فشل في التحقق ولم يُثبّت.</string>
-    <string name="settings_update_unknown_sources">اسمح بتثبيت التطبيقات من AG-Guard ثم اضغط تنزيل وتثبيت تاني.</string>
+    <string name="settings_update_unknown_sources">اسمح بتثبيت التطبيقات من AG-Guard ثم اضغط «تثبيت التحديث المنزّل» (أو تنزيل وتثبيت).</string>
+    <string name="update_fail_missing_file">ملف التحديث المنزّل لم يعد على الجهاز (مُسحت الذاكرة المؤقتة). نزّله مجددًا.</string>
     <string name="settings_update_open_settings">فتح إعدادات إذن التثبيت</string>
+    <string name="settings_update_install_now">تثبيت التحديث المنزّل</string>
+    <string name="settings_update_send_log">إرسال سجل التشخيص</string>
+    <string name="settings_update_send_log_hint">يفتح مشاركة أندرويد وسجل التشخيص مرفق مع رسالة قصيرة قابلة للتعديل (إصدار التطبيق وطراز الجهاز وسبب الفشل) — أنت تختار المستلم وتراجع قبل الإرسال. لا يُرفع أي شيء تلقائيًا.</string>
+    <string name="settings_update_share_text">AG-Guard %1$s على %2$s: فشل التحديث (%3$s). سجل التشخيص مرفق.</string>
+    <string name="update_fail_network">فشل التحديث: لا اتصال أو انتهت المهلة. تحقق من الاتصال وحاول مجددًا.</string>
+    <string name="update_fail_http">فشل التحديث: خادم التنزيل ردّ بخطأ. حاول لاحقًا.</string>
+    <string name="update_fail_too_large">فشل التحديث: البيانات المنزّلة أكبر من المسموح فأُوقفت للأمان. حاول مجددًا، وإن تكرر أرسل سجل التشخيص.</string>
+    <string name="update_fail_bad_release">فشل التحديث: تعذّرت قراءة أحدث إصدار بشكل صحيح. حاول لاحقًا، وإن تكرر أرسل سجل التشخيص.</string>
+    <string name="update_fail_checksum">الملف المنزّل لا يطابق بصمته المنشورة فلم يُثبّت. نزّله مجددًا.</string>
+    <string name="update_fail_signer">الملف المنزّل موقّع بشكل مختلف عن التطبيق المثبّت فلم يُثبّت. لا تحذف النسخة الحالية، وأرسل سجل التشخيص.</string>
+    <string name="update_fail_not_newer">الملف المنزّل ليس أحدث من التطبيق المثبّت فلم يُثبّت.</string>
+    <string name="update_fail_unreadable">تعذّرت قراءة الملف المنزّل كتحديث لـ AG-Guard فلم يُثبّت. نزّله مجددًا، وإن تكرر أرسل سجل التشخيص.</string>
+    <string name="update_fail_storage">فشل التحديث: تعذّر حفظ الملف المنزّل. حرّر مساحة تخزين وحاول مجددًا.</string>
+    <string name="update_fail_install_launch">تعذّر فتح مثبّت أندرويد. اضغط «تثبيت التحديث المنزّل» للمحاولة مجددًا، أو أرسل سجل التشخيص.</string>
+    <string name="update_fail_unsupported_abi">نوع معالج هذا الجهاز غير مدعوم في تحديثات AG-Guard (المدعوم: arm64-v8a وarmeabi-v7a وx86_64).</string>
+    <string name="update_fail_unknown">فشل التحديث لسبب غير معروف. حاول مجددًا، وإن تكرر أرسل سجل التشخيص.</string>
     <string name="home_https_hint">اضغط لإدارة فحص HTTPS والشهادة</string>
     <string name="home_protection_summary">ملخص الحماية</string>
     <string name="dash_subtitle">أرقام الحجب على موبايلك: آخر 7 أيام فوق، وبعدها الإجماليات من أول ما بدأ التسجيل.</string>
@@ -200,8 +221,8 @@
     <string name="settings_subtitle">اختر قسمًا. التغييرات تتطبق فورًا.</string>
     <string name="settings_protection_sub">اختر ما تريد حجبه. القوائم تُنزَّل على هذا الجهاز من مصادرها الرسمية، وتتحدث تلقائيًا كل 24 ساعة، وتتطبق فورًا عند تشغيلها أو إيقافها. القائمة الأساسية الصغيرة المدمجة تبقى دائمًا كاحتياطي.</string>
     <string name="settings_family_sub">اختيارية ومتوقفة ما لم تشغّلها. تحجب المواقع الإباحية المعروفة؛ وفي المواقع المختلطة تحاول إيقاف الصفحة غير اللائقة فقط وترك الصفحات العادية تعمل. لا توجد فلترة كاملة.</string>
-    <string name="settings_https_section_sub">اختياري لكنه موصى به للمتصفحات: يتيح لـ AG-Guard حجب الإعلانات والنوافذ المنبثقة داخل الصفحات المشفرة. لا يعمل إلا بعد تثبيت شهادتك المحلية.</string>
-    <string name="ca_section_sub">شهادتك تُنشأ على هذا الهاتف فقط. الخطوات: أنشئها، احفظها وثبّتها في أندرويد، ثم تحقق من الحالة هنا. لا تشارك مفتاحها الخاص أبدًا — AG-Guard لا يصدّره أصلًا.</string>
+    <string name="settings_https_section_sub">اختياري ومتوقف افتراضيًا، وموصى به للمتصفحات: يتيح لـ AG-Guard حجب الإعلانات والنوافذ المنبثقة داخل الصفحات المشفرة. لا يعمل إلا بعد موافقتك وإنشاء شهادتك المحلية وتثبيتها في إعدادات أندرويد.</string>
+    <string name="ca_section_sub">شهادتك تُنشأ على هذا الهاتف فقط، وبعد موافقتك فقط. الخطوات: وافق وأنشئها، احفظها وثبّتها في أندرويد، ثم تحقق من الحالة هنا. الشهادة الجديدة صالحة حتى سنتين. لا تشارك مفتاحها الخاص أبدًا — AG-Guard لا يصدّره أصلًا.</string>
     <string name="settings_appearance_sub">اللغة والمظهر الفاتح أو الداكن وألوان من خلفية هاتفك.</string>
     <string name="settings_boot_sub">إبقاء الحماية تعمل بعد إعادة التشغيل، ومنع أندرويد من إيقافها في الخلفية.</string>
     <string name="settings_update_sub">التحديثات تأتي من إصدارات المشروع ويتم التحقق منها (بصمة الملف وشهادة التوقيع) قبل أن يثبّتها أندرويد.</string>
@@ -259,7 +280,7 @@
     <string name="preset_banking">بنوك</string>
     <string name="preset_kids">أطفال</string>
     <string name="preset_data_saver">توفير بيانات</string>
-    <string name="preset_note">وضع الألعاب أخف مجموعة؛ استثنِ اللعبة من استثناء التطبيقات لو إعلانات المكافآت لازم تشتغل. وضع البنوك يقفل فحص HTTPS. وضع الأطفال يشغّل حجب المحتوى الإباحي كمان.</string>
+    <string name="preset_note">وضع الألعاب أخف مجموعة؛ استثنِ اللعبة من استثناء التطبيقات لو إعلانات المكافآت لازم تشتغل. وضع البنوك يقفل فحص HTTPS. وضع الأطفال يشغّل حجب المحتوى الإباحي كمان. الأوضاع لا تشغّل فحص HTTPS أبدًا.</string>
     <string name="preset_undo">التراجع عن الوضع</string>
     <string name="selftest_section">اختبار الحماية والتسريب</string>
     <string name="selftest_sub">ضغطة واحدة تفحص الإعدادات اللي ممكن تخلّي حركة تعدي من غير حجب.</string>
