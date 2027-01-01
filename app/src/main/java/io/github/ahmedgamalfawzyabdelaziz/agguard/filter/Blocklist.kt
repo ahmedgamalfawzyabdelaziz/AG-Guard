@@ -337,10 +337,12 @@ class BlocklistHolder(initial: Blocklist = Blocklist.EMPTY) {
  * (see [ALWAYS_BLOCKABLE]) that must stay blockable. The only
  * suffix-wide entries are rotating media/download CDNs whose exact
  * hostnames cannot be enumerated (googlevideo.com, ytimg.com,
- * ggpht.com, gvt1.com, gvt2.com, gvt3.com — video segments,
- * thumbnails, profile images, update downloads and their
- * connectivity checks); blocking them breaks playback and
- * downloads outright. Matching is exact-or-subdomain, so a
+ * ggpht.com, gvt1.com, gvt2.com, gvt3.com, market.xiaomi.com,
+ * market.mi-img.com — video segments, thumbnails, profile images,
+ * update downloads, store payload mirrors and connectivity
+ * diagnostics); blocking them breaks playback and downloads
+ * outright. Known ad/statistics subdomains under a download
+ * suffix are carved back out (see NEVER_INSPECT_EXCEPTIONS). Matching is exact-or-subdomain, so a
  * look-alike ending in the same string gets nothing. Adult lists
  * and the user's own allowlist are separate layers, unchanged.
  */
@@ -380,8 +382,13 @@ object PushAllowlist {
         "googletagmanager.com",
         // Ad / statistics hosts under the never-inspect store
         // download suffix below; see NEVER_INSPECT_EXCEPTIONS.
-        "a.market.xiaomi.com",
-        "thm.market.xiaomi.com",
+        "a.market.xiaomi.com", "thm.market.xiaomi.com",
+        "wtradv.market.xiaomi.com", "video.market.xiaomi.com",
+        "xadx.file.market.xiaomi.com",
+        "t1.market.xiaomi.com", "t2.market.xiaomi.com",
+        "t3.market.xiaomi.com", "t4.market.xiaomi.com",
+        "t5.market.xiaomi.com", "t7.market.xiaomi.com",
+        "t15.market.xiaomi.com", "t17.market.xiaomi.com",
     )
 
     /**
@@ -475,9 +482,10 @@ object PushAllowlist {
         // synchronous copy chain, which made large downloads crawl;
         // uninspected they keep HTTP/2 (and QUIC, like other
         // never-inspect hosts, unless a list blocks them). They are
-        // deliberately NOT list-protected: DNS/SNI blocking by
-        // filter lists still applies in full, and the ad/statistics
-        // subdomains stay inspectable via NEVER_INSPECT_EXCEPTIONS.
+        // deliberately NOT list-protected: domain-level DNS/SNI
+        // blocking by filter lists still applies, and the known
+        // ad/statistics subdomains stay inspectable via
+        // NEVER_INSPECT_EXCEPTIONS.
         "market.xiaomi.com",
         "market.mi-img.com",
         // Thumbnail hosts used inside apps.
@@ -493,9 +501,14 @@ object PushAllowlist {
      * not all of [ALWAYS_BLOCKABLE] — play-fe and youtubei are in
      * both lists on purpose and must stay uninspected.
      */
-    private val NEVER_INSPECT_EXCEPTIONS: List<String> = listOf(
-        "a.market.xiaomi.com",
-        "thm.market.xiaomi.com",
+    val NEVER_INSPECT_EXCEPTIONS: List<String> = listOf(
+        "a.market.xiaomi.com", "thm.market.xiaomi.com",
+        "wtradv.market.xiaomi.com", "video.market.xiaomi.com",
+        "xadx.file.market.xiaomi.com",
+        "t1.market.xiaomi.com", "t2.market.xiaomi.com",
+        "t3.market.xiaomi.com", "t4.market.xiaomi.com",
+        "t5.market.xiaomi.com", "t7.market.xiaomi.com",
+        "t15.market.xiaomi.com", "t17.market.xiaomi.com",
     )
 
     fun isListProtectedHost(host: String): Boolean {

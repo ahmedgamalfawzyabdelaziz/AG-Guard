@@ -370,7 +370,10 @@ class FilterListsTest {
         // ad/statistics hosts, stay inspectable and blockable: the
         // never-inspect exemption does not leak onto them.
         for (host in listOf(
-            "a.market.xiaomi.com", "thm.market.xiaomi.com",
+            "a.market.xiaomi.com", "t1.a.market.xiaomi.com",
+            "thm.market.xiaomi.com", "wtradv.market.xiaomi.com",
+            "video.market.xiaomi.com", "xadx.file.market.xiaomi.com",
+            "t1.market.xiaomi.com", "t17.market.xiaomi.com",
             "api.ad.xiaomi.com", "data.mistat.xiaomi.com",
         )) {
             assertFalse(host, PushAllowlist.isNeverInspectHost(host))
@@ -392,6 +395,23 @@ class FilterListsTest {
         assertTrue(merged.isBlocked("storage.googleapis.com"))
         assertTrue(PushAllowlist.isNeverInspectHost("play-fe.googleapis.com"))
         assertTrue(merged.isBlocked("play-fe.googleapis.com"))
+        // Invariant: every always-blockable host under a
+        // never-inspect suffix is either carved back out or one of
+        // the two deliberate uninspected app APIs, so the lists
+        // cannot drift apart silently.
+        for (host in PushAllowlist.ALWAYS_BLOCKABLE) {
+            val underNeverInspect = PushAllowlist.NEVER_INSPECT_DOMAINS.any {
+                host == it || host.endsWith(".$it")
+            }
+            if (underNeverInspect) {
+                assertTrue(
+                    host,
+                    host in PushAllowlist.NEVER_INSPECT_EXCEPTIONS ||
+                        host == "play-fe.googleapis.com" ||
+                        host == "youtubei.googleapis.com",
+                )
+            }
+        }
     }
 
     @Test

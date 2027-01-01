@@ -1,0 +1,1 @@
+Narrow correction: more known ad/statistics hosts under the Xiaomi store download suffix no longer inherit the inspection exemption and stay inspectable and blockable; download payload hosts keep their speed.
