@@ -1,11 +1,11 @@
 job: emulator-old-api-test
 status: success
-commit: 646c44c7a36c13cd4b83f3f2d0ff15db97de4969
+commit: 96400d512371c28a8c9c6e27948d12ed42736a87
 ref: refs/heads/main
-version: 0.13.3
-run_id: 52106583460
+version: 0.13.4
+run_id: 53141551144
 run_attempt: 1
-timestamp_utc: 2026-12-27T12:17:04Z
+timestamp_utc: 2027-01-01T13:02:02Z
 
 --- tail of emulator-old-api.log (last 200 lines) ---
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
@@ -16,33 +16,33 @@ Daemon will be stopped at the end of the build
 > Task :app:preReleaseBuild UP-TO-DATE
 > Task :app:checkReleaseAarMetadata
 > Task :app:processReleaseNavigationResources
-> Task :app:compileReleaseNavigationResources
 > Task :app:generateReleaseResValues
+> Task :app:compileReleaseNavigationResources
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
-> Task :app:mergeReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
+> Task :app:mergeReleaseResources
 > Task :app:parseReleaseLocalResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
 > Task :app:verifyHevSubmodule
-> Task :app:preReleaseAndroidTestBuild SKIPPED
+> Task :app:processReleaseManifestForPackage
 > Task :app:javaPreCompileRelease
+> Task :app:preReleaseAndroidTestBuild SKIPPED
 > Task :app:checkReleaseAndroidTestAarMetadata
 > Task :app:processReleaseAndroidTestNavigationResources
 > Task :app:compileReleaseAndroidTestNavigationResources
 > Task :app:generateReleaseAndroidTestResValues
 > Task :app:mapReleaseAndroidTestSourceSetPaths
 > Task :app:generateReleaseAndroidTestResources
-> Task :app:processReleaseManifestForPackage
 > Task :app:mergeReleaseAndroidTestResources
 > Task :app:processReleaseAndroidTestManifest
 > Task :app:javaPreCompileReleaseAndroidTest
 > Task :app:checkReleaseDuplicateClasses
-> Task :app:mergeReleaseArtProfile
 > Task :app:processReleaseAndroidTestResources
+> Task :app:mergeReleaseArtProfile
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseStartupProfile
 > Task :app:mergeReleaseShaders
@@ -69,9 +69,9 @@ Daemon will be stopped at the end of the build
 > Task :app:mergeReleaseAndroidTestShaders
 > Task :app:compileReleaseAndroidTestShaders NO-SOURCE
 > Task :app:generateReleaseAndroidTestAssets UP-TO-DATE
+> Task :app:stripReleaseDebugSymbols
 > Task :app:mergeReleaseAndroidTestAssets
 > Task :app:compressReleaseAndroidTestAssets
-> Task :app:stripReleaseDebugSymbols
 > Task :app:checkReleaseAndroidTestDuplicateClasses
 > Task :app:mergeReleaseAndroidTestJniLibFolders
 > Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
@@ -101,8 +101,8 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:bundleReleaseClassesToCompileJar
 > Task :app:processReleaseJavaRes
 > Task :app:expandReleaseArtProfileWildcards
-> Task :app:mergeReleaseJavaResource
 > Task :app:generateReleaseLintVitalReportModel
+> Task :app:mergeReleaseJavaResource
 
 > Task :app:compileReleaseAndroidTestKotlin
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github/ahmedgamalfawzyabdelaziz/agguard/VpnSmokeTest.kt:121:40 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
@@ -112,14 +112,14 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github
 > Task :app:mergeReleaseAndroidTestJavaResource
 > Task :app:produceReleaseComposeMapping
 > Task :app:reportReleaseComposeMappingErrors
-> Task :app:minifyReleaseWithR8
 > Task :app:lintVitalAnalyzeRelease
+> Task :app:minifyReleaseWithR8
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
 > Task :app:mergeReleaseComposeMapping
 > Task :app:convertShrunkResourcesToBinaryRelease
-> Task :app:optimizeReleaseResources
 > Task :app:compileReleaseArtProfile
+> Task :app:optimizeReleaseResources
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:minifyReleaseAndroidTestWithR8
@@ -131,7 +131,7 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github
 Starting 3 tests on emulator-5554 - 8.0.0
 
 Finished 3 tests on emulator-5554 - 8.0.0
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798373635200.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798808333387.json
 
 BUILD SUCCESSFUL in 3m 12s
 83 actionable tasks: 83 executed
