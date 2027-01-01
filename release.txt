@@ -1,15 +1,15 @@
 job: build-and-release
 status: success
-commit: 96400d512371c28a8c9c6e27948d12ed42736a87
+commit: 739a0f6b454982ad50ba2bcdec1f7334e93f71a4
 ref: refs/heads/main
-version: 0.13.4
-run_id: 53141551144
+version: 0.13.5
+run_id: 53143445884
 run_attempt: 1
-timestamp_utc: 2027-01-01T13:11:54Z
+timestamp_utc: 2027-01-01T13:29:16Z
 
 --- tail of release.log (last 200 lines) ---
 
-BUILD SUCCESSFUL in 1m 7s
+BUILD SUCCESSFUL in 1m 25s
 26 actionable tasks: 26 executed
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
@@ -46,9 +46,9 @@ Daemon will be stopped at the end of the build
 > Task :app:processReleaseJavaRes UP-TO-DATE
 > Task :app:processReleaseUnitTestJavaRes UP-TO-DATE
 > Task :app:testReleaseUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798808883946.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798809866873.json
 
-BUILD SUCCESSFUL in 26s
+BUILD SUCCESSFUL in 32s
 27 actionable tasks: 3 executed, 24 up-to-date
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
@@ -69,8 +69,8 @@ Daemon will be stopped at the end of the build
 > Task :app:checkReleaseAarMetadata UP-TO-DATE
 > Task :app:processReleaseNavigationResources UP-TO-DATE
 > Task :app:compileReleaseNavigationResources UP-TO-DATE
-> Task :app:extractReleaseNativeSymbolTables
 > Task :app:generateReleaseResValues UP-TO-DATE
+> Task :app:extractReleaseNativeSymbolTables
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources UP-TO-DATE
 > Task :app:mergeReleaseNativeDebugMetadata
@@ -97,17 +97,17 @@ Daemon will be stopped at the end of the build
 > Task :app:sdkReleaseDependencyData
 > Task :app:validateSigningRelease
 > Task :app:writeReleaseAppMetadata
-> Task :app:processReleaseResources
 > Task :app:writeReleaseSigningConfigVersions
+> Task :app:verifyHevSubmodule
+> Task :app:processReleaseResources
 > Task :app:compileReleaseKotlin UP-TO-DATE
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
-> Task :app:mergeExtDexRelease
 > Task :app:dexBuilderRelease
 > Task :app:mergeReleaseGlobalSynthetics
+> Task :app:mergeExtDexRelease
 > Task :app:generateReleaseLintVitalReportModel
 > Task :app:processReleaseJavaRes UP-TO-DATE
 > Task :app:mergeReleaseJavaResource
-> Task :app:verifyHevSubmodule
 > Task :app:optimizeReleaseResources
 > Task :app:mergeDexRelease
 > Task :app:compileReleaseArtProfile
@@ -117,9 +117,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798808910579.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798809899506.json
 
-BUILD SUCCESSFUL in 1m 15s
+BUILD SUCCESSFUL in 1m 36s
 58 actionable tasks: 44 executed, 14 up-to-date
 SIZE unminified universal: 12710013 bytes
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.9/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
@@ -155,12 +155,12 @@ Daemon will be stopped at the end of the build
 > Task :app:processReleaseManifestForPackage UP-TO-DATE
 > Task :app:javaPreCompileRelease UP-TO-DATE
 > Task :app:mergeReleaseArtProfile UP-TO-DATE
+> Task :app:mergeReleaseResources
 > Task :app:extractProguardFiles UP-TO-DATE
 > Task :app:mergeReleaseStartupProfile UP-TO-DATE
 > Task :app:mergeReleaseShaders UP-TO-DATE
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseResources
 > Task :app:mergeReleaseAssets UP-TO-DATE
 > Task :app:compressReleaseAssets UP-TO-DATE
 > Task :app:extractReleaseVersionControlInfo UP-TO-DATE
@@ -191,32 +191,32 @@ Daemon will be stopped at the end of the build
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:assembleRelease
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798808986294.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1798809996235.json
 
-BUILD SUCCESSFUL in 2m
+BUILD SUCCESSFUL in 2m 38s
 60 actionable tasks: 25 executed, 35 up-to-date
 SIZE minified universal: 3538539 bytes
 SIZE minified arm64-v8a: 2931031 bytes
-package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='89' versionName='0.13.4' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='90' versionName='0.13.5' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
 APK signer SHA-256 (app/build/outputs/apk/release/app-arm64-v8a-release.apk): 39cbb4948390311e9e63d46a2cfb42c03c6d806108f732fcae6e968d74631bb5
-package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='89' versionName='0.13.4' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
+package: name='io.github.ahmedgamalfawzyabdelaziz.agguard' versionCode='90' versionName='0.13.5' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'
 APK signer SHA-256 (app/build/outputs/apk/release/app-universal-release.apk): 39cbb4948390311e9e63d46a2cfb42c03c6d806108f732fcae6e968d74631bb5
 Signer matches pinned private release certificate.
 Merged manifest has no QUICKBOOT_POWERON.
 total 6.2M
--rw-r--r-- 1 runner runner 2.8M Jan  1 13:11 AG-Guard-0.13.4-arm64-v8a.apk
--rw-r--r-- 1 runner runner   96 Jan  1 13:11 AG-Guard-0.13.4-arm64-v8a.apk.sha256
--rw-r--r-- 1 runner runner 3.4M Jan  1 13:11 AG-Guard-0.13.4-universal.apk
--rw-r--r-- 1 runner runner   96 Jan  1 13:11 AG-Guard-0.13.4-universal.apk.sha256
+-rw-r--r-- 1 runner runner 2.8M Jan  1 13:29 AG-Guard-0.13.5-arm64-v8a.apk
+-rw-r--r-- 1 runner runner   96 Jan  1 13:29 AG-Guard-0.13.5-arm64-v8a.apk.sha256
+-rw-r--r-- 1 runner runner 3.4M Jan  1 13:29 AG-Guard-0.13.5-universal.apk
+-rw-r--r-- 1 runner runner   96 Jan  1 13:29 AG-Guard-0.13.5-universal.apk.sha256
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.ui.FeaturesTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.ui.FeaturesTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T13:08:27.258Z" hostname="runnervmtxfie" time="0.005">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.ui.FeaturesTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T13:24:55.084Z" hostname="runnervmtxfie" time="0.006">
   <properties/>
   <testcase name="selfTestVerdict" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ui.FeaturesTest" time="0.002"/>
   <testcase name="presetsApplyRealToggles" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ui.FeaturesTest" time="0.001"/>
   <testcase name="undoRoundTrips" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ui.FeaturesTest" time="0.001"/>
-  <testcase name="weeklyComparisonGatesAndPercent" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ui.FeaturesTest" time="0.0"/>
+  <testcase name="weeklyComparisonGatesAndPercent" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ui.FeaturesTest" time="0.001"/>
   <testcase name="recordedDaysCountsOnlyDaysWithActualBuckets" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ui.FeaturesTest" time="0.0"/>
   <testcase name="weeklyModelAndShareHaveNoDomains" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ui.FeaturesTest" time="0.001"/>
   <testcase name="weeklyComparisonCountsOnlyBelowBaseOfTwenty" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.ui.FeaturesTest" time="0.0"/>
@@ -226,32 +226,32 @@ total 6.2M
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2027-01-01T13:08:14.206Z" hostname="runnervmtxfie" time="5.701">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" tests="17" skipped="0" failures="0" errors="0" timestamp="2027-01-01T13:24:41.222Z" hostname="runnervmtxfie" time="6.272">
   <properties/>
-  <testcase name="read failure mid copy loses no gathered bytes" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.094"/>
-  <testcase name="trickling body is forwarded without waiting to fill a buffer" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.656"/>
-  <testcase name="coalescing keeps order across head and large body writes" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.215"/>
-  <testcase name="upstream TLS failure falls back to plain without bypassing host" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.254"/>
-  <testcase name="allowed https request is inspected and relayed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.291"/>
-  <testcase name="second request on same connection is URL-filtered" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.501"/>
-  <testcase name="large content-length body is byte exact" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.2"/>
-  <testcase name="chromium-like document gets scriptlet injection over chunked html" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.751"/>
-  <testcase name="blocked https host receives 403 and upstream sees no TLS" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.111"/>
-  <testcase name="inspected copy coalesces writes when available is always zero" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.352"/>
-  <testcase name="large chunked body framing and bytes are exact" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.367"/>
-  <testcase name="paused sender bytes leave on the scheduled flush" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.161"/>
-  <testcase name="eof body is byte exact" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.387"/>
-  <testcase name="chunk data and its CRLF leave in one write" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.17"/>
-  <testcase name="embed iframe document gets popup guard without scriptlet rules" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.812"/>
-  <testcase name="small framed message is delivered without waiting to fill" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.101"/>
-  <testcase name="second keep-alive request works after large chunked body" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.276"/>
+  <testcase name="read failure mid copy loses no gathered bytes" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.127"/>
+  <testcase name="trickling body is forwarded without waiting to fill a buffer" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.731"/>
+  <testcase name="coalescing keeps order across head and large body writes" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.456"/>
+  <testcase name="upstream TLS failure falls back to plain without bypassing host" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.342"/>
+  <testcase name="allowed https request is inspected and relayed" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.63"/>
+  <testcase name="second request on same connection is URL-filtered" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.253"/>
+  <testcase name="large content-length body is byte exact" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.334"/>
+  <testcase name="chromium-like document gets scriptlet injection over chunked html" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.739"/>
+  <testcase name="blocked https host receives 403 and upstream sees no TLS" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.182"/>
+  <testcase name="inspected copy coalesces writes when available is always zero" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.158"/>
+  <testcase name="large chunked body framing and bytes are exact" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.218"/>
+  <testcase name="paused sender bytes leave on the scheduled flush" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.215"/>
+  <testcase name="eof body is byte exact" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.269"/>
+  <testcase name="chunk data and its CRLF leave in one write" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.243"/>
+  <testcase name="embed iframe document gets popup guard without scriptlet rules" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.959"/>
+  <testcase name="small framed message is delivered without waiting to fill" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.242"/>
+  <testcase name="second keep-alive request works after large chunked body" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.MitmEngineTest" time="0.174"/>
   <system-out><![CDATA[]]></system-out>
   <system-err><![CDATA[]]></system-err>
 </testsuite>
 
 --- tail of app/build/test-results/testReleaseUnitTest/TEST-io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HtmlInjectTest.xml ---
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HtmlInjectTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T13:08:13.989Z" hostname="runnervmtxfie" time="0.005">
+<testsuite name="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HtmlInjectTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2027-01-01T13:24:40.918Z" hostname="runnervmtxfie" time="0.005">
   <properties/>
   <testcase name="csp rewrite derives from default-src and respects unsafe-inline" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HtmlInjectTest" time="0.002"/>
   <testcase name="injected blocks carry the nonce" classname="io.github.ahmedgamalfawzyabdelaziz.agguard.mitm.HtmlInjectTest" time="0.0"/>
