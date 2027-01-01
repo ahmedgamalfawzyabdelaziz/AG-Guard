@@ -329,6 +329,72 @@ class FilterListsTest {
     }
 
     @Test
+    fun `store download hosts keep updates fast without unblocking ads`() {
+        // One hostile list naming every parent: list-protected store
+        // hosts must survive it, everything else named must not.
+        val merged = Blocklist.merge(
+            listOf(
+                Blocklist.parse(
+                    listOf(
+                        "||google.com^", "||gvt3.com^", "||gstatic.com^",
+                        "||googleapis.com^",
+                        "||market.xiaomi.com^", "||market.mi-img.com^",
+                        "||xiaomi.com^",
+                    ),
+                ),
+            ),
+            PushAllowlist.LIST_PROTECTED_DOMAINS,
+        )
+        // Store download/API/connectivity hosts: protected from
+        // lists and never inspected, even under a hostile parent.
+        for (host in listOf(
+            "dl-ssl.google.com", "rr1.gvt3.com",
+            "android.apis.google.com", "connectivitycheck.gstatic.com",
+        )) {
+            assertFalse(host, merged.isBlocked(host))
+            assertTrue(host, PushAllowlist.isListProtectedHost(host))
+            assertTrue(host, PushAllowlist.isNeverInspectHost(host))
+        }
+        // Rotating store payload/mirror subdomains: never inspected
+        // (inspection would slow large downloads) but NOT
+        // list-protected — a list naming them still blocks them.
+        for (host in listOf(
+            "fgc0.market.xiaomi.com", "app.market.xiaomi.com",
+            "global.market.xiaomi.com", "f3.market.mi-img.com",
+        )) {
+            assertTrue(host, PushAllowlist.isNeverInspectHost(host))
+            assertFalse(host, PushAllowlist.isListProtectedHost(host))
+            assertTrue(host, merged.isBlocked(host))
+        }
+        // Ad/statistics subdomains under the same suffix, and other
+        // ad/statistics hosts, stay inspectable and blockable: the
+        // never-inspect exemption does not leak onto them.
+        for (host in listOf(
+            "a.market.xiaomi.com", "thm.market.xiaomi.com",
+            "api.ad.xiaomi.com", "data.mistat.xiaomi.com",
+        )) {
+            assertFalse(host, PushAllowlist.isNeverInspectHost(host))
+            assertFalse(host, PushAllowlist.isListProtectedHost(host))
+            assertTrue(host, merged.isBlocked(host))
+        }
+        // Look-alikes ending in the same string get nothing.
+        for (host in listOf(
+            "market.xiaomi.com.evil.example",
+            "dl-ssl.google.com.evil.example",
+        )) {
+            assertFalse(host, PushAllowlist.isListProtectedHost(host))
+            assertFalse(host, PushAllowlist.isNeverInspectHost(host))
+        }
+        // Unchanged neighbours: storage stays inspected and
+        // blockable; the store API frontend stays uninspected yet
+        // blockable (the exception list must not widen to it).
+        assertFalse(PushAllowlist.isNeverInspectHost("storage.googleapis.com"))
+        assertTrue(merged.isBlocked("storage.googleapis.com"))
+        assertTrue(PushAllowlist.isNeverInspectHost("play-fe.googleapis.com"))
+        assertTrue(merged.isBlocked("play-fe.googleapis.com"))
+    }
+
+    @Test
     fun `download redirect stays https on the list host`() {
         val from = "https://filters.example.org/list.txt"
         assertEquals(

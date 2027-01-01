@@ -1,0 +1,1 @@
+Faster app-store updates with HTTPS inspection on: missing Google Play download/service hosts are no longer inspected or cut by filter lists, and Xiaomi app-store download hosts keep HTTP/2 and QUIC instead of crawling through HTTP/1.1 inspection. Domain list blocking still applies in full, and ad/statistics subdomains stay inspectable and blockable.

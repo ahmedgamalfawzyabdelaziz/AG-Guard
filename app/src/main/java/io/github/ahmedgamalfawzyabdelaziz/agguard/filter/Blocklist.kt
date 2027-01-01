@@ -337,9 +337,10 @@ class BlocklistHolder(initial: Blocklist = Blocklist.EMPTY) {
  * (see [ALWAYS_BLOCKABLE]) that must stay blockable. The only
  * suffix-wide entries are rotating media/download CDNs whose exact
  * hostnames cannot be enumerated (googlevideo.com, ytimg.com,
- * ggpht.com, gvt1.com, gvt2.com — video segments, thumbnails,
- * profile images, update downloads); blocking them breaks playback
- * and downloads outright. Matching is exact-or-subdomain, so a
+ * ggpht.com, gvt1.com, gvt2.com, gvt3.com — video segments,
+ * thumbnails, profile images, update downloads and their
+ * connectivity checks); blocking them breaks playback and
+ * downloads outright. Matching is exact-or-subdomain, so a
  * look-alike ending in the same string gets nothing. Adult lists
  * and the user's own allowlist are separate layers, unchanged.
  */
@@ -377,6 +378,10 @@ object PushAllowlist {
         "doubleclick.net",
         "google-analytics.com",
         "googletagmanager.com",
+        // Ad / statistics hosts under the never-inspect store
+        // download suffix below; see NEVER_INSPECT_EXCEPTIONS.
+        "a.market.xiaomi.com",
+        "thm.market.xiaomi.com",
     )
 
     /**
@@ -392,10 +397,16 @@ object PushAllowlist {
         "accounts.google.com", "oauth2.googleapis.com",
         "securetoken.googleapis.com", "identitytoolkit.googleapis.com",
         "people.googleapis.com",
-        // Store / app APIs / updates / downloads
+        // Store / app APIs / updates / downloads. dl-ssl and
+        // android.apis serve app downloads and store APIs, and
+        // gvt3 is the rotating connectivity/diagnostics sibling of
+        // gvt2; the store app ignores user CAs, so inspecting any
+        // of them only buys failed handshakes and slow updates.
         "play.google.com", "android.clients.google.com",
         "play-lh.googleusercontent.com",
-        "dl.google.com", "gvt1.com", "gvt2.com",
+        "dl.google.com", "dl-ssl.google.com",
+        "gvt1.com", "gvt2.com", "gvt3.com",
+        "android.apis.google.com",
         "update.googleapis.com", "safebrowsing.googleapis.com",
         // Mail
         "mail.google.com", "imap.gmail.com", "smtp.gmail.com",
@@ -418,8 +429,10 @@ object PushAllowlist {
         "docs.googleusercontent.com", "drive.usercontent.google.com",
         "mt0.google.com", "mt1.google.com",
         "mt2.google.com", "mt3.google.com",
-        // Search / speech / static assets
+        // Search / speech / static assets / connectivity check
+        // (part of the minimum the store needs to work at all).
         "www.google.com", "speech.googleapis.com",
+        "connectivitycheck.gstatic.com",
         "ssl.gstatic.com", "www.gstatic.com", "fonts.gstatic.com",
         "fonts.googleapis.com", "maps.gstatic.com",
         // Rotating media CDNs (see class doc): video, thumbnails,
@@ -456,10 +469,33 @@ object PushAllowlist {
         "codeload.github.com",
         "raw.githubusercontent.com",
         "media.githubusercontent.com",
+        // App-store download hosts: payloads and file/thumbnail
+        // mirrors on rotating subdomains that cannot be enumerated
+        // one by one. Inspecting them forces HTTP/1.1 and a
+        // synchronous copy chain, which made large downloads crawl;
+        // uninspected they keep HTTP/2 (and QUIC, like other
+        // never-inspect hosts, unless a list blocks them). They are
+        // deliberately NOT list-protected: DNS/SNI blocking by
+        // filter lists still applies in full, and the ad/statistics
+        // subdomains stay inspectable via NEVER_INSPECT_EXCEPTIONS.
+        "market.xiaomi.com",
+        "market.mi-img.com",
         // Thumbnail hosts used inside apps.
         "t0.gstatic.com", "t1.gstatic.com",
         "t2.gstatic.com", "t3.gstatic.com",
         "encrypted-tbn0.gstatic.com",
+    )
+
+    /**
+     * The ONLY hosts carved back out of never-inspect: ad and
+     * statistics subdomains that would otherwise inherit the
+     * exemption from the store download suffix above. Deliberately
+     * not all of [ALWAYS_BLOCKABLE] — play-fe and youtubei are in
+     * both lists on purpose and must stay uninspected.
+     */
+    private val NEVER_INSPECT_EXCEPTIONS: List<String> = listOf(
+        "a.market.xiaomi.com",
+        "thm.market.xiaomi.com",
     )
 
     fun isListProtectedHost(host: String): Boolean {
@@ -467,8 +503,10 @@ object PushAllowlist {
         return matches(LIST_PROTECTED_DOMAINS, host)
     }
 
-    fun isNeverInspectHost(host: String): Boolean =
-        matches(NEVER_INSPECT_DOMAINS, host)
+    fun isNeverInspectHost(host: String): Boolean {
+        if (matches(NEVER_INSPECT_EXCEPTIONS, host)) return false
+        return matches(NEVER_INSPECT_DOMAINS, host)
+    }
 
     private fun matches(domains: List<String>, host: String): Boolean {
         val domain = Blocklist.normalize(host) ?: return false
