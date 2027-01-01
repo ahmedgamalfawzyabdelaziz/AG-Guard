@@ -1,11 +1,11 @@
 job: emulator-test
 status: success
-commit: 96400d512371c28a8c9c6e27948d12ed42736a87
+commit: 739a0f6b454982ad50ba2bcdec1f7334e93f71a4
 ref: refs/heads/main
-version: 0.13.4
-run_id: 53141551144
+version: 0.13.5
+run_id: 53143445884
 run_attempt: 1
-timestamp_utc: 2027-01-01T13:05:38Z
+timestamp_utc: 2027-01-01T13:22:05Z
 
 --- tail of emulator-test.log (last 200 lines) ---
 VerifiedBootParams.textproto
@@ -99,14 +99,14 @@ Passing custom test runner argument android.testInstrumentationRunnerArguments.u
 > Task :app:parseReleaseLocalResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :app:javaPreCompileRelease
 > Task :app:verifyHevSubmodule
 > Task :app:preReleaseAndroidTestBuild SKIPPED
-> Task :app:javaPreCompileRelease
 > Task :app:checkReleaseAndroidTestAarMetadata
-> Task :app:processReleaseManifestForPackage
 > Task :app:processReleaseAndroidTestNavigationResources
-> Task :app:generateReleaseAndroidTestResValues
 > Task :app:compileReleaseAndroidTestNavigationResources
+> Task :app:generateReleaseAndroidTestResValues
 > Task :app:mapReleaseAndroidTestSourceSetPaths
 > Task :app:generateReleaseAndroidTestResources
 > Task :app:mergeReleaseAndroidTestResources
@@ -114,17 +114,17 @@ Passing custom test runner argument android.testInstrumentationRunnerArguments.u
 > Task :app:javaPreCompileReleaseAndroidTest
 > Task :app:processReleaseAndroidTestResources
 > Task :app:checkReleaseDuplicateClasses
-> Task :app:mergeReleaseArtProfile
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseStartupProfile
 > Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
+> Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseAssets
-> Task :app:extractReleaseVersionControlInfo
 > Task :app:compressReleaseAssets
-> Task :app:collectReleaseDependencies
+> Task :app:extractReleaseVersionControlInfo
 > Task :app:processReleaseResources
+> Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
 > Task :app:configureNdkBuildRelease[arm64-v8a]
 > Task :app:buildNdkBuildRelease[arm64-v8a]
@@ -151,41 +151,41 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/vpn/AdBlockVpnService.kt:452:26 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
 
 > Task :app:buildNdkBuildRelease[x86_64]
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:mergeReleaseNativeLibs
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:mergeReleaseAndroidTestShaders
+> Task :app:compileReleaseAndroidTestShaders NO-SOURCE
+> Task :app:generateReleaseAndroidTestAssets UP-TO-DATE
+> Task :app:stripReleaseDebugSymbols
+> Task :app:mergeReleaseAndroidTestAssets
+> Task :app:compressReleaseAndroidTestAssets
+> Task :app:checkReleaseAndroidTestDuplicateClasses
+> Task :app:mergeReleaseAndroidTestJniLibFolders
+> Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripReleaseAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningReleaseAndroidTest
+> Task :app:writeReleaseAndroidTestSigningConfigVersions
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:mergeReleaseGeneratedProguardFiles
 > Task :app:bundleReleaseClassesToCompileJar
 > Task :app:processReleaseJavaRes
 > Task :app:expandReleaseArtProfileWildcards
+> Task :app:mergeReleaseJavaResource
 > Task :app:generateReleaseLintVitalReportModel
 
 > Task :app:compileReleaseAndroidTestKotlin
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github/ahmedgamalfawzyabdelaziz/agguard/VpnSmokeTest.kt:121:40 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
 
 > Task :app:compileReleaseAndroidTestJavaWithJavac NO-SOURCE
-> Task :app:mergeReleaseJavaResource
-> Task :app:mergeReleaseJniLibFolders
-> Task :app:mergeReleaseNativeLibs
-> Task :app:stripReleaseDebugSymbols
-> Task :app:validateSigningRelease
-> Task :app:writeReleaseAppMetadata
-> Task :app:writeReleaseSigningConfigVersions
-> Task :app:mergeReleaseAndroidTestShaders
-> Task :app:compileReleaseAndroidTestShaders NO-SOURCE
-> Task :app:generateReleaseAndroidTestAssets UP-TO-DATE
-> Task :app:mergeReleaseAndroidTestAssets
-> Task :app:compressReleaseAndroidTestAssets
-> Task :app:checkReleaseAndroidTestDuplicateClasses
 > Task :app:processReleaseAndroidTestJavaRes
 > Task :app:mergeReleaseAndroidTestJavaResource
-> Task :app:mergeReleaseAndroidTestJniLibFolders
-> Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
-> Task :app:stripReleaseAndroidTestDebugSymbols NO-SOURCE
-> Task :app:validateSigningReleaseAndroidTest
-> Task :app:writeReleaseAndroidTestSigningConfigVersions
 > Task :app:produceReleaseComposeMapping
 > Task :app:reportReleaseComposeMappingErrors
-> Task :app:lintVitalAnalyzeRelease
 > Task :app:minifyReleaseWithR8
+> Task :app:lintVitalAnalyzeRelease
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
 > Task :app:mergeReleaseComposeMapping
@@ -204,9 +204,9 @@ Starting 4 tests on emulator-5554 - 16
 
 emulator-5554 - 16 Tests 3/4 completed. (0 skipped) (0 failed)
 Finished 4 tests on emulator-5554 - 16
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798808363703.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798809364576.json
 
-BUILD SUCCESSFUL in 6m 21s
+BUILD SUCCESSFUL in 6m 4s
 83 actionable tasks: 83 executed
 
 --- tail of app/build/outputs/androidTest-results/connected/release/TEST-emulator-5554 ---
