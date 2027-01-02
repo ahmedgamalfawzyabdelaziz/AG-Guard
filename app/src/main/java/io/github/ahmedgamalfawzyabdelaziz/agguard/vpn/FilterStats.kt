@@ -8,6 +8,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -147,12 +151,15 @@ object FilterStats {
     val state: StateFlow<Snapshot> = _state.asStateFlow()
 
     // High-frequency counters accumulate as atomic deltas and fold
-    // into the published Snapshot at most every FLUSH_INTERVAL_MS
-    // (traffic-driven, no timer): copying the whole snapshot through
-    // a CAS update per datagram/connection was pure churn, since the
-    // UI already throttles to 500ms. Counts stay exact — every delta
-    // is added exactly once, and urgent transitions (start/stop/
-    // error/persist) flush first.
+    // into the published Snapshot at most every FLUSH_INTERVAL_MS:
+    // copying the whole snapshot through a CAS update per
+    // datagram/connection was pure churn, since the UI already
+    // throttles to 500ms. Counts stay exact — every delta is added
+    // exactly once, urgent transitions (start/stop/error/persist)
+    // flush first, and a single trailing flush is scheduled when a
+    // delta lands inside the throttle window so the last counts of
+    // a burst still publish without waiting for more traffic (the
+    // Android 16 gate timed out on exactly that stall).
     private val pendingAllowedTcp = AtomicLong(0)
     private val pendingAllowedDns = AtomicLong(0)
     private val pendingQuicBlocked = AtomicLong(0)
@@ -222,15 +229,46 @@ object FilterStats {
         }
     }
 
+    // One daemon thread, created on first use, allowed to die when
+    // idle: it only ever runs the single trailing flush below.
+    private val flushScheduler by lazy {
+        (Executors.newScheduledThreadPool(1) { runnable ->
+            Thread(runnable, "agguard-stats-flush").apply { isDaemon = true }
+        } as ScheduledThreadPoolExecutor).apply {
+            setKeepAliveTime(5, TimeUnit.SECONDS)
+            allowCoreThreadTimeOut(true)
+        }
+    }
+    private val trailingFlushScheduled = AtomicBoolean(false)
+
     private fun maybeFlush() {
         val now = System.currentTimeMillis()
-        if (now - lastFlushMs >= FLUSH_INTERVAL_MS) {
+        val elapsed = now - lastFlushMs
+        if (elapsed >= FLUSH_INTERVAL_MS) {
             synchronized(flushLock) {
                 if (now - lastFlushMs >= FLUSH_INTERVAL_MS) {
                     lastFlushMs = now
                     flushLocked()
+                    return
                 }
             }
+        }
+        // Inside the throttle window: schedule one trailing flush so
+        // these deltas publish even if no more traffic arrives. The
+        // flag clears before flushing, so increments landing during
+        // the flush can schedule the next one instead of stalling.
+        if (trailingFlushScheduled.compareAndSet(false, true)) {
+            val delayMs = (FLUSH_INTERVAL_MS - elapsed).coerceAtLeast(1L)
+            runCatching {
+                flushScheduler.schedule(
+                    {
+                        trailingFlushScheduled.set(false)
+                        flushPending()
+                    },
+                    delayMs,
+                    TimeUnit.MILLISECONDS,
+                )
+            }.onFailure { trailingFlushScheduled.set(false) }
         }
     }
 

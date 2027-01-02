@@ -173,6 +173,24 @@ class FilterStatsTest {
     }
 
     @Test
+    fun batchedCounterPublishesWithoutFurtherTraffic() {
+        // Regression (Android 16 gate, v0.13.6): a delta landing
+        // inside the flush throttle window stayed unpublished until
+        // the next traffic event, so a single DNS query after boot
+        // start never moved the published counter.
+        FilterStats.flushPending()
+        val before = FilterStats.state.value.allowedDns
+        FilterStats.dnsAllowed()
+        val deadline = System.currentTimeMillis() + 5_000
+        while (FilterStats.state.value.allowedDns == before &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Thread.sleep(25)
+        }
+        assertEquals(before + 1, FilterStats.state.value.allowedDns)
+    }
+
+    @Test
     fun batchedCountersExactUnderConcurrentFlush() {
         // Regression: draining inside the StateFlow CAS lambda lost
         // deltas whenever the update retried under contention.

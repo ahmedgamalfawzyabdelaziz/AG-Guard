@@ -251,7 +251,10 @@ class VpnSmokeTest {
         waitUntil("filtering auto-started on boot", 30_000) {
             FilterStats.state.value.running
         }
-        runCatching { device.executeShellCommand("ping -c 1 -W 3 example.com") }
+        // A name never resolved earlier in this test: example.com was
+        // already pinged above, so a cached answer could move no
+        // counter at all. The query counts whether or not it resolves.
+        runCatching { device.executeShellCommand("ping -c 1 -W 3 boot-check.example.com") }
         waitUntil("DNS counter moves after boot start", 30_000) {
             FilterStats.state.value.allowedDns > dnsBeforeBoot
         }
