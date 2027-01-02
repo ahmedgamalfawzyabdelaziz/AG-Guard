@@ -384,9 +384,16 @@ object FilterLists {
 
     // Lists skipped by the last load because of memory pressure
     // (v0.6.3): surfaced in diagnostics instead of crashing.
+    // Content and domain phases degrade independently; neither may
+    // overwrite the other's notice.
     @Volatile
-    var degradedLists: List<String> = emptyList()
-        private set
+    private var contentDegradedLists: List<String> = emptyList()
+
+    @Volatile
+    private var domainDegradedLists: List<String> = emptyList()
+
+    val degradedLists: List<String>
+        get() = (contentDegradedLists + domainDegradedLists).distinct()
 
     // Coalesced async reload: toggling several lists in a row used to
     // queue a full reparse per toggle, old+new snapshots alive each
@@ -643,83 +650,122 @@ object FilterLists {
     }
 
     fun reload(context: Context): Blocklist = synchronized(reloadLock) {
-        val dKey = domainKey(context)
+        loadContentPhase(context)
+        loadDomainPhase(context)
+    }
+
+    /**
+     * Domain snapshot only (starter + domain lists + allowlist),
+     * skipping the slower content-rule parse. The VPN start path
+     * uses this so DNS/SNI blocking is up before content rules
+     * finish loading asynchronously; holders swap atomically, so
+     * traffic never sees a half-loaded set.
+     */
+    fun ensureDomainsLoaded(context: Context): Blocklist =
+        synchronized(reloadLock) { loadDomainPhase(context) }
+
+    /** Content rules (URL/scriptlet/cosmetic). Call with reloadLock held. */
+    private fun loadContentPhase(context: Context) {
         val uKey = urlKey(context)
-        if (dKey == loadedDomainKey && uKey == loadedUrlKey) {
-            return holder.current()
-        }
-        if (uKey != loadedUrlKey) {
-            // Content rules first: a list toggle takes effect before
-            // the (slower) domain snapshot rebuild. Memory pressure
-            // degrades in tiers — optional lists first, then keep the
-            // previous snapshot — and never crashes the process.
-            var degraded = emptyList<String>()
-            val loaded = try {
-                loadContent(context, includeOptional = true)
+        if (uKey == loadedUrlKey) return
+        // Content rules first in a full reload: a list toggle takes
+        // effect before the (slower) domain snapshot rebuild. Memory
+        // pressure degrades in tiers — optional lists first, then
+        // keep the previous snapshot — and never crashes the process.
+        var degraded = emptyList<String>()
+        val loaded = try {
+            loadContent(context, includeOptional = true)
+        } catch (_: OutOfMemoryError) {
+            degraded = FilterListId.entries
+                .filter {
+                    it.kind == FilterListKind.CONTENT &&
+                        !it.defaultEnabled && isEnabled(context, it)
+                }
+                .map { it.key }
+            AppLog.log(
+                "FilterLists",
+                "Out of memory loading content lists; " +
+                    "skipping optional lists $degraded",
+            )
+            System.gc()
+            try {
+                loadContent(context, includeOptional = false)
             } catch (_: OutOfMemoryError) {
+                // Core failed too: the notice must name every enabled
+                // content list, not only the optional ones.
                 degraded = FilterListId.entries
                     .filter {
                         it.kind == FilterListKind.CONTENT &&
-                            !it.defaultEnabled && isEnabled(context, it)
+                            isEnabled(context, it)
                     }
                     .map { it.key }
                 AppLog.log(
                     "FilterLists",
-                    "Out of memory loading content lists; " +
-                        "skipping optional lists $degraded",
+                    "Out of memory loading core content lists; " +
+                        "keeping previous rules",
                 )
-                System.gc()
-                try {
-                    loadContent(context, includeOptional = false)
-                } catch (_: OutOfMemoryError) {
-                    AppLog.log(
-                        "FilterLists",
-                        "Out of memory loading core content lists; " +
-                            "keeping previous rules",
-                    )
-                    null
-                }
+                null
             }
-            if (loaded != null) {
-                val (urlRules, scriptlets, cosmetic) = loaded
-                urlRuleHolder.update(urlRules)
-                scriptletHolder.update(scriptlets)
-                cosmeticHolder.update(cosmetic)
-                val dropped = urlRules.droppedCount +
-                    scriptlets.droppedCount + cosmetic.droppedCount
-                AppLog.log(
-                    "FilterLists",
-                    "URL rules: ${urlRules.supportedCount} supported / " +
-                        "${urlRules.unsupportedCount} unsupported " +
-                        "(cosmetic/regex/behaviour), " +
-                        "scriptlets: ${scriptlets.supportedCount}, " +
-                        "cosmetic: ${cosmetic.supportedCount} " +
-                        "(generic ${cosmetic.genericCount})" +
-                        if (dropped > 0) ", dropped over cap: $dropped" else "",
-                )
-            }
-            degradedLists = degraded
-            // Mark loaded even on degradation: retrying the same key
-            // on every open would OOM-loop. A toggle/update changes
-            // the key and retries.
+        }
+        if (loaded != null) {
+            val (urlRules, scriptlets, cosmetic) = loaded
+            urlRuleHolder.update(urlRules)
+            scriptletHolder.update(scriptlets)
+            cosmeticHolder.update(cosmetic)
+            val dropped = urlRules.droppedCount +
+                scriptlets.droppedCount + cosmetic.droppedCount
+            AppLog.log(
+                "FilterLists",
+                "URL rules: ${urlRules.supportedCount} supported / " +
+                    "${urlRules.unsupportedCount} unsupported " +
+                    "(cosmetic/regex/behaviour), " +
+                    "scriptlets: ${scriptlets.supportedCount}, " +
+                    "cosmetic: ${cosmetic.supportedCount} " +
+                    "(generic ${cosmetic.genericCount})" +
+                    if (dropped > 0) ", dropped over cap: $dropped" else "",
+            )
+        }
+        contentDegradedLists = degraded
+        // Mark loaded on degradation only when something is actually
+        // serving: if the first load OOMed to zero rules, leave the
+        // key unmarked so the next start/open retries instead of
+        // running forever with no content rules. With a previous
+        // snapshot serving, marking avoids an OOM retry loop.
+        val serving = urlRuleHolder.current().supportedCount > 0 ||
+            scriptletHolder.current().supportedCount > 0 ||
+            cosmeticHolder.current().supportedCount > 0
+        if (loaded != null || serving) {
             loadedUrlKey = uKey
         }
-        if (dKey == loadedDomainKey) return holder.current()
-        val merged = try {
-            val parts = ArrayList<Blocklist>()
-            runCatching {
-                val lines = context.assets.open(STARTER_ASSET)
-                    .bufferedReader().use { it.readLines() }
-                parts += Blocklist.parse(lines)
-            }
+    }
+
+    /**
+     * Parses the domain snapshot at one memory tier:
+     * 0 = every enabled list, 1 = default-enabled lists only,
+     * 2 = bundled starter only. Throws OutOfMemoryError upward.
+     * The adult snapshot reuses the already-parsed adult parts
+     * instead of parsing those files a second time.
+     */
+    private fun loadDomains(context: Context, tier: Int): Blocklist {
+        val parts = ArrayList<Blocklist>()
+        val parsedById = HashMap<FilterListId, Blocklist>()
+        runCatching {
+            val lines = context.assets.open(STARTER_ASSET)
+                .bufferedReader().use { it.readLines() }
+            parts += Blocklist.parse(lines)
+        }
+        if (tier < 2) {
             for (id in FilterListId.entries) {
                 if (id.kind == FilterListKind.CONTENT) continue
                 if (!isEnabled(context, id)) continue
+                if (tier == 1 && !id.defaultEnabled) continue
                 val file = listFile(context, id)
                 if (!file.exists()) continue
                 runCatching {
-                    parts += file.bufferedReader()
+                    val parsed = file.bufferedReader()
                         .useLines { Blocklist.parse(it.asIterable()) }
+                    parts += parsed
+                    parsedById[id] = parsed
                 }.onFailure {
                     if (it is OutOfMemoryError) throw it
                     AppLog.log(
@@ -728,36 +774,104 @@ object FilterLists {
                     )
                 }
             }
-            val adultParts = listOf(
-                FilterListId.HAGEZI_NSFW, FilterListId.STEVENBLACK_ADULT,
-            ).mapNotNull { id ->
-                val file = listFile(context, id)
-                if (isEnabled(context, id) && file.exists()) {
-                    runCatching {
-                        file.bufferedReader()
-                            .useLines { Blocklist.parse(it.asIterable()) }
-                    }.getOrNull()
-                } else {
+        }
+        val adultParts = listOf(
+            FilterListId.HAGEZI_NSFW, FilterListId.STEVENBLACK_ADULT,
+        ).mapNotNull { parsedById[it] }
+        // A degraded tier skips the (non-default) adult lists; it
+        // must not wipe a previously serving adult snapshot. Only a
+        // full tier-0 load may legitimately clear it (adult off).
+        if (adultParts.isNotEmpty()) {
+            adultHolder.update(Blocklist.merge(adultParts, emptyList()))
+        } else if (tier == 0) {
+            adultHolder.update(Blocklist.EMPTY)
+        }
+        userAllowedHosts = userAllowlist(context).toSet()
+        appContextRef = context.applicationContext
+        adultReportedPages = (prefs(context)
+            .getStringSet("adult_reported_pages", emptySet())
+            ?: emptySet()).take(MAX_ADULT_REPORTS)
+        return Blocklist.merge(
+            parts,
+            userAllowlist(context) + PushAllowlist.LIST_PROTECTED_DOMAINS,
+        )
+    }
+
+    /** Domain snapshot with OOM tiers. Call with reloadLock held. */
+    private fun loadDomainPhase(context: Context): Blocklist {
+        val dKey = domainKey(context)
+        if (dKey == loadedDomainKey) return holder.current()
+        var tier = 0
+        val merged = try {
+            loadDomains(context, tier = 0)
+        } catch (_: OutOfMemoryError) {
+            if (holder.current().blockedCount > 0) {
+                // A previous snapshot is serving: keep it and mark
+                // loaded so we do not OOM-retry on every open. The
+                // enabled lists that did not apply are named in the
+                // degraded notice, never silently dropped.
+                domainDegradedLists = FilterListId.entries
+                    .filter {
+                        it.kind != FilterListKind.CONTENT &&
+                            isEnabled(context, it)
+                    }
+                    .map { it.key }
+                AppLog.log(
+                    "FilterLists",
+                    "Out of memory loading domain lists; " +
+                        "keeping previous snapshot",
+                )
+                loadedDomainKey = dKey
+                return holder.current()
+            }
+            // First load with nothing serving must not settle on
+            // zero rules: degrade to default lists, then starter.
+            AppLog.log(
+                "FilterLists",
+                "Out of memory on first domain load; " +
+                    "retrying with default lists only",
+            )
+            System.gc()
+            try {
+                tier = 1
+                loadDomains(context, tier = 1)
+            } catch (_: OutOfMemoryError) {
+                AppLog.log(
+                    "FilterLists",
+                    "Out of memory with default lists; starter only",
+                )
+                System.gc()
+                try {
+                    tier = 2
+                    loadDomains(context, tier = 2)
+                } catch (_: OutOfMemoryError) {
                     null
                 }
             }
-            adultHolder.update(
-                if (adultParts.isEmpty()) Blocklist.EMPTY
-                else Blocklist.merge(adultParts, emptyList()),
-            )
-            userAllowedHosts = userAllowlist(context).toSet()
-            appContextRef = context.applicationContext
-            adultReportedPages = (prefs(context)
-                .getStringSet("adult_reported_pages", emptySet())
-                ?: emptySet()).take(MAX_ADULT_REPORTS)
-            Blocklist.merge(parts, userAllowlist(context) + PushAllowlist.LIST_PROTECTED_DOMAINS)
-        } catch (_: OutOfMemoryError) {
+        }
+        if (merged == null || merged.blockedCount == 0) {
+            // Nothing serving and nothing loaded: do NOT mark the
+            // key, so the next start/open retries the full load.
             AppLog.log(
                 "FilterLists",
-                "Out of memory loading domain lists; keeping previous snapshot",
+                "Domain load produced no rules; will retry next start",
             )
-            loadedDomainKey = dKey
             return holder.current()
+        }
+        // Degraded tier: name the skipped enabled lists in the same
+        // notice content degradation uses; marking loaded (below)
+        // avoids an OOM retry loop, a toggle/update/process restart
+        // retries the full load.
+        domainDegradedLists = if (tier == 0) {
+            emptyList()
+        } else {
+            FilterListId.entries
+                .filter {
+                    it.kind != FilterListKind.CONTENT &&
+                        isEnabled(context, it) &&
+                        (tier == 2 || !it.defaultEnabled)
+                }
+                .map { it.key }
         }
         holder.update(merged)
         FilterStats.onRulesUpdated(merged.blockedCount, merged.allowedCount)
@@ -766,7 +880,7 @@ object FilterLists {
             "Loaded ${merged.blockedCount} blocked / ${merged.allowedCount} allowed",
         )
         loadedDomainKey = dKey
-        merged
+        return merged
     }
 
     // -------------------------------------------------------------- updating

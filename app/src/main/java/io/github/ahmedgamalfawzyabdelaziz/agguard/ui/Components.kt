@@ -23,9 +23,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
@@ -69,7 +73,26 @@ fun formatPercent(fraction: Float): String =
 @Composable
 fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current
-    return remember(context) {
+    // Re-read on every resume: toggling system animations in Android
+    // settings and coming back must take effect without a restart.
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val lifecycle = (context as? androidx.activity.ComponentActivity)
+        ?.lifecycle
+    DisposableEffect(lifecycle) {
+        if (lifecycle == null) {
+            onDispose { }
+        } else {
+            val observer = androidx.lifecycle.LifecycleEventObserver {
+                    _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                    resumeTick++
+                }
+            }
+            lifecycle.addObserver(observer)
+            onDispose { lifecycle.removeObserver(observer) }
+        }
+    }
+    return remember(context, resumeTick) {
         runCatching {
             Settings.Global.getFloat(
                 context.contentResolver,
@@ -79,6 +102,72 @@ fun rememberReducedMotion(): Boolean {
         }.getOrDefault(false)
     }
 }
+
+// ------------------------------------------------------------ responsive
+// Layout adapts to the AVAILABLE width and the EFFECTIVE font scale
+// (system scale x in-app text size, already folded into LocalDensity
+// by the theme) — never to a device model. Text grows with fontScale
+// while dp width does not, so the width that matters for whether a
+// row fits is width / fontScale.
+
+/** Width in "normal-font dp" for fit decisions. */
+internal fun effectiveWidthDp(widthDp: Int, fontScale: Float): Float =
+    widthDp / fontScale.coerceAtLeast(0.5f)
+
+/** True when a side-by-side row would squeeze/clip its text. */
+internal fun shouldStackRow(
+    widthDp: Int,
+    fontScale: Float,
+    minEffectiveWidthDp: Float = 320f,
+): Boolean = effectiveWidthDp(widthDp, fontScale) <= minEffectiveWidthDp
+
+/** Screen side padding: tighter on narrow phones, roomy otherwise. */
+internal fun screenHorizontalPaddingDp(widthDp: Int): Int =
+    if (widthDp < 360) 12 else 20
+
+/** Card inner padding, same idea one step down. */
+internal fun cardPaddingDp(widthDp: Int): Int =
+    if (widthDp < 360) 14 else 18
+
+/**
+ * Home hero diameter: the full 292dp when it fits, otherwise bounded
+ * by the available width and by about half the available height so a
+ * short/landscape screen still shows status and counters below it.
+ */
+internal fun heroSizeDp(availableWidthDp: Int, availableHeightDp: Int): Int {
+    val cap = minOf(292, availableWidthDp, (availableHeightDp * 0.52f).toInt())
+    // Floor of 160 only where it fits: a narrower/shorter window
+    // (split-screen) must shrink below it, never overflow/clip.
+    return cap.coerceAtLeast(minOf(160, cap)).coerceAtLeast(0)
+}
+
+/**
+ * Display text (brand/status) that may grow with font scale up to a
+ * point, then holds: at effective scale 2.6 a literal 34sp wordmark
+ * is wider than a narrow phone and clips. Body text is never capped
+ * this way — only the fixed-size display lines.
+ */
+internal fun cappedDisplaySp(baseSp: Float, fontScale: Float): Float =
+    baseSp / maxOf(1f, fontScale / 1.3f)
+
+/** Bottom-nav labels: all shown unless narrow/large-font, where only
+ *  the selected tab is labelled (icons + selected label stay clear). */
+internal fun showAllNavLabels(widthDp: Int, fontScale: Float): Boolean =
+    effectiveWidthDp(widthDp, fontScale) >= 290f
+
+@Composable
+fun rememberShouldStackRow(minEffectiveWidthDp: Float = 320f): Boolean =
+    shouldStackRow(
+        LocalConfiguration.current.screenWidthDp,
+        LocalDensity.current.fontScale,
+        minEffectiveWidthDp,
+    )
+
+@Composable
+fun screenHorizontalPadding(): androidx.compose.ui.unit.Dp =
+    screenHorizontalPaddingDp(
+        LocalConfiguration.current.screenWidthDp,
+    ).dp
 
 /** Motion duration honoring reduced motion: 0 = snap, no animation. */
 @Composable
@@ -155,7 +244,9 @@ fun SectionCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(
+                cardPaddingDp(LocalConfiguration.current.screenWidthDp).dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
@@ -306,6 +397,7 @@ fun RatioRing(
     centerText: String,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
+    ringSize: androidx.compose.ui.unit.Dp = 132.dp,
 ) {
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val arcColor = MaterialTheme.colorScheme.primary
@@ -318,7 +410,7 @@ fun RatioRing(
     )
     Box(
         modifier = modifier
-            .size(132.dp)
+            .size(ringSize)
             .then(
                 if (contentDescription != null) {
                     Modifier.clearAndSetSemantics {
@@ -330,7 +422,7 @@ fun RatioRing(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(132.dp)) {
+        Canvas(modifier = Modifier.size(ringSize)) {
             val stroke = 14.dp.toPx()
             val inset = stroke / 2f
             val arcSize = Size(size.width - stroke, size.height - stroke)

@@ -146,4 +146,52 @@ class FilterStatsTest {
             FilterStats.state.value.weekly.all { it.savedBytes == 0L },
         )
     }
+    @Test
+    fun batchedCountersAreExactAfterFlush() {
+        FilterStats.flushPending()
+        val before = FilterStats.state.value
+        repeat(37) { FilterStats.tcpAllowed() }
+        repeat(11) { FilterStats.dnsAllowed() }
+        repeat(5) { FilterStats.quicBlocked() }
+        repeat(3) { FilterStats.documentSeen(isFrame = true) }
+        FilterStats.dnsLatency(40)
+        FilterStats.dnsLatency(60)
+        FilterStats.flushPending()
+        val after = FilterStats.state.value
+        assertEquals(before.allowedTcp + 37, after.allowedTcp)
+        assertEquals(before.allowedDns + 11, after.allowedDns)
+        assertEquals(before.quicBlocked + 5, after.quicBlocked)
+        assertEquals(before.documentsSeen + 3, after.documentsSeen)
+        assertEquals(before.framesSeen + 3, after.framesSeen)
+        assertEquals(
+            before.dnsLatencyTotalMs + 100, after.dnsLatencyTotalMs,
+        )
+        assertEquals(before.dnsLatencyCount + 2, after.dnsLatencyCount)
+        // A second flush with nothing pending changes nothing.
+        FilterStats.flushPending()
+        assertEquals(after, FilterStats.state.value)
+    }
+
+    @Test
+    fun batchedCountersExactUnderConcurrentFlush() {
+        // Regression: draining inside the StateFlow CAS lambda lost
+        // deltas whenever the update retried under contention.
+        FilterStats.flushPending()
+        val before = FilterStats.state.value.allowedTcp
+        val threads = (1..8).map {
+            Thread { repeat(2_000) { FilterStats.tcpAllowed() } }
+        }
+        val flusher = Thread {
+            repeat(200) { FilterStats.flushPending() }
+        }
+        threads.forEach { it.start() }
+        flusher.start()
+        threads.forEach { it.join() }
+        flusher.join()
+        FilterStats.flushPending()
+        assertEquals(
+            before + 16_000,
+            FilterStats.state.value.allowedTcp,
+        )
+    }
 }

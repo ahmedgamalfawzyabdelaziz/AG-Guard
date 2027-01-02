@@ -1,5 +1,6 @@
 package io.github.ahmedgamalfawzyabdelaziz.agguard.backup
 
+import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppFontSize
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppLanguage
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.ThemeMode
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.UiSettings
@@ -40,6 +41,33 @@ class SettingsBackupTest {
     fun roundTripPreservesEverything() {
         val decoded = SettingsBackup.decode(SettingsBackup.encode(sample))
         assertEquals(sample, decoded)
+    }
+
+    @Test
+    fun fontSizeRoundTrips() {
+        val bigger = sample.copy(
+            ui = sample.ui.copy(fontSize = AppFontSize.LARGER),
+        )
+        assertEquals(bigger, SettingsBackup.decode(SettingsBackup.encode(bigger)))
+    }
+
+    @Test
+    fun oldBackupWithoutFontSizeKeepsCurrent() {
+        // A backup written before the font-size setting has no field:
+        // it must decode, flag the absence (apply keeps the current
+        // size), and never silently reset to default.
+        val json = SettingsBackup.encode(sample)
+            .replace(", \"fontSize\": \"DEFAULT\"", "")
+        val decoded = SettingsBackup.decode(json)
+        assertTrue(decoded != null)
+        assertFalse(decoded!!.hasFontSize)
+    }
+
+    @Test
+    fun invalidFontSizeRejectsWholeImport() {
+        val json = SettingsBackup.encode(sample)
+            .replace("\"fontSize\": \"DEFAULT\"", "\"fontSize\": \"HUGE\"")
+        assertNull(SettingsBackup.decode(json))
     }
 
     @Test

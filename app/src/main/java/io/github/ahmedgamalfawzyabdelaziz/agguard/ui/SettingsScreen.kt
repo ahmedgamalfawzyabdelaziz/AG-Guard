@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.Button
@@ -42,10 +43,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -150,19 +155,51 @@ fun SettingsScreen(
         io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.FilterStats.Snapshot(),
     onBackupImported: () -> Unit = {},
 ) {
-    var page by remember { mutableStateOf(SettingsPage.HOME) }
-    val scrollState = rememberScrollState()
+    // Page + both scroll positions survive tab switches and activity
+    // recreation (rotation, font-size change): returning from a
+    // sub-page lands on the same settings-home position the user
+    // left, never back at the top. Home and sub-pages keep SEPARATE
+    // scroll states — one shared state reset on every page change
+    // was the reported "back jumps to the top" defect.
+    var page by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver<
+            SettingsPage, String,
+        >(
+            save = { it.name },
+            restore = {
+                runCatching { SettingsPage.valueOf(it) }
+                        .getOrDefault(SettingsPage.HOME)
+            },
+        ),
+    ) { mutableStateOf(SettingsPage.HOME) }
+    val homeScrollState = rememberSaveable(
+        saver = androidx.compose.foundation.ScrollState.Saver,
+    ) { androidx.compose.foundation.ScrollState(0) }
+    val subScrollState = rememberSaveable(
+        saver = androidx.compose.foundation.ScrollState.Saver,
+    ) { androidx.compose.foundation.ScrollState(0) }
+    // Which sub-page the sub scroll position belongs to: entering a
+    // DIFFERENT sub-page starts at its top; re-entering the same one
+    // (or returning home) keeps each position as left.
+    var lastSubPageName by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(page) {
+        if (page != SettingsPage.HOME && page.name != lastSubPageName) {
+            lastSubPageName = page.name
+            subScrollState.scrollTo(0)
+        }
+    }
     LaunchedEffect(openUpdateRequest) {
         if (openUpdateRequest > 0) {
             page = SettingsPage.UPDATE
+            lastSubPageName = SettingsPage.UPDATE.name
+            // Banner tap always lands at the update page top, even
+            // when already on it.
+            subScrollState.scrollTo(0)
             // Consume it so a later manual entry to Settings does
             // not jump to the update page again.
             onOpenUpdateConsumed()
         }
     }
-    // Keyed on the request too: tapping the banner while already on
-    // the update page scrolls back to its top instead of no-op.
-    LaunchedEffect(page, openUpdateRequest) { scrollState.scrollTo(0) }
     BackHandler(enabled = page != SettingsPage.HOME) { page = SettingsPage.HOME }
     var showRegenerateDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -276,8 +313,17 @@ fun SettingsScreen(
         modifier = Modifier
             .screenContent()
             .fillMaxSize()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 20.dp),
+            .verticalScroll(
+                if (page == SettingsPage.HOME) {
+                    homeScrollState
+                } else {
+                    subScrollState
+                },
+            )
+            .padding(
+                horizontal = screenHorizontalPadding(),
+                vertical = 20.dp,
+            ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (page == SettingsPage.HOME) {
@@ -358,7 +404,9 @@ fun SettingsScreen(
             title = stringResource(R.string.settings_filters_section),
             subtitle = stringResource(R.string.settings_protection_sub),
         ) {
-            var filterQuery by remember { mutableStateOf("") }
+            var filterQuery by rememberSaveable(key = "filterQuery") {
+                mutableStateOf("")
+            }
             OutlinedTextField(
                 value = filterQuery,
                 onValueChange = { filterQuery = it },
@@ -509,7 +557,11 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            var allowlistInput by remember { mutableStateOf("") }
+            var allowlistInput by rememberSaveable(key = "allowlistInput") {
+                mutableStateOf("")
+            }
+            val stackAllowlist = rememberShouldStackRow()
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -522,6 +574,7 @@ fun SettingsScreen(
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
+                if (!stackAllowlist) {
                 Button(
                     modifier = Modifier.heightIn(min = 52.dp),
                     onClick = {
@@ -533,6 +586,21 @@ fun SettingsScreen(
                 ) {
                     Text(stringResource(R.string.settings_allowlist_add))
                 }
+                }
+            }
+            if (stackAllowlist) {
+                Button(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    onClick = {
+                        if (allowlistInput.isNotBlank()) {
+                            onAddAllowlist(allowlistInput)
+                            allowlistInput = ""
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_allowlist_add))
+                }
+            }
             }
             userAllowlist.forEach { domain ->
                 Row(
@@ -762,28 +830,29 @@ fun SettingsScreen(
                     ) {
                         Text(stringResource(R.string.ca_open_security_settings))
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = { showRegenerateDialog = true },
-                            enabled = !caBusy,
-                            modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                        ) {
-                            Text(stringResource(R.string.ca_regenerate))
-                        }
-                        OutlinedButton(
-                            onClick = { showDeleteDialog = true },
-                            enabled = !caBusy,
-                            modifier = Modifier.weight(1f).heightIn(min = 52.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.ca_delete),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
+                    AdaptivePair(
+                        first = { pairModifier ->
+                            OutlinedButton(
+                                onClick = { showRegenerateDialog = true },
+                                enabled = !caBusy,
+                                modifier = pairModifier.heightIn(min = 52.dp),
+                            ) {
+                                Text(stringResource(R.string.ca_regenerate))
+                            }
+                        },
+                        second = { pairModifier ->
+                            OutlinedButton(
+                                onClick = { showDeleteDialog = true },
+                                enabled = !caBusy,
+                                modifier = pairModifier.heightIn(min = 52.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.ca_delete),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        },
+                    )
                 }
                 OutlinedButton(
                     onClick = onRefreshCa,
@@ -825,7 +894,9 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            var bypassQuery by remember { mutableStateOf("") }
+            var bypassQuery by rememberSaveable(key = "bypassQuery") {
+                mutableStateOf("")
+            }
             OutlinedTextField(
                 value = bypassQuery,
                 onValueChange = { bypassQuery = it },
@@ -1036,44 +1107,36 @@ fun SettingsScreen(
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .semantics(mergeDescendants = true) {}
-                    .toggleable(
-                        value = settings.dynamicColor,
-                        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                        role = Role.Switch,
-                        onValueChange = { enabled ->
-                            onSettingsChange(settings.copy(dynamicColor = enabled))
+            // The old dynamic-color switch is gone: the theme never
+            // applied it (fixed brand identity), so the switch lied.
+            // The stored preference stays for backup compatibility.
+            Text(
+                text = stringResource(R.string.settings_font_size),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.settings_font_size_sub),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val fontOptions = listOf(
+                    AppFontSize.SMALL to R.string.font_size_small,
+                    AppFontSize.DEFAULT to R.string.font_size_default,
+                    AppFontSize.LARGE to R.string.font_size_large,
+                    AppFontSize.LARGER to R.string.font_size_larger,
+                )
+                fontOptions.forEach { (size, labelRes) ->
+                    FilterChip(
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        selected = settings.fontSize == size,
+                        onClick = {
+                            onSettingsChange(settings.copy(fontSize = size))
                         },
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_dynamic_color),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = stringResource(
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                R.string.settings_dynamic_color_sub
-                            } else {
-                                R.string.settings_dynamic_unavailable
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        label = { Text(stringResource(labelRes)) },
                     )
                 }
-                Switch(
-                    checked = settings.dynamicColor,
-                    onCheckedChange = null,
-                    enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                )
             }
         }
 
@@ -1554,29 +1617,30 @@ fun SettingsScreen(
                     }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = { pickingStart = true },
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.settings_schedule_start) + "  " +
-                            ltr(formatMinute(schedule.startMinute)),
-                    )
-                }
-                OutlinedButton(
-                    onClick = { pickingStart = false },
-                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.settings_schedule_end) + "  " +
-                            ltr(formatMinute(schedule.endMinute)),
-                    )
-                }
-            }
+            AdaptivePair(
+                first = { pairModifier ->
+                    OutlinedButton(
+                        onClick = { pickingStart = true },
+                        modifier = pairModifier.heightIn(min = 56.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.settings_schedule_start) +
+                                "  " + ltr(formatMinute(schedule.startMinute)),
+                        )
+                    }
+                },
+                second = { pairModifier ->
+                    OutlinedButton(
+                        onClick = { pickingStart = false },
+                        modifier = pairModifier.heightIn(min = 56.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.settings_schedule_end) +
+                                "  " + ltr(formatMinute(schedule.endMinute)),
+                        )
+                    }
+                },
+            )
             Text(
                 text = stringResource(R.string.settings_schedule_days),
                 style = MaterialTheme.typography.titleSmall,
@@ -1630,7 +1694,18 @@ fun SettingsScreen(
                                 ),
                             )
                         },
-                        text = { TimePicker(state = pickerState) },
+                        text = {
+                            // The dial needs ~380dp of height; on a
+                            // short/landscape screen or at large font
+                            // it clips, so offer typed input there.
+                            val shortScreen =
+                                LocalConfiguration.current.screenHeightDp < 600
+                            if (shortScreen || rememberShouldStackRow()) {
+                                TimeInput(state = pickerState)
+                            } else {
+                                TimePicker(state = pickerState)
+                            }
+                        },
                         confirmButton = {
                             TextButton(
                                 modifier = Modifier.heightIn(min = 48.dp),
@@ -1745,7 +1820,12 @@ fun SettingsScreen(
             },
             title = { Text(stringResource(R.string.ca_consent_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(stringResource(R.string.ca_consent_body))
                     if (consentImportData != null) {
                         Text(
@@ -1830,7 +1910,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showRegenerateDialog = false },
             title = { Text(stringResource(R.string.ca_regenerate_title)) },
-            text = { Text(stringResource(R.string.ca_regenerate_body)) },
+            text = { DialogScrollText(stringResource(R.string.ca_regenerate_body)) },
             confirmButton = {
                 TextButton(
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -1857,7 +1937,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { pendingImport = null },
             title = { Text(stringResource(R.string.settings_backup_confirm_title)) },
-            text = { Text(stringResource(R.string.settings_backup_confirm_body)) },
+            text = { DialogScrollText(stringResource(R.string.settings_backup_confirm_body)) },
             confirmButton = {
                 TextButton(
                     enabled = !backupBusy,
@@ -1896,7 +1976,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text(stringResource(R.string.ca_delete_title)) },
-            text = { Text(stringResource(R.string.ca_delete_body)) },
+            text = { DialogScrollText(stringResource(R.string.ca_delete_body)) },
             confirmButton = {
                 TextButton(
                     modifier = Modifier.heightIn(min = 48.dp),
@@ -1922,6 +2002,47 @@ fun SettingsScreen(
             },
         )
     }
+}
+
+/**
+ * Two actions side by side when they fit, stacked full-width when
+ * narrow/large-font would squeeze their labels. Each action receives
+ * the modifier to apply (weight in a row, full width stacked).
+ */
+@Composable
+private fun AdaptivePair(
+    first: @Composable (Modifier) -> Unit,
+    second: @Composable (Modifier) -> Unit,
+) {
+    if (rememberShouldStackRow()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            first(Modifier.fillMaxWidth())
+            second(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            first(Modifier.weight(1f))
+            second(Modifier.weight(1f))
+        }
+    }
+}
+
+/** Dialog body that scrolls internally instead of clipping its
+ *  buttons off a short screen at large font sizes. */
+@Composable
+private fun DialogScrollText(text: String) {
+    Text(
+        text = text,
+        modifier = Modifier
+            .heightIn(max = 420.dp)
+            .verticalScroll(rememberScrollState()),
+    )
 }
 
 @Composable
@@ -1957,8 +2078,16 @@ private fun SettingsEntry(title: String, subtitle: String, onClick: () -> Unit) 
                 Text(subtitle, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("›", style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Chevron points toward the end edge: mirrored in RTL.
+            Text(
+                if (LocalLayoutDirection.current == LayoutDirection.Rtl) {
+                    "‹"
+                } else {
+                    "›"
+                },
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -2011,17 +2140,44 @@ private const val MAX_BYPASS_ROWS = 60
  * decode, and doing it synchronously for up to 60 rows during
  * composition froze Settings entry/scrolling (v0.4.2 lag report).
  */
+// Small LRU of loaded app icons: scrolling/searching the bypass list
+// re-decoded every icon through IPC each time a row recomposed.
+// Bounded (48 drawables) and cleared on memory trim; icons are
+// rebuildable, so dropping them never affects blocking.
+private val appIconCache =
+    object : LinkedHashMap<String, android.graphics.drawable.Drawable>(
+        16, 0.75f, true,
+    ) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, android.graphics.drawable.Drawable>?,
+        ): Boolean = size > 48
+    }
+
+internal fun clearAppIconCache() {
+    synchronized(appIconCache) { appIconCache.clear() }
+}
+
 @Composable
 private fun AppIcon(packageName: String) {
     val context = LocalContext.current
     val icon by androidx.compose.runtime.produceState<android.graphics.drawable.Drawable?>(
-        initialValue = null,
+        initialValue = synchronized(appIconCache) {
+            appIconCache[packageName]
+        },
         packageName,
     ) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                context.packageManager.getApplicationIcon(packageName)
-            }.getOrNull()
+        if (value == null) {
+            value = kotlinx.coroutines.withContext(
+                kotlinx.coroutines.Dispatchers.IO,
+            ) {
+                runCatching {
+                    context.packageManager.getApplicationIcon(packageName)
+                }.getOrNull()?.also { loaded ->
+                    synchronized(appIconCache) {
+                        appIconCache[packageName] = loaded
+                    }
+                }
+            }
         }
     }
     AndroidView(

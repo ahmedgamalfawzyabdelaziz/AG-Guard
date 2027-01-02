@@ -113,6 +113,8 @@ class CaManager(context: Context) {
         }
         set(value) {
             prefs.edit().putBoolean(KEY_INSPECTION_ENABLED, value).apply()
+            // Next connection must see the toggle, not a snapshot.
+            invalidateActiveSnapshot()
         }
 
     // ------------------------------------------------------------------ CA
@@ -273,11 +275,35 @@ class CaManager(context: Context) {
         return installed
     }
 
-    /** The MITM gate: preference on, CA present, CA trusted by the system. */
-    fun isInspectionActive(): Boolean =
-        inspectionEnabled &&
+    /**
+     * The MITM gate: preference on, CA present, CA trusted by the
+     * system. Read per connection, so it serves a volatile snapshot
+     * instead of taking the CA lock + file-stamp check + prefs read
+     * every time. The snapshot is shared across instances (UI and
+     * VPN service hold separate CaManagers) and invalidated
+     * immediately on toggle/generate/regenerate/delete; only an
+     * external trust-store change (user removing the CA in Android
+     * settings) can lag, bounded by the same TTL the trust cache
+     * already had.
+     */
+    fun isInspectionActive(): Boolean {
+        val now = System.currentTimeMillis()
+        sharedActiveSnapshot?.let { (active, atMs) ->
+            if (now - atMs < TRUST_CACHE_TTL_MS) return active
+        }
+        // Generation guard: a toggle/delete landing mid-computation
+        // invalidates the snapshot, and this (now stale) result must
+        // not be stored over that invalidation — otherwise inspection
+        // could stay "active" for a whole TTL after being turned off.
+        val generation = activeSnapshotGeneration.get()
+        val active = inspectionEnabled &&
             loadCertificateAuthority() != null &&
             isCaInstalledInTrustStore()
+        if (generation == activeSnapshotGeneration.get()) {
+            sharedActiveSnapshot = active to now
+        }
+        return active
+    }
 
     fun status(): CaStatus {
         val ca = loadCertificateAuthority()
@@ -356,6 +382,7 @@ class CaManager(context: Context) {
         trustCacheValue = false
         trustCacheAtMs = 0L
         trustCacheFingerprint = null
+        invalidateActiveSnapshot()
     }
 
     private fun writeAtomically(file: File, bytes: ByteArray) {
@@ -395,6 +422,18 @@ class CaManager(context: Context) {
     }
 
     companion object {
+        // Shared MITM-gate snapshot (see isInspectionActive).
+        @Volatile
+        private var sharedActiveSnapshot: Pair<Boolean, Long>? = null
+
+        private val activeSnapshotGeneration =
+            java.util.concurrent.atomic.AtomicInteger(0)
+
+        private fun invalidateActiveSnapshot() {
+            activeSnapshotGeneration.incrementAndGet()
+            sharedActiveSnapshot = null
+        }
+
         const val PREFS_NAME = "agguard_ca"
         const val KEY_INSPECTION_ENABLED = "https_inspection_enabled"
 

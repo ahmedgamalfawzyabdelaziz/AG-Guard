@@ -72,7 +72,7 @@ fun DashboardScreen(
             .screenContent()
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 20.dp),
+            .padding(horizontal = screenHorizontalPadding(), vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text(
@@ -98,11 +98,11 @@ fun DashboardScreen(
         )
 
         SectionCard(title = stringResource(R.string.dash_blocked_ratio)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
+            // Ring + values side by side only while the values keep a
+            // readable column; narrow/large-font stacks the ring
+            // (shrunk to fit) above full-width values.
+            val stackRing = rememberShouldStackRow()
+            val ring: @Composable () -> Unit = {
                 RatioRing(
                     fraction = blockedFraction,
                     centerText = formatPercent(blockedFraction),
@@ -110,9 +110,12 @@ fun DashboardScreen(
                         R.string.dash_ring_description,
                         formatPercent(blockedFraction),
                     ),
+                    ringSize = if (stackRing) 112.dp else 132.dp,
                 )
+            }
+            val ringValues: @Composable (Modifier) -> Unit = { valuesModifier ->
                 Column(
-                    modifier = Modifier.weight(1f),
+                    modifier = valuesModifier,
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     ValueRow(
@@ -128,6 +131,25 @@ fun DashboardScreen(
                         label = stringResource(R.string.dash_total_requests),
                         value = formatCount(total),
                     )
+                }
+            }
+            if (stackRing) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ring()
+                    ringValues(Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    ring()
+                    ringValues(Modifier.weight(1f))
                 }
             }
             Text(

@@ -220,7 +220,13 @@
     <string name="settings_family_sub">Optional, off unless you turn it on. Blocks known adult sites; on mixed sites it tries to stop only the indecent page and leave normal pages working. No filter is perfect.</string>
     <string name="settings_https_section_sub">Optional and off by default, recommended for browsers: lets AG-Guard block ads and pop-ups inside encrypted pages. It works only after you agree, create your own local certificate, and install it in Android settings.</string>
     <string name="ca_section_sub">Your certificate is created on this phone only, and only after you agree. Steps: agree and generate it, save and install it in Android, then check the status here. A new certificate is valid for up to two years. Never share its private key — AG-Guard never exports it.</string>
-    <string name="settings_appearance_sub">Language, light or dark theme, and colors from your wallpaper.</string>
+    <string name="settings_appearance_sub">Language, light or dark theme, and text size.</string>
+    <string name="settings_font_size">Text size in the app</string>
+    <string name="settings_font_size_sub">Multiplies your phone text size. Applies at once, no restart.</string>
+    <string name="font_size_small">Small</string>
+    <string name="font_size_default">Default</string>
+    <string name="font_size_large">Large</string>
+    <string name="font_size_larger">Largest</string>
     <string name="settings_boot_sub">Keep protection running after a restart, and stop Android from killing it in the background.</string>
     <string name="settings_update_sub">Updates come from the project releases and are verified (checksum and signing certificate) before Android installs them.</string>
     <string name="settings_about_privacy">Privacy: filtering is local. No account, no analytics, no browsing history is collected or sent. Filter lists are downloaded from their official sources; the update check contacts the project release page only.</string>

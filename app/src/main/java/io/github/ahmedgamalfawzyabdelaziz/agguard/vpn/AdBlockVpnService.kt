@@ -76,6 +76,70 @@ class AdBlockVpnService : VpnService() {
     private val controlExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "agguard-vpn-control").apply { isDaemon = true }
     }
+
+    // List parsing runs here, never on the control thread: a stop
+    // request must execute immediately even while a cold start is
+    // still parsing lists (it used to queue behind the whole parse).
+    private val loadExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "agguard-vpn-load").apply { isDaemon = true }
+    }
+
+    // Start generation: every start/stop/restart bumps it. A start
+    // whose generation went stale while lists were loading aborts
+    // before establishing the TUN, so stop-during-start can never
+    // resurrect filtering after the user turned it off.
+    private val startGeneration =
+        java.util.concurrent.atomic.AtomicInteger(0)
+
+    /**
+     * Domains-first start: parse the domain snapshot on the load
+     * thread, then bring SOCKS+TUN up on the control thread; content
+     * rules load asynchronously after the tunnel is up and swap in
+     * atomically. DNS/SNI blocking therefore never waits for the
+     * content parse, and stop never waits for either.
+     */
+    private fun requestStart(preserveSession: Boolean = false) {
+        val generation = startGeneration.incrementAndGet()
+        runCatching {
+            loadExecutor.execute {
+                val blocklist = runCatching {
+                    FilterLists.ensureDomainsLoaded(applicationContext)
+                }.getOrElse {
+                    AppLog.log(TAG, "Domain load failed", it)
+                    FilterLists.holder.current()
+                }
+                if (generation != startGeneration.get()) return@execute
+                control {
+                    if (generation == startGeneration.get()) {
+                        startFiltering(preserveSession, generation, blocklist)
+                    }
+                }
+                // Content rules load here, after the start is queued:
+                // the tunnel comes up on the control thread while
+                // this parse runs, and holders swap atomically when
+                // ready. Runs even if already running (a repeated
+                // start must not strand content rules unloaded).
+                runCatching {
+                    FilterLists.ensureLoaded(applicationContext)
+                    FilterLists.updateIfStale(applicationContext)
+                }.onFailure {
+                    AppLog.log(TAG, "Async content load failed", it)
+                }
+            }
+        }.onFailure {
+            // Load executor saturated/shut down: fall back to the
+            // already-loaded snapshot rather than not starting.
+            control {
+                if (generation == startGeneration.get()) {
+                    startFiltering(
+                        preserveSession, generation,
+                        FilterLists.holder.current(),
+                    )
+                }
+            }
+        }
+    }
+
     private val blocklistHolder get() = FilterLists.holder
 
     // One delayed check armed for when the oldest enabled list goes stale,
@@ -107,7 +171,7 @@ class AdBlockVpnService : VpnService() {
                     hevHealthFailures = 0
                     control {
                         stopFiltering(final = false)
-                        startFiltering(preserveSession = true)
+                        requestStart(preserveSession = true)
                     }
                     return
                 }
@@ -136,6 +200,27 @@ class AdBlockVpnService : VpnService() {
     private var underlyingNetwork: Network? = null
 
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    // Network callbacks run on this dedicated thread, never the main
+    // thread: each refresh does Binder IPC (capabilities/link
+    // properties) and a burst of capability changes used to jank
+    // the UI while filtering.
+    private var networkThread: android.os.HandlerThread? = null
+    private var networkHandler: Handler? = null
+
+    // Signature (validated/metered/transport) of the underlying
+    // network at last refresh: capability callbacks that change
+    // nothing relevant are ignored without re-asserting underlying
+    // networks or touching UDP/DNS state.
+    @Volatile
+    private var lastUnderlyingSignature: Int? = null
+
+    // Identity of the live network callback registration: a refresh
+    // already running on the network thread when stop/restart tears
+    // the callback down must not resurrect underlying-network state
+    // (or re-assert it over a fresh TUN) afterwards.
+    @Volatile
+    private var activeNetworkToken: Any? = null
 
     /**
      * Cached upstream DNS servers. Reading LinkProperties per DNS query
@@ -182,6 +267,9 @@ class AdBlockVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            // Cancel any start still loading lists, before queueing
+            // the stop itself: stop must not wait behind a parse.
+            startGeneration.incrementAndGet()
             AppSettings.setFilteringWasOn(this, false)
             // stop() uses startForegroundService so the schedule alarm
             // can stop filtering from the background (plain startService
@@ -204,10 +292,10 @@ class AdBlockVpnService : VpnService() {
             // the foreground notification stays up throughout.
             control {
                 if (tunInterface != null) stopFiltering(final = false)
-                startFiltering(preserveSession = true)
+                requestStart(preserveSession = true)
             }
         } else {
-            control { startFiltering() }
+            requestStart()
         }
         return START_STICKY
     }
@@ -218,6 +306,7 @@ class AdBlockVpnService : VpnService() {
         // auto-resume after install. Manual stop clears it; if consent
         // was truly revoked, prepare() blocks any resume attempt.
         // Another VPN took over, or the user revoked permission.
+        startGeneration.incrementAndGet()
         control {
             stopFiltering()
             stopSelf()
@@ -229,16 +318,22 @@ class AdBlockVpnService : VpnService() {
         // Never leave a "blocking" notification behind a dead service.
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         cancelStaleNotification(this)
+        startGeneration.incrementAndGet()
         control { stopFiltering() }
         super.onDestroy()
     }
 
-    private fun startFiltering(preserveSession: Boolean = false) {
+    private fun startFiltering(
+        preserveSession: Boolean,
+        generation: Int,
+        blocklist: io.github.ahmedgamalfawzyabdelaziz.agguard.filter.Blocklist,
+    ) {
         if (tunInterface != null) return // already running
+        if (generation != startGeneration.get()) return // superseded
         try {
-            // Phase 3: starter + enabled downloaded lists + user allowlist.
-            val blocklist = FilterLists.ensureLoaded(applicationContext)
-            FilterLists.updateIfStale(applicationContext)
+            // Domain snapshot is already loaded (requestStart);
+            // content rules + stale-list refresh follow async below,
+            // after the tunnel is up.
             scheduleListUpdateCheck()
             listUpdateHandler.removeCallbacks(hevHealthCheck)
             listUpdateHandler.postDelayed(hevHealthCheck, HEV_HEALTH_MS)
@@ -287,7 +382,12 @@ class AdBlockVpnService : VpnService() {
                 loadBypassSnapshot = { loadBypassSnapshot() },
                 saveBypassSnapshot = { saveBypassSnapshot(it) },
                 onDnsResolversStale = { invalidateCachedDnsServers() },
+                limits = deviceLimits(),
             )
+            if (generation != startGeneration.get()) {
+                runCatching { server.stop() }
+                return
+            }
             server.start()
             socksServer = server
 
@@ -364,6 +464,12 @@ class AdBlockVpnService : VpnService() {
             }
         }
         networkCallback = null
+        activeNetworkToken = null
+        networkHandler?.removeCallbacksAndMessages(null)
+        networkThread?.quitSafely()
+        networkThread = null
+        networkHandler = null
+        lastUnderlyingSignature = null
         underlyingNetwork = null
         udpSwitchConfirmer.reset()
         invalidateCachedDnsServers()
@@ -393,6 +499,18 @@ class AdBlockVpnService : VpnService() {
             FilterStats.onStopped()
             stopForeground(STOP_FOREGROUND_REMOVE)
         }
+    }
+
+    /** Pool caps from capability signals (low-RAM/heap/cores). */
+    private fun deviceLimits(): DeviceLimits {
+        val manager = getSystemService(
+            android.app.ActivityManager::class.java,
+        )
+        return DeviceLimits.forDevice(
+            isLowRamDevice = manager?.isLowRamDevice == true,
+            memoryClassMb = manager?.memoryClass ?: 0,
+            cores = Runtime.getRuntime().availableProcessors(),
+        )
     }
 
     private fun establishTun(): ParcelFileDescriptor? {
@@ -518,25 +636,67 @@ class AdBlockVpnService : VpnService() {
     private fun registerNetworkCallback() {
         if (networkCallback != null) return
         val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
+        val thread = android.os.HandlerThread("agguard-network").apply {
+            isDaemon = true
+            start()
+        }
+        val handler = Handler(thread.looper)
+        networkThread = thread
+        networkHandler = handler
+        val token = Any()
+        activeNetworkToken = token
         val callback = object : ConnectivityManager.NetworkCallback() {
+            // Real topology events refresh immediately on the
+            // network thread; capability chatter coalesces.
             override fun onAvailable(network: Network) = refresh()
-            override fun onCapabilitiesChanged(
-                network: Network,
-                capabilities: NetworkCapabilities,
-            ) = refresh()
-
+            override fun onLost(network: Network) = refresh()
             override fun onLinkPropertiesChanged(
                 network: Network,
                 properties: android.net.LinkProperties,
             ) = refresh(dnsMayHaveChanged = true)
 
-            override fun onLost(network: Network) = refresh()
+            override fun onCapabilitiesChanged(
+                network: Network,
+                capabilities: NetworkCapabilities,
+            ) {
+                // A relevant change on the CURRENT underlying
+                // network (validation/meteredness flip) applies at
+                // once; everything else coalesces into one refresh
+                // per burst window instead of an IPC rescan each.
+                val relevant = network == underlyingNetwork &&
+                    signatureOf(capabilities) != lastUnderlyingSignature
+                if (relevant) {
+                    refresh()
+                } else if (!handler.hasCallbacks(coalescedRefresh)) {
+                    // Arm once per burst, never re-arm: capability
+                    // chatter arriving faster than the window (link
+                    // bandwidth estimates do) must not postpone the
+                    // refresh forever and delay a real switch.
+                    handler.postDelayed(coalescedRefresh, COALESCE_MS)
+                }
+            }
+
+            private val coalescedRefresh = Runnable { refresh() }
 
             private fun refresh(dnsMayHaveChanged: Boolean = false) {
+                if (activeNetworkToken !== token) return
                 val previous = underlyingNetwork
                 val candidates = candidateNetworks()
                 val best = bestOf(candidates)
                 val changed = best != previous
+                val signature = best?.let { network ->
+                    runCatching {
+                        connectivity.getNetworkCapabilities(network)
+                    }.getOrNull()?.let { signatureOf(it) }
+                }
+                if (!changed && !dnsMayHaveChanged &&
+                    signature == lastUnderlyingSignature
+                ) {
+                    // Nothing relevant moved: no underlying-network
+                    // IPC, no UDP/DNS invalidation.
+                    return
+                }
+                lastUnderlyingSignature = signature
                 if (changed) {
                     underlyingNetwork = best
                     AppLog.log(
@@ -554,8 +714,8 @@ class AdBlockVpnService : VpnService() {
                 // when preference stays away; a flap back cancels.
                 // New flows bind to the new network immediately
                 // either way, and eviction still protects capacity
-                // during the window, so v0.11.3 saturation cannot
-                // return through this delay.
+                // during the window, so saturation cannot return
+                // through this delay.
                 udpSwitchConfirmer.onRefresh(
                     previous = previous,
                     best = best,
@@ -568,11 +728,11 @@ class AdBlockVpnService : VpnService() {
                     invalidateCachedDnsServers()
                     socksServer?.invalidateDnsCache()
                 }
-                // Re-assert on every callback, even for the same
-                // network: its meteredness can flip (Wi-Fi marked
-                // metered/unmetered) without the Network object
-                // changing, and the VPN capabilities must follow.
-                // Null means "follow the system default network".
+                // Re-assert when the network or its relevant
+                // signature changed (meteredness can flip without
+                // the Network object changing, and the VPN
+                // capabilities must follow). Null means "follow the
+                // system default network".
                 if (tunInterface != null) {
                     runCatching {
                         setUnderlyingNetworks(
@@ -586,8 +746,42 @@ class AdBlockVpnService : VpnService() {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
-        runCatching { connectivity.registerNetworkCallback(request, callback) }
-            .onSuccess { networkCallback = callback }
+        runCatching {
+            connectivity.registerNetworkCallback(request, callback, handler)
+        }.onSuccess { networkCallback = callback }
+            .onFailure {
+                thread.quitSafely()
+                if (activeNetworkToken === token) {
+                    activeNetworkToken = null
+                }
+                if (networkThread === thread) {
+                    networkThread = null
+                    networkHandler = null
+                }
+            }
+    }
+
+    /** Relevant capability signature: validation, meteredness, transport. */
+    private fun signatureOf(caps: NetworkCapabilities): Int {
+        var value = 0
+        if (caps.hasCapability(
+                NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+            )
+        ) value = value or 1
+        if (caps.hasCapability(
+                NetworkCapabilities.NET_CAPABILITY_NOT_METERED,
+            )
+        ) value = value or 2
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
+            value = value or 4
+        }
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
+            value = value or 8
+        }
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+            value = value or 16
+        }
+        return value
     }
 
     private fun writeHevConfig(
@@ -715,6 +909,8 @@ class AdBlockVpnService : VpnService() {
         private const val TAG = "AdBlockVpnService"
         private const val BYPASS_PREFS = "agguard_bypass"
         private const val HEV_HEALTH_MS = 5L * 60 * 1000
+        // Capability-chatter coalescing window (see network callback).
+        private const val COALESCE_MS = 200L
         private const val CHANNEL_ID = "vpn_filtering"
         private const val NOTIFICATION_ID = 1001
         // 198.18.0.0/15 is the RFC 2544 benchmarking range: not routed on the

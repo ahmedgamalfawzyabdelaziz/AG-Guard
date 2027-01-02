@@ -140,10 +140,99 @@ object FilterStats {
     private const val MAX_RECENT = 50
     private const val PREFS = "agguard_stats"
     private const val PERSIST_THROTTLE_MS = 60_000L
+    private const val FLUSH_INTERVAL_MS = 250L
     private const val RETAINED_DAYS = 14
 
     private val _state = MutableStateFlow(Snapshot())
     val state: StateFlow<Snapshot> = _state.asStateFlow()
+
+    // High-frequency counters accumulate as atomic deltas and fold
+    // into the published Snapshot at most every FLUSH_INTERVAL_MS
+    // (traffic-driven, no timer): copying the whole snapshot through
+    // a CAS update per datagram/connection was pure churn, since the
+    // UI already throttles to 500ms. Counts stay exact — every delta
+    // is added exactly once, and urgent transitions (start/stop/
+    // error/persist) flush first.
+    private val pendingAllowedTcp = AtomicLong(0)
+    private val pendingAllowedDns = AtomicLong(0)
+    private val pendingQuicBlocked = AtomicLong(0)
+    private val pendingInspectedHttps = AtomicLong(0)
+    private val pendingScriptletInjections = AtomicLong(0)
+    private val pendingCosmeticInjections = AtomicLong(0)
+    private val pendingGuardInjections = AtomicLong(0)
+    private val pendingAdultGuardInjections = AtomicLong(0)
+    private val pendingDocumentsSeen = AtomicLong(0)
+    private val pendingFramesSeen = AtomicLong(0)
+    private val pendingDnsLatencyTotalMs = AtomicLong(0)
+    private val pendingDnsLatencyCount = AtomicLong(0)
+
+    @Volatile
+    private var lastFlushMs = 0L
+    private val flushLock = Any()
+
+    // Drain BEFORE the CAS update, never inside its lambda: update{}
+    // may re-run the lambda on contention, and a getAndSet(0) inside
+    // it would discard the drained deltas with the failed attempt.
+    // Increments landing between drain and update stay pending for
+    // the next flush, so every delta is still added exactly once.
+    private fun drainPending(): LongArray = longArrayOf(
+        pendingAllowedTcp.getAndSet(0),
+        pendingAllowedDns.getAndSet(0),
+        pendingQuicBlocked.getAndSet(0),
+        pendingInspectedHttps.getAndSet(0),
+        pendingScriptletInjections.getAndSet(0),
+        pendingCosmeticInjections.getAndSet(0),
+        pendingGuardInjections.getAndSet(0),
+        pendingAdultGuardInjections.getAndSet(0),
+        pendingDocumentsSeen.getAndSet(0),
+        pendingFramesSeen.getAndSet(0),
+        pendingDnsLatencyTotalMs.getAndSet(0),
+        pendingDnsLatencyCount.getAndSet(0),
+    )
+
+    private fun applyDeltas(snapshot: Snapshot, d: LongArray): Snapshot =
+        snapshot.copy(
+            allowedTcp = snapshot.allowedTcp + d[0],
+            allowedDns = snapshot.allowedDns + d[1],
+            quicBlocked = snapshot.quicBlocked + d[2],
+            inspectedHttps = snapshot.inspectedHttps + d[3],
+            scriptletInjections = snapshot.scriptletInjections + d[4],
+            cosmeticInjections = snapshot.cosmeticInjections + d[5],
+            guardInjections = snapshot.guardInjections + d[6],
+            adultGuardInjections = snapshot.adultGuardInjections + d[7],
+            documentsSeen = snapshot.documentsSeen + d[8],
+            framesSeen = snapshot.framesSeen + d[9],
+            dnsLatencyTotalMs = snapshot.dnsLatencyTotalMs + d[10],
+            dnsLatencyCount = snapshot.dnsLatencyCount + d[11],
+        )
+
+    /** Folds pending deltas into the snapshot now. Call with flushLock. */
+    private fun flushLocked() {
+        val deltas = drainPending()
+        if (deltas.any { it != 0L }) {
+            _state.update { applyDeltas(it, deltas) }
+        }
+    }
+
+    /** Folds pending deltas into the snapshot now. */
+    fun flushPending() {
+        synchronized(flushLock) {
+            lastFlushMs = System.currentTimeMillis()
+            flushLocked()
+        }
+    }
+
+    private fun maybeFlush() {
+        val now = System.currentTimeMillis()
+        if (now - lastFlushMs >= FLUSH_INTERVAL_MS) {
+            synchronized(flushLock) {
+                if (now - lastFlushMs >= FLUSH_INTERVAL_MS) {
+                    lastFlushMs = now
+                    flushLocked()
+                }
+            }
+        }
+    }
 
     @Volatile
     private var prefs: SharedPreferences? = null
@@ -411,6 +500,8 @@ object FilterStats {
         val p = prefs ?: return
         val now = System.currentTimeMillis()
         if (!force && now - lastPersistMs < PERSIST_THROTTLE_MS) return
+        // Persisted totals must include batched deltas.
+        flushPending()
         lastPersistMs = now
         // Refreshing the day lists first settles any midnight
         // rollover, so the daily bucket merged below is today's.
@@ -472,6 +563,7 @@ object FilterStats {
      * when the dashboard opens/resumes; no timer involved.
      */
     fun refreshDailyWindow() {
+        flushPending()
         if (prefs == null) return
         val weekly = weeklyList()
         val previousWeekly = previousWeeklyList()
@@ -495,6 +587,7 @@ object FilterStats {
         preserveSession: Boolean = false,
         lockdownEnabled: Boolean = false,
     ) {
+        flushPending()
         // Keep cumulative totals across restarts; only session fields
         // reset, and not even those on a split-tunnel rebuild.
         _state.update {
@@ -524,6 +617,7 @@ object FilterStats {
     }
 
     fun onStopped(error: String? = null) {
+        flushPending()
         _state.update { it.copy(running = false, lastError = error ?: it.lastError) }
         persistThrottled(force = true)
     }
@@ -535,6 +629,7 @@ object FilterStats {
     }
 
     fun onError(message: String) {
+        flushPending()
         _state.update { it.copy(lastError = message) }
     }
 
@@ -571,13 +666,15 @@ object FilterStats {
     }
 
     fun tcpAllowed() {
-        _state.update { it.copy(allowedTcp = it.allowedTcp + 1) }
+        pendingAllowedTcp.incrementAndGet()
         dailyAdd(0, 1, 0)
+        maybeFlush()
         persistThrottled()
     }
 
     fun httpsInspected() {
-        _state.update { it.copy(inspectedHttps = it.inspectedHttps + 1) }
+        pendingInspectedHttps.incrementAndGet()
+        maybeFlush()
         persistThrottled()
     }
 
@@ -615,34 +712,34 @@ object FilterStats {
     }
 
     fun quicBlocked() {
-        _state.update { it.copy(quicBlocked = it.quicBlocked + 1) }
+        pendingQuicBlocked.incrementAndGet()
+        maybeFlush()
     }
 
     fun scriptletInjected() {
-        _state.update { it.copy(scriptletInjections = it.scriptletInjections + 1) }
+        pendingScriptletInjections.incrementAndGet()
+        maybeFlush()
     }
 
     fun cosmeticInjected() {
-        _state.update { it.copy(cosmeticInjections = it.cosmeticInjections + 1) }
+        pendingCosmeticInjections.incrementAndGet()
+        maybeFlush()
     }
 
     fun guardInjected() {
-        _state.update { it.copy(guardInjections = it.guardInjections + 1) }
+        pendingGuardInjections.incrementAndGet()
+        maybeFlush()
     }
 
     fun adultGuardInjected() {
-        _state.update {
-            it.copy(adultGuardInjections = it.adultGuardInjections + 1)
-        }
+        pendingAdultGuardInjections.incrementAndGet()
+        maybeFlush()
     }
 
     fun documentSeen(isFrame: Boolean = false) {
-        _state.update {
-            it.copy(
-                documentsSeen = it.documentsSeen + 1,
-                framesSeen = it.framesSeen + if (isFrame) 1 else 0,
-            )
-        }
+        pendingDocumentsSeen.incrementAndGet()
+        if (isFrame) pendingFramesSeen.incrementAndGet()
+        maybeFlush()
     }
 
     fun popupBlocked(mechanism: String, host: String?) {
@@ -704,17 +801,15 @@ object FilterStats {
     }
 
     fun dnsLatency(ms: Long) {
-        _state.update {
-            it.copy(
-                dnsLatencyTotalMs = it.dnsLatencyTotalMs + ms,
-                dnsLatencyCount = it.dnsLatencyCount + 1,
-            )
-        }
+        pendingDnsLatencyTotalMs.addAndGet(ms)
+        pendingDnsLatencyCount.incrementAndGet()
+        maybeFlush()
     }
 
     fun dnsAllowed() {
-        _state.update { it.copy(allowedDns = it.allowedDns + 1) }
+        pendingAllowedDns.incrementAndGet()
         dailyAdd(0, 1, 0)
+        maybeFlush()
         persistThrottled()
     }
 

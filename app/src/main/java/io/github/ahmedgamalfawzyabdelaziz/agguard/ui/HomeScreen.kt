@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -101,23 +102,35 @@ fun HomeScreen(
     onStart: () -> Unit,
     onStop: () -> Unit,
     onOpenSettings: () -> Unit,
+    amoled: Boolean = false,
 ) {
     val running = stats.running
+    val configuration = LocalConfiguration.current
+    val fontScale = LocalDensity.current.fontScale
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    listOf(BrandBgTop, BrandBgMid, BrandBgBottom),
-                ),
+                // AMOLED: solid black, no gradient glow over it.
+                if (amoled) {
+                    Brush.verticalGradient(listOf(Color.Black, Color.Black))
+                } else {
+                    Brush.verticalGradient(
+                        listOf(BrandBgTop, BrandBgMid, BrandBgBottom),
+                    )
+                },
             ),
+        contentAlignment = Alignment.TopCenter,
     ) {
     Column(
         modifier = Modifier
             .screenContent()
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 20.dp),
+            .padding(
+                horizontal = screenHorizontalPadding(),
+                vertical = 20.dp,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -134,8 +147,12 @@ fun HomeScreen(
                     modifier = Modifier.size(42.dp),
                 )
                 Row(modifier = Modifier.semantics { heading() }) {
-                    Text("AG-", color = BrandCyan, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                    Text("Guard", color = BrandText, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                    // Wordmark grows with font scale only to a point;
+                    // literal 34sp at effective scale 2.6 is wider
+                    // than a narrow phone and clips.
+                    val brandSp = cappedDisplaySp(34f, fontScale).sp
+                    Text("AG-", color = BrandCyan, fontSize = brandSp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Guard", color = BrandText, fontSize = brandSp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
@@ -155,6 +172,11 @@ fun HomeScreen(
             running = running,
             buttonLabel = buttonLabel,
             onClick = { if (running) onStop() else onStart() },
+            sizeDp = heroSizeDp(
+                availableWidthDp = configuration.screenWidthDp -
+                    2 * screenHorizontalPaddingDp(configuration.screenWidthDp),
+                availableHeightDp = configuration.screenHeightDp,
+            ),
         )
 
         Crossfade(
@@ -166,7 +188,7 @@ fun HomeScreen(
                 text = stringResource(
                     if (isRunning) R.string.home_protection_on else R.string.home_protection_off,
                 ),
-                fontSize = 28.sp,
+                fontSize = cappedDisplaySp(28f, fontScale).sp,
                 // No letter-spacing: it can disconnect Arabic script.
                 fontWeight = FontWeight.Bold,
                 color = if (isRunning) BrandGreen else BrandMuted,
@@ -186,28 +208,57 @@ fun HomeScreen(
 
         Spacer(Modifier.height(6.dp))
         // Real counters only: blocked / allowed / estimated data saved.
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            MiniStat(
-                label = stringResource(R.string.label_blocked),
-                value = animatedCount(stats.totalBlocked),
-                accent = BrandCyan,
-                modifier = Modifier.weight(1f),
-            )
-            MiniStat(
-                label = stringResource(R.string.label_allowed),
-                value = animatedCount(stats.totalAllowed),
-                accent = BrandGreen,
-                modifier = Modifier.weight(1f),
-            )
-            MiniStat(
-                label = stringResource(R.string.home_data_saved),
-                value = ltr(DataSaved.format(stats.savedBytesTotal)),
-                accent = BrandCyan,
-                modifier = Modifier.weight(1f),
-            )
+        // Three cards side by side only while each keeps a readable
+        // share; narrow/large-font stacks them full-width instead of
+        // clipping values like "186.0 MB".
+        if (rememberShouldStackRow(minEffectiveWidthDp = 330f)) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MiniStat(
+                    label = stringResource(R.string.label_blocked),
+                    value = animatedCount(stats.totalBlocked),
+                    accent = BrandCyan,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                MiniStat(
+                    label = stringResource(R.string.label_allowed),
+                    value = animatedCount(stats.totalAllowed),
+                    accent = BrandGreen,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                MiniStat(
+                    label = stringResource(R.string.home_data_saved),
+                    value = ltr(DataSaved.format(stats.savedBytesTotal)),
+                    accent = BrandCyan,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MiniStat(
+                    label = stringResource(R.string.label_blocked),
+                    value = animatedCount(stats.totalBlocked),
+                    accent = BrandCyan,
+                    modifier = Modifier.weight(1f),
+                )
+                MiniStat(
+                    label = stringResource(R.string.label_allowed),
+                    value = animatedCount(stats.totalAllowed),
+                    accent = BrandGreen,
+                    modifier = Modifier.weight(1f),
+                )
+                MiniStat(
+                    label = stringResource(R.string.home_data_saved),
+                    value = ltr(DataSaved.format(stats.savedBytesTotal)),
+                    accent = BrandCyan,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
 
         val httpsStatus = stringResource(
@@ -283,7 +334,7 @@ fun HomeScreen(
  * One Canvas + one infinite transition; static when stopped.
  */
 @Composable
-private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Unit) {
+private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Unit, sizeDp: Int = 292) {
     val primary = BrandCyan
     val secondary = BrandGreen
     val dim = BrandBorder
@@ -313,7 +364,7 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
             initialValue = 0.55f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2_400, easing = LinearEasing),
+                animation = tween(durationMillis = 4_800, easing = LinearEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "ring-pulse",
@@ -341,7 +392,7 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
     val haptics = LocalHapticFeedback.current
     Box(
         modifier = Modifier
-            .size(292.dp)
+            .size(sizeDp.dp)
             .graphicsLayer {
                 val scale = pressScaleState.value
                 scaleX = scale
@@ -350,7 +401,7 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
             .clip(CircleShape)
             .clickable(
                 interactionSource = interaction,
-                indication = ripple(bounded = false, radius = 146.dp),
+                indication = ripple(bounded = false, radius = (sizeDp / 2).dp),
             ) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onClick()
@@ -439,7 +490,7 @@ private fun ShieldHero(running: Boolean, buttonLabel: String, onClick: () -> Uni
         ShieldGlyph(
             color = if (running) BrandGreen else BrandMuted,
             active = false,
-            modifier = Modifier.size(92.dp),
+            modifier = Modifier.size((sizeDp * 0.315f).dp),
         )
     }
 }
@@ -499,7 +550,7 @@ private fun MiniStat(label: String, value: String, accent: Color, modifier: Modi
                 fontWeight = FontWeight.Bold,
                 color = BrandText,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
             )
         }
     }

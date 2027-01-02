@@ -42,6 +42,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,7 +103,19 @@ fun AgGuardRoot(
     val exactAlarmsAllowed = remember(resumeTick) {
         FilterSchedule.canUseExactAlarms(context)
     }
-    var tab by remember { mutableStateOf(AppTab.HOME) }
+    // Saveable: recreation (rotation, font-size change, process
+    // restore) returns to the same tab instead of resetting home.
+    var tab by rememberSaveable(
+        stateSaver = androidx.compose.runtime.saveable.Saver<
+            AppTab, String,
+        >(
+            save = { it.name },
+            restore = {
+                runCatching { AppTab.valueOf(it) }
+                        .getOrDefault(AppTab.HOME)
+            },
+        ),
+    ) { mutableStateOf(AppTab.HOME) }
     // Cached newer version (badge + banner); refreshed by the
     // foreground auto-check below, never in the background.
     var updateAvailable by remember {
@@ -457,6 +472,9 @@ fun AgGuardRoot(
             ThemeMode.LIGHT -> false
             ThemeMode.DARK, ThemeMode.AMOLED -> true
         }
+        // AMOLED is solid black everywhere: no brand gradient over
+        // the true-black background (that defeated the mode).
+        val amoled = settings.themeMode == ThemeMode.AMOLED
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
@@ -471,14 +489,14 @@ fun AgGuardRoot(
                     // headings dark-on-dark and unreadable.
                     val onHome = darkTheme
                     Box(
-                        modifier = if (onHome) {
-                            Modifier.background(
+                        modifier = when {
+                            amoled -> Modifier.background(Color.Black)
+                            onHome -> Modifier.background(
                                 Brush.verticalGradient(
                                     listOf(Color(0xFF071826), Color(0xFF040D16)),
                                 ),
                             )
-                        } else {
-                            Modifier
+                            else -> Modifier
                         },
                     ) {
                     NavigationBar(
@@ -505,6 +523,13 @@ fun AgGuardRoot(
                         tabs.forEach { (appTab, labelRes, iconKind) ->
                             val selected = tab == appTab
                             NavigationBarItem(
+                                // Narrow/large-font: only the selected
+                                // tab is labelled; four full labels
+                                // clipped into each other there.
+                                alwaysShowLabel = showAllNavLabels(
+                                    LocalConfiguration.current.screenWidthDp,
+                                    LocalDensity.current.fontScale,
+                                ),
                                 selected = selected,
                                 onClick = { tab = appTab },
                                 icon = {
@@ -535,7 +560,12 @@ fun AgGuardRoot(
                                     }
                                     }
                                 },
-                                label = { Text(stringResource(labelRes)) },
+                                label = {
+                                    Text(
+                                        stringResource(labelRes),
+                                        maxLines = 1,
+                                    )
+                                },
                                 colors = if (onHome) {
                                     NavigationBarItemDefaults.colors(
                                         selectedIconColor = Color(0xFF2EE6A8),
@@ -606,8 +636,11 @@ fun AgGuardRoot(
                                 // Same teal family in both modes; the
                                 // light stops keep light-theme text
                                 // (dark on light) readable, where the
-                                // forced dark gradient did not.
-                                if (darkTheme) {
+                                // forced dark gradient did not. AMOLED
+                                // stays solid black.
+                                if (amoled) {
+                                    listOf(Color.Black, Color.Black)
+                                } else if (darkTheme) {
                                     listOf(
                                         Color(0xFF0A2A33),
                                         Color(0xFF071826),
@@ -650,6 +683,7 @@ fun AgGuardRoot(
                             onStart = { requestStart() },
                             onStop = { AdBlockVpnService.stop(context) },
                             onOpenSettings = { tab = AppTab.SETTINGS },
+                            amoled = amoled,
                         )
                         AppTab.DASHBOARD -> DashboardScreen(
                             stats = stats,

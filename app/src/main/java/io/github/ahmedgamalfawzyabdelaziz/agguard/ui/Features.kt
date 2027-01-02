@@ -675,7 +675,10 @@ private fun WeeklyBars(days: List<FilterStats.DayStat>, locale: Locale) {
                 Text(
                     text = formatCount(day.blocked),
                     style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
+                    // Wrap, never clip: at narrow width / large font
+                    // a one-line count was cut mid-number.
+                    maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
                 Box(
                     modifier = Modifier
@@ -685,7 +688,7 @@ private fun WeeklyBars(days: List<FilterStats.DayStat>, locale: Locale) {
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(18.dp)
+                            .fillMaxWidth(0.55f)
                             .height(
                                 (84f * day.blocked / maxBlocked)
                                     .coerceAtLeast(3f).dp,
@@ -706,7 +709,8 @@ private fun WeeklyBars(days: List<FilterStats.DayStat>, locale: Locale) {
                 Text(
                     text = dayLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
+                    maxLines = 2,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
         }

@@ -229,7 +229,13 @@
     <string name="settings_family_sub">اختيارية ومتوقفة ما لم تشغّلها. تحجب المواقع الإباحية المعروفة؛ وفي المواقع المختلطة تحاول إيقاف الصفحة غير اللائقة فقط وترك الصفحات العادية تعمل. لا توجد فلترة كاملة.</string>
     <string name="settings_https_section_sub">اختياري ومتوقف افتراضيًا، وموصى به للمتصفحات: يتيح لـ AG-Guard حجب الإعلانات والنوافذ المنبثقة داخل الصفحات المشفرة. لا يعمل إلا بعد موافقتك وإنشاء شهادتك المحلية وتثبيتها في إعدادات أندرويد.</string>
     <string name="ca_section_sub">شهادتك تُنشأ على هذا الهاتف فقط، وبعد موافقتك فقط. الخطوات: وافق وأنشئها، احفظها وثبّتها في أندرويد، ثم تحقق من الحالة هنا. الشهادة الجديدة صالحة حتى سنتين. لا تشارك مفتاحها الخاص أبدًا — AG-Guard لا يصدّره أصلًا.</string>
-    <string name="settings_appearance_sub">اللغة والمظهر الفاتح أو الداكن وألوان من خلفية هاتفك.</string>
+    <string name="settings_appearance_sub">اللغة والمظهر الفاتح أو الداكن وحجم الخط.</string>
+    <string name="settings_font_size">حجم خط التطبيق</string>
+    <string name="settings_font_size_sub">يضرب في حجم خط هاتفك. يتطبق فورًا بدون إعادة تشغيل.</string>
+    <string name="font_size_small">صغير</string>
+    <string name="font_size_default">افتراضي</string>
+    <string name="font_size_large">كبير</string>
+    <string name="font_size_larger">الأكبر</string>
     <string name="settings_boot_sub">إبقاء الحماية تعمل بعد إعادة التشغيل، ومنع أندرويد من إيقافها في الخلفية.</string>
     <string name="settings_update_sub">التحديثات تأتي من إصدارات المشروع ويتم التحقق منها (بصمة الملف وشهادة التوقيع) قبل أن يثبّتها أندرويد.</string>
     <string name="settings_about_privacy">الخصوصية: الفلترة محلية. لا حساب ولا تحليلات، ولا يُجمع أو يُرسل أي سجل تصفح. قوائم الفلترة تُنزَّل من مصادرها الرسمية، وفحص التحديث يتصل بصفحة إصدارات المشروع فقط.</string>

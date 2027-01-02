@@ -98,6 +98,10 @@ class SocksServer(
     private val onDnsResolversStale: () -> Unit = {},
     /** Age after which a never-replied UDP session may be evicted under pressure. */
     private val udpNeverRepliedEvictMs: Long = UDP_NEVER_REPLIED_EVICT_MS,
+    /** Pool/connection caps sized to the device (see DeviceLimits);
+     *  the default is the historical strong-device profile. */
+    private val limits: io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.DeviceLimits =
+        io.github.ahmedgamalfawzyabdelaziz.agguard.vpn.DeviceLimits.STRONG,
 ) {
     data class Credentials(val username: String, val password: String) {
         companion object {
@@ -139,8 +143,8 @@ class SocksServer(
     private val dnsCacheLock = Any()
     private val longConnectionDrops = java.util.concurrent.atomic.AtomicInteger(0)
     private var serverChannel: ServerSocketChannel? = null
-    private val connectionPermits = Semaphore(MAX_CONNECTIONS)
-    private val udpSessionPermits = Semaphore(MAX_UDP_SESSIONS)
+    private val connectionPermits = Semaphore(limits.maxConnections)
+    private val udpSessionPermits = Semaphore(limits.maxUdpSessions)
     private val rejectedTasks = java.util.concurrent.atomic.AtomicInteger(0)
     private val udpEvicted = java.util.concurrent.atomic.AtomicInteger(0)
     private val udpNetworkClosed = java.util.concurrent.atomic.AtomicInteger(0)
@@ -162,11 +166,11 @@ class SocksServer(
     // start until it filled (emulator gate caught exactly that:
     // TCP never flowed). Threads still die after 60s idle.
     private val executor = java.util.concurrent.ThreadPoolExecutor(
-        MAX_SETUP_THREADS,
-        MAX_SETUP_THREADS,
+        limits.setupThreads,
+        limits.setupThreads,
         60L,
         java.util.concurrent.TimeUnit.SECONDS,
-        java.util.concurrent.ArrayBlockingQueue(MAX_SETUP_QUEUE),
+        java.util.concurrent.ArrayBlockingQueue(limits.setupQueue),
         daemonThreads("socks"),
     ).apply { allowCoreThreadTimeOut(true) }
 
@@ -182,11 +186,11 @@ class SocksServer(
     // inspected connections here. Concurrency is capped by permits;
     // when full, inspection is skipped and the connection plain-relays
     // (fail-open, SNI blocking already applied) instead of queueing.
-    private val mitmPermits = Semaphore(MAX_MITM_CONNECTIONS)
+    private val mitmPermits = Semaphore(limits.maxMitmConnections)
     private val mitmSkipped = java.util.concurrent.atomic.AtomicInteger(0)
     private val mitmExecutor = java.util.concurrent.ThreadPoolExecutor(
         0,
-        MAX_MITM_CONNECTIONS * 2,
+        limits.maxMitmConnections * 2,
         60L,
         java.util.concurrent.TimeUnit.SECONDS,
         java.util.concurrent.SynchronousQueue(),
@@ -197,10 +201,10 @@ class SocksServer(
     // excess datagrams are dropped (UDP has no error channel anyway).
     private val udpExecutor = java.util.concurrent.ThreadPoolExecutor(
         0,
-        MAX_UDP_WORKERS,
+        limits.udpWorkers,
         60L,
         java.util.concurrent.TimeUnit.SECONDS,
-        java.util.concurrent.ArrayBlockingQueue(MAX_UDP_QUEUE),
+        java.util.concurrent.ArrayBlockingQueue(limits.udpQueue),
         daemonThreads("socks-udp"),
     )
 
@@ -211,7 +215,7 @@ class SocksServer(
     // session taking its place must still get a thread immediately.
     private val udpSessionExecutor = java.util.concurrent.ThreadPoolExecutor(
         0,
-        MAX_UDP_SESSIONS + 8,
+        limits.maxUdpSessions + 8,
         60L,
         java.util.concurrent.TimeUnit.SECONDS,
         java.util.concurrent.SynchronousQueue(),
@@ -225,7 +229,7 @@ class SocksServer(
             AppLog.log(
                 "SocksServer",
                 "Saturated: dropped $where (total dropped: $count, " +
-                    "active connections: ${MAX_CONNECTIONS - connectionPermits.availablePermits()})",
+                    "active connections: ${limits.maxConnections - connectionPermits.availablePermits()})",
             )
         }
         publishDiagnostics()
@@ -233,14 +237,14 @@ class SocksServer(
 
     private fun publishDiagnostics() {
         lastDiagnostics =
-            "activeConnections=${MAX_CONNECTIONS - connectionPermits.availablePermits()}/$MAX_CONNECTIONS " +
+            "activeConnections=${limits.maxConnections - connectionPermits.availablePermits()}/${limits.maxConnections} " +
                 "tcpPool=${executor.poolSize} tcpActive=${executor.activeCount} " +
                 "tcpQueued=${executor.queue.size} " +
-                "mitmActive=${MAX_MITM_CONNECTIONS - mitmPermits.availablePermits()}/$MAX_MITM_CONNECTIONS " +
+                "mitmActive=${limits.maxMitmConnections - mitmPermits.availablePermits()}/${limits.maxMitmConnections} " +
                 "mitmSkipped=${mitmSkipped.get()} udpPool=${udpExecutor.poolSize} " +
                 "udpQueued=${udpExecutor.queue.size} " +
-                "udpSessions=${MAX_UDP_SESSIONS - udpSessionPermits.availablePermits()}/$MAX_UDP_SESSIONS " +
-                "udpAssociations=${MAX_UDP_ASSOCIATIONS - udpAssociatePermits.availablePermits()}/$MAX_UDP_ASSOCIATIONS " +
+                "udpSessions=${limits.maxUdpSessions - udpSessionPermits.availablePermits()}/${limits.maxUdpSessions} " +
+                "udpAssociations=${limits.maxUdpAssociations - udpAssociatePermits.availablePermits()}/${limits.maxUdpAssociations} " +
                 "rejectedTasks=${rejectedTasks.get()} udpEvicted=${udpEvicted.get()} " +
                 "udpNetworkClosed=${udpNetworkClosed.get()}"
     }
@@ -308,6 +312,7 @@ class SocksServer(
 
     fun start() {
         check(running.compareAndSet(false, true)) { "SocksServer already running" }
+        activeInstance = this
         // ServerSocketChannel so accepted clients carry a SocketChannel
         // for SelectorRelay (plain ServerSocket.accept() sockets have a
         // null channel).
@@ -372,6 +377,7 @@ class SocksServer(
 
     fun stop() {
         if (!running.compareAndSet(true, false)) return
+        if (activeInstance === this) activeInstance = null
         runCatching { serverChannel?.close() }
         selectorRelay.stop()
         openSockets.forEach { runCatching { it.close() } }
@@ -952,7 +958,7 @@ class SocksServer(
         }
     }
 
-    private val udpAssociatePermits = Semaphore(MAX_UDP_ASSOCIATIONS)
+    private val udpAssociatePermits = Semaphore(limits.maxUdpAssociations)
 
     /** Returns true when handed off (permits released by relay thread). */
     private fun handleUdpAssociate(client: Socket, input: InputStream, output: OutputStream): Boolean {
@@ -1576,6 +1582,7 @@ class SocksServer(
 
     companion object {
         private const val METHOD_USERNAME_PASSWORD = 0x02
+        // Pool caps live in DeviceLimits: STRONG keeps the historical
         // 1024 concurrent TCP connections. Plain relays run on one
         // selector thread (SelectorRelay), so an idle connection costs
         // a socket and small buffers, not two threads: v0.4.3 saturated
@@ -1583,26 +1590,31 @@ class SocksServer(
         // attempts in ~9h, 139 active at snapshot) and two earlier cap
         // raises (128, 192) only moved the wall. 1024 is ~5x the
         // observed peak; excess is still refused gracefully.
-        private const val MAX_CONNECTIONS = 1024
         // Setup threads and their queue (see executor comment). The
         // queue is bounded so excess setup fails fast and the app
         // retries, instead of waiting past hev's handshake timeout.
-        private const val MAX_SETUP_THREADS = 128
-        private const val MAX_SETUP_QUEUE = 256
         // Concurrent inspected connections (2 threads each on the MITM
         // pool). Beyond this, inspection is skipped fail-open.
-        private const val MAX_MITM_CONNECTIONS = 48
         private const val HANDSHAKE_TIMEOUT_MS = 10_000
         private const val PRE_AUTH_TIMEOUT_MS = 3_000
         private const val FCM_PORT = 5228
-        private const val MAX_UDP_SESSIONS = 64
         // hev opens an association per UDP flow; 8 saturated instantly on
         // device and killed DNS. 128 idle associations cost sockets +
         // blocked daemon threads, no setup-pool threads.
-        private const val MAX_UDP_ASSOCIATIONS = 256
         private const val UDP_ASSOCIATION_IDLE_MS = 30_000L
-        private const val MAX_UDP_WORKERS = 32
-        private const val MAX_UDP_QUEUE = 256
+
+        @Volatile
+        private var activeInstance: SocksServer? = null
+
+        /**
+         * Memory trim: drop rebuildable caches (DNS answers,
+         * IP->host map) of the running server. Blocking snapshots
+         * are never touched — filtering must not weaken under
+         * memory pressure.
+         */
+        fun trimActiveCaches() {
+            activeInstance?.invalidateDnsCache()
+        }
 
         /** Latest pool/connection snapshot for the diagnostics report. */
         @Volatile

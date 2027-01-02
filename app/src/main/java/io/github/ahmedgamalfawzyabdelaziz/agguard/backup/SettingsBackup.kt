@@ -5,6 +5,7 @@ import io.github.ahmedgamalfawzyabdelaziz.agguard.ca.CaManager
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.Blocklist
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterListId
 import io.github.ahmedgamalfawzyabdelaziz.agguard.filter.FilterLists
+import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppFontSize
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppLanguage
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.AppSettings
 import io.github.ahmedgamalfawzyabdelaziz.agguard.ui.ThemeMode
@@ -46,6 +47,10 @@ data class SettingsBackupData(
     val filterEnabled: Map<String, Boolean>,
     val allowlist: List<String>,
     val excludedPackages: List<String>,
+    /** False for a backup written before the font-size setting
+     *  existed: importing it keeps the current font size instead of
+     *  silently resetting it to the default. */
+    val hasFontSize: Boolean = true,
 )
 
 object SettingsBackup {
@@ -75,7 +80,13 @@ object SettingsBackup {
 
     /** Applies a validated backup. Call off the main thread. */
     fun apply(context: Context, data: SettingsBackupData) {
-        AppSettings(context).save(data.ui)
+        val settings = AppSettings(context)
+        val ui = if (data.hasFontSize) {
+            data.ui
+        } else {
+            data.ui.copy(fontSize = settings.load().fontSize)
+        }
+        settings.save(ui)
         CaManager(context).inspectionEnabled = data.inspectionEnabled
         FilterLists.applyBackup(context, data.filterEnabled, data.allowlist)
         AppBypass.saveExcluded(context, data.excludedPackages.toSet())
@@ -97,7 +108,8 @@ object SettingsBackup {
         out.append("\"startOnBoot\": ${data.ui.startOnBoot}, ")
         out.append("\"blockQuic\": ${data.ui.blockQuic}, ")
         out.append("\"blockPopups\": ${data.ui.blockPopups}, ")
-        out.append("\"autoUpdateCheck\": ${data.ui.autoUpdateCheck}},\n")
+        out.append("\"autoUpdateCheck\": ${data.ui.autoUpdateCheck}, ")
+        out.append("\"fontSize\": ${quote(data.ui.fontSize.name)}},\n")
         out.append("  \"schedule\": {")
         out.append("\"enabled\": ${data.schedule.enabled}, ")
         out.append("\"startMinute\": ${data.schedule.startMinute}, ")
@@ -150,9 +162,18 @@ object SettingsBackup {
         val uiMap = root["ui"] as? Map<*, *> ?: return null
         val language = enumValue<AppLanguage>(uiMap["language"]) ?: return null
         val theme = enumValue<ThemeMode>(uiMap["themeMode"]) ?: return null
+        // Optional for old backups; present-but-invalid still fails
+        // the whole import (strict schema).
+        val fontSizeRaw = uiMap["fontSize"]
+        val fontSize = if (fontSizeRaw == null) {
+            null
+        } else {
+            enumValue<AppFontSize>(fontSizeRaw) ?: return null
+        }
         val ui = UiSettings(
             language = language,
             themeMode = theme,
+            fontSize = fontSize ?: AppFontSize.DEFAULT,
             dynamicColor = uiMap.bool("dynamicColor") ?: return null,
             startOnBoot = uiMap.bool("startOnBoot") ?: return null,
             blockQuic = uiMap.bool("blockQuic") ?: return null,
@@ -208,6 +229,7 @@ object SettingsBackup {
             filterEnabled = filters,
             allowlist = allowlist.sorted(),
             excludedPackages = excluded.sorted(),
+            hasFontSize = fontSize != null,
         )
     }
 

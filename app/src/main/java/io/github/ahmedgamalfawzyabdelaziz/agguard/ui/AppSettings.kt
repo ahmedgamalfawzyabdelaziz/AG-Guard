@@ -17,6 +17,19 @@ enum class ThemeMode {
     AMOLED,
 }
 
+/**
+ * In-app font size, multiplied with the system font scale (never
+ * replacing it): a user who already enlarged system text keeps that
+ * enlargement, scaled by this factor. DEFAULT is exactly 1.0, so an
+ * untouched install renders identically to before this setting.
+ */
+enum class AppFontSize(val factor: Float) {
+    SMALL(0.9f),
+    DEFAULT(1.0f),
+    LARGE(1.15f),
+    LARGER(1.3f),
+}
+
 data class UiSettings(
     val language: AppLanguage = AppLanguage.ARABIC,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -25,6 +38,7 @@ data class UiSettings(
     val blockQuic: Boolean = true,
     val blockPopups: Boolean = true,
     val autoUpdateCheck: Boolean = true,
+    val fontSize: AppFontSize = AppFontSize.DEFAULT,
 )
 
 /**
@@ -50,9 +64,19 @@ class AppSettings(context: Context) {
         blockQuic = prefs.getBoolean(KEY_BLOCK_QUIC, true),
         blockPopups = prefs.getBoolean(KEY_BLOCK_POPUPS, true),
         autoUpdateCheck = prefs.getBoolean(KEY_AUTO_UPDATE_CHECK, true),
+        fontSize = runCatching {
+            AppFontSize.valueOf(prefs.getString(KEY_FONT_SIZE, null) ?: "")
+        }.getOrDefault(AppFontSize.DEFAULT),
     )
 
     fun save(settings: UiSettings) {
+        // Hot-path snapshots first: the VPN service reads these per
+        // connection/datagram and must see a toggle immediately.
+        cachedBlockQuic.set(settings.blockQuic)
+        cachedBlockPopups.set(settings.blockPopups)
+        // commit(), not apply(): settings changes are explicit user
+        // taps (never a hot path), and the choice — font size
+        // included — must survive an immediate process kill.
         prefs.edit()
             .putString(KEY_LANGUAGE, settings.language.name)
             .putString(KEY_THEME, settings.themeMode.name)
@@ -61,7 +85,8 @@ class AppSettings(context: Context) {
             .putBoolean(KEY_BLOCK_QUIC, settings.blockQuic)
             .putBoolean(KEY_BLOCK_POPUPS, settings.blockPopups)
             .putBoolean(KEY_AUTO_UPDATE_CHECK, settings.autoUpdateCheck)
-            .apply()
+            .putString(KEY_FONT_SIZE, settings.fontSize.name)
+            .commit()
     }
 
     companion object {
@@ -74,22 +99,42 @@ class AppSettings(context: Context) {
         private const val KEY_BLOCK_POPUPS = "block_popups"
         private const val KEY_AUTO_UPDATE_CHECK = "auto_update_check"
         private const val KEY_FILTERING_WAS_ON = "filtering_was_on"
+        private const val KEY_FONT_SIZE = "font_size"
+
+        // Volatile snapshots of the two toggles read on the traffic
+        // hot path (per QUIC datagram / per connection). Reading
+        // SharedPreferences there took its lock and map lookup every
+        // time; save() refreshes these before persisting, and the
+        // first read after process start fills them from disk, so a
+        // toggle still takes effect on the very next packet.
+        // AtomicReference + CAS fill: a first-read racing save()
+        // must never overwrite the just-saved toggle with the stale
+        // value it read from prefs a moment earlier.
+        private val cachedBlockQuic =
+            java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
+
+        private val cachedBlockPopups =
+            java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
 
         fun isStartOnBootEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_START_ON_BOOT, true)
 
         fun isBlockQuicEnabled(context: Context): Boolean =
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            cachedBlockQuic.get() ?: context
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_BLOCK_QUIC, true)
+                .also { cachedBlockQuic.compareAndSet(null, it) }
 
         fun isAutoUpdateCheckEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_AUTO_UPDATE_CHECK, true)
 
         fun isBlockPopupsEnabled(context: Context): Boolean =
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            cachedBlockPopups.get() ?: context
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_BLOCK_POPUPS, true)
+                .also { cachedBlockPopups.compareAndSet(null, it) }
 
         fun wasFilteringOn(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

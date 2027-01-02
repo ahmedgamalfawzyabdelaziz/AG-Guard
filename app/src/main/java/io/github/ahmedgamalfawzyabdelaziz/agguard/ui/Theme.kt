@@ -8,9 +8,12 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -86,8 +89,9 @@ private val DarkColors = darkColorScheme(
  *  - SYSTEM follows the device dark mode; LIGHT/DARK force it; AMOLED is a
  *    dark scheme with a true-black background (OLED pixels off) and
  *    dark-gray card surfaces + visible outlines for separation.
- *  - Dynamic (Material You) colors on Android 12+ when enabled, including
- *    in AMOLED mode (accents stay dynamic, background goes pure black).
+ *  - Dynamic color is deliberately NOT applied: the fixed brand
+ *    identity washed out under it (user report). The stored
+ *    preference is kept only for settings/backup compatibility.
  */
 @Composable
 fun AgGuardTheme(settings: UiSettings, content: @Composable () -> Unit) {
@@ -134,12 +138,28 @@ fun AgGuardTheme(settings: UiSettings, content: @Composable () -> Unit) {
             }
         }
     }
-    MaterialTheme(
-        colorScheme = colors,
-        shapes = AgGuardShapes,
-        typography = AgGuardTypography,
-        content = content,
-    )
+    // In-app font size multiplies the system font scale; layout dp
+    // density is untouched. DEFAULT (factor exactly 1.0) provides the
+    // ambient density unchanged, so default rendering is identical.
+    // No silent cap: the largest choice on the largest system scale
+    // is the user's explicit choice, and layouts stack/wrap for it.
+    val ambientDensity = LocalDensity.current
+    val density = if (settings.fontSize == AppFontSize.DEFAULT) {
+        ambientDensity
+    } else {
+        Density(
+            density = ambientDensity.density,
+            fontScale = ambientDensity.fontScale * settings.fontSize.factor,
+        )
+    }
+    CompositionLocalProvider(LocalDensity provides density) {
+        MaterialTheme(
+            colorScheme = colors,
+            shapes = AgGuardShapes,
+            typography = AgGuardTypography,
+            content = content,
+        )
+    }
 }
 
 // Soft, consistent corners across cards, buttons and fields.

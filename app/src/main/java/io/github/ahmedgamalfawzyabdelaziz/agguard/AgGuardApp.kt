@@ -31,6 +31,14 @@ class AgGuardApp : Application() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
+        // Shed rebuildable caches only (app icons, DNS answers);
+        // blocking snapshots stay exactly as they are.
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            io.github.ahmedgamalfawzyabdelaziz.agguard.ui
+                .clearAppIconCache()
+            io.github.ahmedgamalfawzyabdelaziz.agguard.socks.SocksServer
+                .trimActiveCaches()
+        }
         // Memory-pressure clue for the next diagnostics file: if the
         // process dies right after a severe trim, that is the story.
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
