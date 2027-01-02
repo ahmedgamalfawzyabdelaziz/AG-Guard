@@ -1,13 +1,35 @@
 job: emulator-test
-status: failure
-commit: 470f40eeee37e3b31efd05f321afa39db7cdab63
+status: success
+commit: becb277a06f8011e43c1755feb14c5abab914fec
 ref: refs/heads/main
 version: 0.13.6
-run_id: 53262149756
+run_id: 53263024434
 run_attempt: 1
-timestamp_utc: 2027-01-02T06:54:24Z
+timestamp_utc: 2027-01-02T07:04:18Z
 
 --- tail of emulator-test.log (last 200 lines) ---
+ramdisk.img
+source.properties
+system.img
+vendor.img
+/usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64: error while loading shared libraries: libpulse.so.0: cannot open shared object file: No such file or directory
+=== apt-get install libpulse0 ===
+Selecting previously unselected package libasyncns0:amd64.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214915 files and directories currently installed.)
+Preparing to unpack .../0-libasyncns0_0.8-7_amd64v3.deb ...
+Unpacking libasyncns0:amd64 (0.8-7) ...
+Selecting previously unselected package libflac14:amd64.
+Preparing to unpack .../1-libflac14_1.5.0+ds-5_amd64v3.deb ...
+Unpacking libflac14:amd64 (1.5.0+ds-5) ...
+Selecting previously unselected package libmpg123-0t64:amd64.
+Preparing to unpack .../2-libmpg123-0t64_1.33.3-2_amd64v3.deb ...
+Unpacking libmpg123-0t64:amd64 (1.33.3-2) ...
+Selecting previously unselected package libmp3lame0:amd64.
+Preparing to unpack .../3-libmp3lame0_3.101~svn6525+dfsg-2ubuntu0.1_amd64v3.deb ...
+Unpacking libmp3lame0:amd64 (3.101~svn6525+dfsg-2ubuntu0.1) ...
+Selecting previously unselected package libopus0:amd64.
+Preparing to unpack .../4-libopus0_1.6.1-1_amd64v3.deb ...
+Unpacking libopus0:amd64 (1.6.1-1) ...
 Selecting previously unselected package libvorbisenc2:amd64.
 Preparing to unpack .../5-libvorbisenc2_1.3.7-3build2_amd64v3.deb ...
 Unpacking libvorbisenc2:amd64 (1.3.7-3build2) ...
@@ -63,17 +85,17 @@ Passing custom test runner argument android.testInstrumentationRunnerArguments.u
 > Task :app:mapReleaseSourceSetPaths
 > Task :app:generateReleaseResources
 > Task :app:packageReleaseResources
-> Task :app:mergeReleaseResources
 > Task :app:createReleaseCompatibleScreenManifests
 > Task :app:extractDeepLinksRelease
 > Task :app:parseReleaseLocalResources
+> Task :app:mergeReleaseResources
 > Task :app:processReleaseMainManifest
 > Task :app:processReleaseManifest
-> Task :app:processReleaseManifestForPackage
-> Task :app:javaPreCompileRelease
 > Task :app:verifyHevSubmodule
 > Task :app:preReleaseAndroidTestBuild SKIPPED
+> Task :app:javaPreCompileRelease
 > Task :app:checkReleaseAndroidTestAarMetadata
+> Task :app:processReleaseManifestForPackage
 > Task :app:processReleaseAndroidTestNavigationResources
 > Task :app:compileReleaseAndroidTestNavigationResources
 > Task :app:generateReleaseAndroidTestResValues
@@ -86,16 +108,16 @@ Passing custom test runner argument android.testInstrumentationRunnerArguments.u
 > Task :app:mergeReleaseArtProfile
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseStartupProfile
-> Task :app:processReleaseAndroidTestResources
 > Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
 > Task :app:mergeReleaseAssets
+> Task :app:processReleaseAndroidTestResources
 > Task :app:compressReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
-> Task :app:processReleaseResources
 > Task :app:collectReleaseDependencies
 > Task :app:sdkReleaseDependencyData
+> Task :app:processReleaseResources
 > Task :app:configureNdkBuildRelease[arm64-v8a]
 > Task :app:buildNdkBuildRelease[arm64-v8a]
 > Task :app:configureNdkBuildRelease[armeabi-v7a]
@@ -112,10 +134,10 @@ Passing custom test runner argument android.testInstrumentationRunnerArguments.u
 > Task :app:compileReleaseAndroidTestShaders NO-SOURCE
 > Task :app:generateReleaseAndroidTestAssets UP-TO-DATE
 > Task :app:mergeReleaseAndroidTestAssets
-> Task :app:compressReleaseAndroidTestAssets
 > Task :app:stripReleaseDebugSymbols
-> Task :app:mergeReleaseAndroidTestJniLibFolders
+> Task :app:compressReleaseAndroidTestAssets
 > Task :app:checkReleaseAndroidTestDuplicateClasses
+> Task :app:mergeReleaseAndroidTestJniLibFolders
 > Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
 > Task :app:stripReleaseAndroidTestDebugSymbols NO-SOURCE
 > Task :app:validateSigningReleaseAndroidTest
@@ -151,14 +173,14 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 > Task :app:bundleReleaseClassesToCompileJar
 > Task :app:processReleaseJavaRes
 > Task :app:expandReleaseArtProfileWildcards
-> Task :app:generateReleaseLintVitalReportModel
-> Task :app:mergeReleaseJavaResource
 
 > Task :app:compileReleaseAndroidTestKotlin
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github/ahmedgamalfawzyabdelaziz/agguard/VpnSmokeTest.kt:121:40 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
 
+> Task :app:generateReleaseLintVitalReportModel
 > Task :app:compileReleaseAndroidTestJavaWithJavac NO-SOURCE
 > Task :app:processReleaseAndroidTestJavaRes
+> Task :app:mergeReleaseJavaResource
 > Task :app:mergeReleaseAndroidTestJavaResource
 > Task :app:produceReleaseComposeMapping
 > Task :app:reportReleaseComposeMappingErrors
@@ -181,32 +203,10 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github
 Starting 4 tests on emulator-5554 - 16
 
 emulator-5554 - 16 Tests 3/4 completed. (0 skipped) (0 failed)
-
-> Task :app:connectedReleaseAndroidTest
-
-io.github.ahmedgamalfawzyabdelaziz.agguard.VpnSmokeTest > startFiltering_trafficFlows_stopResponds[emulator-5554 - 16] [31mFAILED [0m
-	java.lang.AssertionError: Timed out waiting for DNS counter moves after boot start; stats=Snapshot(running=true, blockedTcp=0, allowedTcp=3, blockedDns=0, allowedDns=7, inspectedHttps=0, blockedHttps=0, recentBlocked=[], blocklistRules=235080, startedAtEpochMs=1798872825827, allowlistRules=260, lastError=null, mitmBypassedHosts=0, savedBytesTotal=0, savedBytesSession=0, lockdownEnabled=false, quicBlocked=0, scriptletInjections=0, cosmeticInjections=0, guardInjections=0, documentsSeen=0, framesSeen=0, popupBlocked={}, popupAllowed={}, overlayRemoved=0, clickPassed=0, playForced=0, handlerDropped=0, adultPage=0, adultGuardInjections=0, adultReported=0, adultGuardRan=0, buttonRendered=0, bfcacheRecheck=0, playRetry=0, playStarted=0, lastPopupHost=null, injectSkips={}, dnsLatencyTotalMs=37, dnsLatencyCount=7, weekly=[DayStat(epochDay=20814, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20815, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20816, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20817, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20818, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20819, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20820, blocked=0, allowed=10, savedBytes=0, recorded=true)], previousWeekly=[DayStat(epochDay=20807, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20808, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20809, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20810, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20811, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20812, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20813, blocked=0, allowed=0, savedBytes=0, recorded=false)], dailySinceDay=20820)
-	at io.github.ahmedgamalfawzyabdelaziz.agguard.VpnSmokeTest.waitUntil(VpnSmokeTest.kt:618)
-Tests on emulator-5554 - 16 failed: There was 1 failure(s).
-
 Finished 4 tests on emulator-5554 - 16
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798873118774.json
 
-> Task :app:connectedReleaseAndroidTest FAILED
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798872600258.json
-
-FAILURE: Build failed with an exception.
-
-* What went wrong:
-Execution failed for task ':app:connectedReleaseAndroidTest'.
-> There were failing tests. See the report at: file:///home/runner/work/AG-Guard/AG-Guard/app/build/reports/androidTests/connected/release/index.html
-
-* Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
-
-BUILD FAILED in 4m 26s
+BUILD SUCCESSFUL in 5m 44s
 83 actionable tasks: 83 executed
 
 --- tail of app/build/outputs/androidTest-results/connected/release/TEST-emulator-5554 ---
@@ -219,11 +219,11 @@ BUILD FAILED in 4m 26s
 
 --- tail of - ---
 
---- tail of 16/logcat-io.github.ahmedgamalfawzyabdelaziz.agguard.UpdaterInstallPathTest-recordedUpdateFailureAppearsInDiagnosticsSafely.txt ---
+--- tail of 16/logcat-io.github.ahmedgamalfawzyabdelaziz.agguard.VpnSmokeTest-startFiltering_trafficFlows_stopResponds.txt ---
 
 --- tail of app/build/outputs/androidTest-results/connected/release/emulator-5554 ---
 
 --- tail of - ---
 
---- tail of 16/logcat-io.github.ahmedgamalfawzyabdelaziz.agguard.UpdaterInstallPathTest-signerSetAndInstallIntentsWorkOnThisAndroid.txt ---
+--- tail of 16/aapt.1.ok.txt ---
 
