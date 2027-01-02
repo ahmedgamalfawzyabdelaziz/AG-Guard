@@ -1,43 +1,13 @@
 job: emulator-test
-status: success
-commit: 739a0f6b454982ad50ba2bcdec1f7334e93f71a4
+status: failure
+commit: 470f40eeee37e3b31efd05f321afa39db7cdab63
 ref: refs/heads/main
-version: 0.13.5
-run_id: 53143445884
+version: 0.13.6
+run_id: 53262149756
 run_attempt: 1
-timestamp_utc: 2027-01-01T13:22:05Z
+timestamp_utc: 2027-01-02T06:54:24Z
 
 --- tail of emulator-test.log (last 200 lines) ---
-VerifiedBootParams.textproto
-advancedFeatures.ini
-build.prop
-data
-encryptionkey.img
-kernel-ranchu
-kernel_cmdline.txt
-package.xml
-ramdisk.img
-source.properties
-system.img
-vendor.img
-/usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/qemu-system-x86_64: error while loading shared libraries: libpulse.so.0: cannot open shared object file: No such file or directory
-=== apt-get install libpulse0 ===
-Selecting previously unselected package libasyncns0:amd64.
-(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214915 files and directories currently installed.)
-Preparing to unpack .../0-libasyncns0_0.8-7_amd64v3.deb ...
-Unpacking libasyncns0:amd64 (0.8-7) ...
-Selecting previously unselected package libflac14:amd64.
-Preparing to unpack .../1-libflac14_1.5.0+ds-5_amd64v3.deb ...
-Unpacking libflac14:amd64 (1.5.0+ds-5) ...
-Selecting previously unselected package libmpg123-0t64:amd64.
-Preparing to unpack .../2-libmpg123-0t64_1.33.3-2_amd64v3.deb ...
-Unpacking libmpg123-0t64:amd64 (1.33.3-2) ...
-Selecting previously unselected package libmp3lame0:amd64.
-Preparing to unpack .../3-libmp3lame0_3.101~svn6525+dfsg-2ubuntu0.1_amd64v3.deb ...
-Unpacking libmp3lame0:amd64 (3.101~svn6525+dfsg-2ubuntu0.1) ...
-Selecting previously unselected package libopus0:amd64.
-Preparing to unpack .../4-libopus0_1.6.1-1_amd64v3.deb ...
-Unpacking libopus0:amd64 (1.6.1-1) ...
 Selecting previously unselected package libvorbisenc2:amd64.
 Preparing to unpack .../5-libvorbisenc2_1.3.7-3build2_amd64v3.deb ...
 Unpacking libvorbisenc2:amd64 (1.3.7-3build2) ...
@@ -112,14 +82,14 @@ Passing custom test runner argument android.testInstrumentationRunnerArguments.u
 > Task :app:mergeReleaseAndroidTestResources
 > Task :app:processReleaseAndroidTestManifest
 > Task :app:javaPreCompileReleaseAndroidTest
-> Task :app:processReleaseAndroidTestResources
 > Task :app:checkReleaseDuplicateClasses
+> Task :app:mergeReleaseArtProfile
 > Task :app:extractProguardFiles
 > Task :app:mergeReleaseStartupProfile
+> Task :app:processReleaseAndroidTestResources
 > Task :app:mergeReleaseShaders
 > Task :app:compileReleaseShaders NO-SOURCE
 > Task :app:generateReleaseAssets UP-TO-DATE
-> Task :app:mergeReleaseArtProfile
 > Task :app:mergeReleaseAssets
 > Task :app:compressReleaseAssets
 > Task :app:extractReleaseVersionControlInfo
@@ -129,13 +99,32 @@ Passing custom test runner argument android.testInstrumentationRunnerArguments.u
 > Task :app:configureNdkBuildRelease[arm64-v8a]
 > Task :app:buildNdkBuildRelease[arm64-v8a]
 > Task :app:configureNdkBuildRelease[armeabi-v7a]
-> Task :app:compileReleaseKotlin
 > Task :app:buildNdkBuildRelease[armeabi-v7a]
 > Task :app:configureNdkBuildRelease[x86_64]
+> Task :app:compileReleaseKotlin
+> Task :app:buildNdkBuildRelease[x86_64]
+> Task :app:mergeReleaseJniLibFolders
+> Task :app:validateSigningRelease
+> Task :app:writeReleaseAppMetadata
+> Task :app:mergeReleaseNativeLibs
+> Task :app:writeReleaseSigningConfigVersions
+> Task :app:mergeReleaseAndroidTestShaders
+> Task :app:compileReleaseAndroidTestShaders NO-SOURCE
+> Task :app:generateReleaseAndroidTestAssets UP-TO-DATE
+> Task :app:mergeReleaseAndroidTestAssets
+> Task :app:compressReleaseAndroidTestAssets
+> Task :app:stripReleaseDebugSymbols
+> Task :app:mergeReleaseAndroidTestJniLibFolders
+> Task :app:checkReleaseAndroidTestDuplicateClasses
+> Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripReleaseAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningReleaseAndroidTest
+> Task :app:writeReleaseAndroidTestSigningConfigVersions
 
 > Task :app:compileReleaseKotlin
-w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/AgGuardApp.kt:36:42 'static field TRIM_MEMORY_RUNNING_CRITICAL: Int' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/filter/FilterLists.kt:903:40 Unnecessary non-null assertion (!!) on a non-null receiver of type 'HttpURLConnection'.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/AgGuardApp.kt:36:42 'static field TRIM_MEMORY_RUNNING_LOW: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/AgGuardApp.kt:44:42 'static field TRIM_MEMORY_RUNNING_CRITICAL: Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/filter/FilterLists.kt:1017:40 Unnecessary non-null assertion (!!) on a non-null receiver of type 'HttpURLConnection'.
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/log/AppLog.kt:62:24 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'SimpleDateFormat?'.
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/log/AppLog.kt:198:26 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'SimpleDateFormat?'.
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/log/AppLog.kt:223:21 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'SimpleDateFormat?'.
@@ -147,34 +136,23 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedg
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/mitm/MitmEngine.kt:915:46 Java type mismatch: inferred type is 'ByteArray?', but 'ByteArray' was expected.
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/socks/SelectorRelay.kt:411:27 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'ByteBuffer?'.
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/tls/TlsSni.kt:88:42 Unnecessary non-null assertion (!!) on a non-null receiver of type 'ByteArray'.
-w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/ui/AppSettings.kt:117:26 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
-w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/vpn/AdBlockVpnService.kt:452:26 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/ui/AppSettings.kt:127:25 This call may have inconsistent results because 'AtomicReference' uses identity equality and 'Boolean?' does not have a consistent identity. Consider using 'AtomicBoolean' instead.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/ui/AppSettings.kt:127:61 This call may have inconsistent results because the type of this argument, 'Boolean', does not have a consistent identity.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/ui/AppSettings.kt:137:25 This call may have inconsistent results because 'AtomicReference' uses identity equality and 'Boolean?' does not have a consistent identity. Consider using 'AtomicBoolean' instead.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/ui/AppSettings.kt:137:63 This call may have inconsistent results because the type of this argument, 'Boolean', does not have a consistent identity.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/ui/AppSettings.kt:162:26 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/ui/SettingsScreen.kt:407:32 'fun <T : Any> rememberSaveable(vararg inputs: Any?, saver: Saver<T, out Any> = ..., key: String? = ..., init: () -> T): T' is deprecated. 'rememberSaveable' with a custom 'key' is no longer supported. It bypasses positional scoping, leading to state bugs and inconsistent behavior (e.g., unintentional state sharing or loss, issues in nested LazyLayouts). Please remove the 'key' parameter to use positional scoping for consistent, locally-scoped state. See https://r.android.com/3610053 for details.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/ui/SettingsScreen.kt:560:35 'fun <T : Any> rememberSaveable(vararg inputs: Any?, saver: Saver<T, out Any> = ..., key: String? = ..., init: () -> T): T' is deprecated. 'rememberSaveable' with a custom 'key' is no longer supported. It bypasses positional scoping, leading to state bugs and inconsistent behavior (e.g., unintentional state sharing or loss, issues in nested LazyLayouts). Please remove the 'key' parameter to use positional scoping for consistent, locally-scoped state. See https://r.android.com/3610053 for details.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/ui/SettingsScreen.kt:897:32 'fun <T : Any> rememberSaveable(vararg inputs: Any?, saver: Saver<T, out Any> = ..., key: String? = ..., init: () -> T): T' is deprecated. 'rememberSaveable' with a custom 'key' is no longer supported. It bypasses positional scoping, leading to state bugs and inconsistent behavior (e.g., unintentional state sharing or loss, issues in nested LazyLayouts). Please remove the 'key' parameter to use positional scoping for consistent, locally-scoped state. See https://r.android.com/3610053 for details.
+w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/main/java/io/github/ahmedgamalfawzyabdelaziz/agguard/vpn/AdBlockVpnService.kt:570:26 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
 
-> Task :app:buildNdkBuildRelease[x86_64]
-> Task :app:mergeReleaseJniLibFolders
-> Task :app:validateSigningRelease
-> Task :app:writeReleaseAppMetadata
-> Task :app:mergeReleaseNativeLibs
-> Task :app:writeReleaseSigningConfigVersions
-> Task :app:mergeReleaseAndroidTestShaders
-> Task :app:compileReleaseAndroidTestShaders NO-SOURCE
-> Task :app:generateReleaseAndroidTestAssets UP-TO-DATE
-> Task :app:stripReleaseDebugSymbols
-> Task :app:mergeReleaseAndroidTestAssets
-> Task :app:compressReleaseAndroidTestAssets
-> Task :app:checkReleaseAndroidTestDuplicateClasses
-> Task :app:mergeReleaseAndroidTestJniLibFolders
-> Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
-> Task :app:stripReleaseAndroidTestDebugSymbols NO-SOURCE
-> Task :app:validateSigningReleaseAndroidTest
-> Task :app:writeReleaseAndroidTestSigningConfigVersions
 > Task :app:compileReleaseJavaWithJavac NO-SOURCE
 > Task :app:mergeReleaseGeneratedProguardFiles
 > Task :app:bundleReleaseClassesToCompileJar
 > Task :app:processReleaseJavaRes
 > Task :app:expandReleaseArtProfileWildcards
-> Task :app:mergeReleaseJavaResource
 > Task :app:generateReleaseLintVitalReportModel
+> Task :app:mergeReleaseJavaResource
 
 > Task :app:compileReleaseAndroidTestKotlin
 w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github/ahmedgamalfawzyabdelaziz/agguard/VpnSmokeTest.kt:121:40 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
@@ -184,14 +162,14 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github
 > Task :app:mergeReleaseAndroidTestJavaResource
 > Task :app:produceReleaseComposeMapping
 > Task :app:reportReleaseComposeMappingErrors
-> Task :app:minifyReleaseWithR8
 > Task :app:lintVitalAnalyzeRelease
+> Task :app:minifyReleaseWithR8
 > Task :app:lintVitalReportRelease
 > Task :app:lintVitalRelease
 > Task :app:mergeReleaseComposeMapping
 > Task :app:convertShrunkResourcesToBinaryRelease
-> Task :app:optimizeReleaseResources
 > Task :app:compileReleaseArtProfile
+> Task :app:optimizeReleaseResources
 > Task :app:packageRelease
 > Task :app:createReleaseApkListingFileRedirect
 > Task :app:minifyReleaseAndroidTestWithR8
@@ -203,10 +181,32 @@ w: file:///home/runner/work/AG-Guard/AG-Guard/app/src/androidTest/java/io/github
 Starting 4 tests on emulator-5554 - 16
 
 emulator-5554 - 16 Tests 3/4 completed. (0 skipped) (0 failed)
-Finished 4 tests on emulator-5554 - 16
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798809364576.json
 
-BUILD SUCCESSFUL in 6m 4s
+> Task :app:connectedReleaseAndroidTest
+
+io.github.ahmedgamalfawzyabdelaziz.agguard.VpnSmokeTest > startFiltering_trafficFlows_stopResponds[emulator-5554 - 16] [31mFAILED [0m
+	java.lang.AssertionError: Timed out waiting for DNS counter moves after boot start; stats=Snapshot(running=true, blockedTcp=0, allowedTcp=3, blockedDns=0, allowedDns=7, inspectedHttps=0, blockedHttps=0, recentBlocked=[], blocklistRules=235080, startedAtEpochMs=1798872825827, allowlistRules=260, lastError=null, mitmBypassedHosts=0, savedBytesTotal=0, savedBytesSession=0, lockdownEnabled=false, quicBlocked=0, scriptletInjections=0, cosmeticInjections=0, guardInjections=0, documentsSeen=0, framesSeen=0, popupBlocked={}, popupAllowed={}, overlayRemoved=0, clickPassed=0, playForced=0, handlerDropped=0, adultPage=0, adultGuardInjections=0, adultReported=0, adultGuardRan=0, buttonRendered=0, bfcacheRecheck=0, playRetry=0, playStarted=0, lastPopupHost=null, injectSkips={}, dnsLatencyTotalMs=37, dnsLatencyCount=7, weekly=[DayStat(epochDay=20814, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20815, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20816, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20817, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20818, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20819, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20820, blocked=0, allowed=10, savedBytes=0, recorded=true)], previousWeekly=[DayStat(epochDay=20807, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20808, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20809, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20810, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20811, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20812, blocked=0, allowed=0, savedBytes=0, recorded=false), DayStat(epochDay=20813, blocked=0, allowed=0, savedBytes=0, recorded=false)], dailySinceDay=20820)
+	at io.github.ahmedgamalfawzyabdelaziz.agguard.VpnSmokeTest.waitUntil(VpnSmokeTest.kt:618)
+Tests on emulator-5554 - 16 failed: There was 1 failure(s).
+
+Finished 4 tests on emulator-5554 - 16
+
+> Task :app:connectedReleaseAndroidTest FAILED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__reactivecircus_android-emulator-runner-1798872600258.json
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:connectedReleaseAndroidTest'.
+> There were failing tests. See the report at: file:///home/runner/work/AG-Guard/AG-Guard/app/build/reports/androidTests/connected/release/index.html
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+
+BUILD FAILED in 4m 26s
 83 actionable tasks: 83 executed
 
 --- tail of app/build/outputs/androidTest-results/connected/release/TEST-emulator-5554 ---
@@ -219,11 +219,11 @@ BUILD SUCCESSFUL in 6m 4s
 
 --- tail of - ---
 
---- tail of 16/logcat-io.github.ahmedgamalfawzyabdelaziz.agguard.VpnSmokeTest-startFiltering_trafficFlows_stopResponds.txt ---
+--- tail of 16/logcat-io.github.ahmedgamalfawzyabdelaziz.agguard.UpdaterInstallPathTest-recordedUpdateFailureAppearsInDiagnosticsSafely.txt ---
 
 --- tail of app/build/outputs/androidTest-results/connected/release/emulator-5554 ---
 
 --- tail of - ---
 
---- tail of 16/aapt.1.ok.txt ---
+--- tail of 16/logcat-io.github.ahmedgamalfawzyabdelaziz.agguard.UpdaterInstallPathTest-signerSetAndInstallIntentsWorkOnThisAndroid.txt ---
 
